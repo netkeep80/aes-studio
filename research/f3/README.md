@@ -1,0 +1,2 @@
+# F3-A R1 research only
+Frozen candidate for #7. Prior published corpora copied into replay (F1-B R1a composed with published patch). F2-A/B and F1-D control adapters expose existing functions; F2-A adapter adds shape fields only, transient dense projection derived from sparse source. New integrated witness and native pinned core witness. No production code, no migration, no deployment; do not merge. F1-A 29 checks not replayed because original executable was not saved. CI is experimental and may uncover defects; do not claim PASS until observed.

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const req=createRequire(import.meta.url);
+const {fixture,validate,check}=req('./integrated.cjs');
+const core=req('../../.platform/src/core-node.cjs');
+const pin='958a0551b14aa094eb908eeeeffa41c704a44354';
+const git=(...args)=>execFileSync('git',['-C','.platform',...args],{encoding:'utf8'}).trim();
+assert.equal(git('rev-parse','HEAD'),pin);
+assert.equal(git('rev-parse','HEAD^{tree}'),'e8ae73a93fbcf7a10f7be3e125932bc340fe0b70');
+assert.equal(git('hash-object','src/core.js'),'98723bb00638aae26c1f2d137b8f76ffa14cf699');
+assert.equal(createHash('sha256').update(readFileSync('.platform/dist/html_dbms.html')).digest('hex'),'c95a54b65263cf2f6127b17eab629c07b1b52d25b692c0a631088c66fcb0fd2a');
+assert.equal(core.VERSION,'HTML_DBMS/5');
+console.log('PIN EXACT');
+const m=fixture();validate(m);
+const store=core.newStore(),gen=await core.genesis(store,{project:m},{publish:true});
+let head=core.commit(store,gen.stage),first=head;
+const initial=core.readState(store,head);
+assert.deepEqual(initial,{project:m});console.log('N01 genesis/read PASS');
+const ops=[{op:'test',path:'/project/scenarios/normal/states/P/SA/K',value:'on'},{op:'replace',path:'/project/scenarios/normal/states/P/SA/K',value:'off'},{op:'replace',path:'/project/views/schematic/symbols/S1/at',value:[22,33]}];
+function snap(){return JSON.stringify(core.snapshot(store))}
+async function apply(ops){
+ const candidate=core.patch(core.readState(store,head),ops);validate(candidate.project);
+ const p=await core.preparePatch(store,head,ops,{publish:true});head=core.commit(store,p.stage);return candidate;
+}
+const a=await apply(ops);assert.deepEqual(core.readState(store,head),a);assert.equal(check(a.project,a.project.scenarios.normal,true).results.L,'FAIL');console.log('N02 atomic multi-field PASS');
+let before=snap(),old=head;
+await assert.rejects(async()=>apply([{op:'replace',path:'/project/scenarios/normal/states/P/SA/K',value:'on'},{op:'test',path:'/project/scenarios/normal/states/P/SA/R',value:'on'}]));
+assert.equal(snap(),before);assert.equal(head,old);console.log('N03 failed preflight test PASS');
+await assert.rejects(async()=>core.preparePatch(store,head,[{op:'replace',path:'/project/scenarios/normal/states/P/SA/K',value:'on'},{op:'test',path:'/project/scenarios/normal/states/P/SA/R',value:'on'}],{publish:true}));
+assert.equal(snap(),before);assert.deepEqual(core.readState(store,head),a);console.log('N04 native failed patch PASS');
+await assert.rejects(async()=>apply([{op:'remove',path:'/project/nodes/H1'}]));
+assert.equal(snap(),before);assert.equal(head,old);console.log('N05 subject rejection before commit PASS');
+const stage=await core.preparePatch(store,head,[{op:'replace',path:'/project/scenarios/normal/states/P/SA/K',value:'on'}],{publish:true});
+core.cancel(stage.stage);assert.equal(snap(),before);assert.throws(()=>core.commit(store,stage.stage));assert.equal(snap(),before);console.log('N06 cancel/stale stage PASS');
+await apply([{op:'replace',path:'/project/scenarios/normal/states/P/SA/K',value:'on'},{op:'replace',path:'/project/views/schematic/symbols/S1/at',value:[0,0]}]);
+assert.deepEqual(core.readState(store,head),initial);assert.notEqual(head,first);console.log('N07 compensating undo PASS');
+const copy=core.adoptStore(JSON.parse(snap()));assert.equal((await core.openDatabase(copy,head)).status,'complete');assert.deepEqual(core.readState(copy,head),initial);assert.equal((await core.verifyDatabase(copy,head,{anchorHead:first})).status,'complete');console.log('N08 snapshot/adopt/anchor PASS');
+assert.equal((await core.openDatabase(copy,first)).status,'complete');assert.deepEqual(core.readState(copy,first),initial);console.log('N09 original history PASS');
+console.log('NATIVE 9/9 PASS');

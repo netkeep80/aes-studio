@@ -1,0 +1,30 @@
+name: F3 research replay
+on:
+  push:
+    branches: ['research/f3-a-r1']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          repository: netkeep80/html_dbms
+          ref: 958a0551b14aa094eb908eeeeffa41c704a44354
+          path: .platform
+      - name: Replay prior corpora
+        run: |
+          set -e
+          for f in research/f3/replay/*.cjs; do
+            echo "REPLAY $f"
+            node "$f"
+          done
+      - name: Integrated oracle
+        run: node research/f3/integrated.cjs
+      - name: Pinned HTML_DBMS native transaction witness
+        run: node research/f3/native.mjs
