@@ -1,0 +1,20 @@
+format: repo-guard/requirement-v1
+id: ST-FR-01
+normative: "### ST-FR-01 — Атомарная правка\n\nПредметно некорректная составная команда не фиксируется. Валидная команда применяется транзакцией закреплённой HTML_DBMS/5; отмена и повтор в исследуемом профиле — компенсирующие ревизии с сохранением истории. Критерий N01–N09, T01–T07. Node core witness; browser RPC, конкурентные писатели и UX ещё не приняты."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/native.mjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/native-b.mjs"

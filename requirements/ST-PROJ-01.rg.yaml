@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-PROJ-01
+normative: "### ST-PROJ-01 — Воспроизводимая исследовательская приёмка\n\nПричинные связи относятся к реальным ресурсам, RepoGuard v6.2.0 закреплён immutable SHA b5510bd75bd99ee630f18fda863df349196358aa; предметный CI независим от causal verdict. Авторское принятие не следует из green CI. В исследовательской ветке advisory; фактическая защита main и production release не утверждены. Критерий self-check, GREEN/RED и отдельная предметная мутация; точные Git identities. Лицензия сохраняется."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/f3-research.yml"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/r3-research.yml"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/r3/witness.mjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/r3/SCOPE.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "LICENSE"

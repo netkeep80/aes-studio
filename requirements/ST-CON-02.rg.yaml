@@ -1,0 +1,20 @@
+format: repo-guard/requirement-v1
+id: ST-CON-02
+normative: "### ST-CON-02 — Граница платформы\n\nStudio содержит предметную семантику, HTML_DBMS — хранение, транзакции и историю. Один авторитетный JSON, без второй БД и без необоснованного расширения /5. Исследовательский runtime закреплён на v5.0.0, commit 958a0551b14aa094eb908eeeeffa41c704a44354. Критерий native pin и N/T; автономность и реальная UI интеграция отдельные обязательства."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/native.mjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/native-b.mjs"

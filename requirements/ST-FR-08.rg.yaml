@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-FR-08
+normative: "### ST-FR-08 — Физическое размещение\n\nВ ограниченном DIN-профиле размещение имеет существующую ссылку на экземпляр и место/рейку; интервалы аппаратов не пересекаются и входят в длину рейки. Внутренние логические детали готового изделия не являются отдельными монтажными позициями. Критерий F2-B P01–P11, F3-B P01–P04. Не утверждает монтажную пригодность."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/f2b-adapter.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/integrated-b.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f2b.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/delta-b.cjs"

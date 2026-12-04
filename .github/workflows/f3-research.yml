@@ -1,7 +1,7 @@
 name: F3 research replay
 on:
   push:
-    branches: ['research/f3-b-r1']
+    branches: ['research/f3-b-r1', 'research/r3-r1']
 permissions:
   contents: read
 jobs:

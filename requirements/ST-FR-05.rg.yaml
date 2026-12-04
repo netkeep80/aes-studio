@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-FR-05
+normative: "### ST-FR-05 — Физическая ведомость\n\nВ исследуемом профиле готовый аппарат учитывается одной единицей, сборка раскрывается до закупаемых частей, кабель считается один раз, жилы и отдельные провода различаются; неизвестная длина не считается нулём. Внутренний провод сборки учитывается с неизвестной длиной, детали готового аппарата не удваиваются. Критерий F2-B B01–B07, F3 F12/F13."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/f2b-adapter.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/integrated-b.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f2b.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/delta-b.cjs"

@@ -1,0 +1,24 @@
+format: repo-guard/requirement-v1
+id: ST-BR-01
+normative: "### ST-BR-01 — Единая модель проекта\n\nЭлектрическое намерение и физическая реализация описываются одним JSON-проектом; представления и вычисленные результаты не образуют независимой канонической топологии. Незаданная физическая реализация не выдаётся за смонтированную. Критерий: сквозной пример F01–F12 и F2-B I01–I04. Исследовательский профиль, не приёмка UI."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/integrated.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/integrated-b.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/delta-b.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/f3/README.md"

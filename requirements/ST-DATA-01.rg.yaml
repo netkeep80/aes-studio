@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-01
+normative: "### ST-DATA-01 — Идентичность и ссылочная целостность\n\nКоллекции идентифицируемых сущностей — словари JSON; ключ есть ID, повтор собственного ID не допускается. Ссылки не зависят от подписи и порядка ключей. Висячие ссылки отклоняются. Статические экземпляры не требуют записей состояния; неизвестное stateful значение явно null, пропуск обязательного состояния ошибочен. Критерий: F2-A P/I/D, F2-B S, F3-B S/I. Структурный формат-кандидат, не номер будущего релиза."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/f2a-adapter.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/f2a-sparse.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f2a.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/delta-b.cjs"

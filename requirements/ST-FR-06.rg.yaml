@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-FR-06
+normative: "### ST-FR-06 — Минимальное управление\n\nВ исследованном синхронном профиле конечные состояния, строгие домены и декларативные условия перехода определяют следующий снимок. Разные цели одновременно применимых правил диагностируются; порядок словаря не разрешает конфликт. Цикл чистых alias без источника отвергается, обратная связь через состояние допустима. Проверки промежуточных состояний не заменяются проверкой финального. Критерий: F1-C 38+10 и F1-D delta. Физические задержки/возбуждение катушек вне профиля."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-03
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/control-adapter.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "research/f3/f2a-sparse.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f1c.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f1c-interlock.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "research/f3/replay/f1d-control.cjs"
