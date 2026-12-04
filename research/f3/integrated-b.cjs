@@ -133,6 +133,11 @@ function check(m,s,complete){
 }
 function next(m,s){
  if(own(s,"alternatives"))fail("SELECT_WORLD");
+ // A validated partial scenario is a valid description, not a complete step input.
+ // Do not choose a value for an unknown signal or state.
+ if(Object.values(s.inputs).includes(null))fail("INCOMPLETE_INPUT");
+ function partial(st){return st===null||(typeof st==="object"&&Object.values(st).some(partial))}
+ if(partial(s.states))fail("INCOMPLETE_STATE");
  const c=C.compile(m.moduleTypes,m.nodes),flat=C.flatten(s.states);
  const f=C.flatStep(c,flat,s.inputs),states=clone(s.states);
  for(const [p,value] of entries(f)){const path=JSON.parse(p);let o=states;for(const k of path.slice(0,-1))o=o[k];o[path.at(-1)]=value}

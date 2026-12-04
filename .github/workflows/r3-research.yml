@@ -1,7 +1,7 @@
 name: R3 advisory research
 on:
   push:
-    branches: ['research/r3-r1']
+    branches: ['research/r3-r1', 'research/r4-r2']
 permissions:
   contents: read
 jobs:
