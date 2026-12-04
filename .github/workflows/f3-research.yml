@@ -1,7 +1,7 @@
 name: F3 research replay
 on:
   push:
-    branches: ['research/f3-a-r1']
+    branches: ['research/f3-b-r1']
 permissions:
   contents: read
 jobs:
@@ -28,3 +28,7 @@ jobs:
         run: node research/f3/integrated.cjs
       - name: Pinned HTML_DBMS native transaction witness
         run: node research/f3/native.mjs
+      - name: Sparse correlated delta
+        run: node research/f3/delta-b.cjs
+      - name: Strict import and native history delta
+        run: node research/f3/native-b.mjs
