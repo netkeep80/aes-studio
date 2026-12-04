@@ -1,0 +1,25 @@
+name: R4 read-only audit witness
+on:
+  push:
+    branches: ['research/r4-audit-r1']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Confirm exact audited objects
+        run: |
+          test "$(git rev-parse HEAD^)" = 8362ca579f315a79cda8028616c328a6f82a50c2
+          test "$(git rev-parse HEAD^^{tree})" = 66d50a23b616444168c60c637ac8530e6e90803e
+          git diff --name-only HEAD^ HEAD
+          test -z "$(git diff --name-only HEAD^ HEAD -- requirements research/f3 research/r3)"
+      - name: Independent counterexamples and controls
+        run: node research/r4/audit.cjs
