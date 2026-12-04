@@ -1,0 +1,42 @@
+name: M3 historical baseline verification
+on:
+  push:
+    branches: ['migration/m3-verification']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact M2 parent and unchanged editor
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = 'bf37a8488cb8907aeb20031cd6174a819eabcd78'
+          test "$(git rev-parse HEAD^{tree})" != 'e4c7f5799c95cee20622559abcf98ed8dd3d4959'
+          test "$(git rev-parse HEAD^\^{tree})" = 'e4c7f5799c95cee20622559abcf98ed8dd3d4959'
+          git diff --exit-code HEAD^ HEAD -- designer/ LICENSE .github/workflows/pages.yml
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/migration-verification.yml'
+          git rev-parse HEAD HEAD^{tree} HEAD^ HEAD^\^{tree}
+          python3 --version
+          node --version
+          google-chrome --version || chromium --version
+      - name: Deterministic sanitized baseline build
+        run: |
+          set -eu
+          python3 designer/build.py
+          python3 designer/build.py "$RUNNER_TEMP/m3-rebuild.html"
+          cmp dist/index.html "$RUNNER_TEMP/m3-rebuild.html"
+          wc -c dist/index.html
+          sha256sum dist/index.html
+      - name: Original model, calculation and routing tests
+        run: node designer/physical.test.cjs
+      - name: Original browser and offline tests
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/aes-tests"
+          "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
