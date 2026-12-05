@@ -37,3 +37,4 @@ jobs:
           node research/multiproject/cable-witness.cjs platform
           node research/multiproject/cable-closure-witness.cjs platform
           node research/multiproject/port-witness.cjs platform
+          node research/multiproject/characteristics-witness.cjs platform
