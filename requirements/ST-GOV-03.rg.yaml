@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-GOV-03
+normative: "### ST-GOV-03 — Автоматическое обновление опубликованной Studio\n\nКаждый merge PR в основную ветку должен запускать автоматическую сборку, проверки и публикацию Studio на GitHub Pages. Публикация должна соответствовать интегрированному снимку и подтверждаться сравнением SHA-256 доставленного HTML со сборкой. Кандидаты PR не публикуются.\n\nКритерий приёмки: Два последовательных merge, включая изменение только документации, запускают публикации соответствующих версий; повторный запуск не меняет номер. При неуспешной проверке результат не объявляется опубликованным. Следующий merge выполняется после подтверждённой публикации предыдущего снимка."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-ARCH-02
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-GOV-02
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "README.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/README.md"
