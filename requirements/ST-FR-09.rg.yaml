@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-FR-09
+normative: "### ST-FR-09 — Сохранение электрических концов при изменении трассы\n\nПри изменении только трассы физического проводника или кабеля AES Studio должна сохранять идентификаторы и электрические концы всех электрических связей проекта.\n\nКритерий приёмки: Для E1, реализованной W1, заменить допустимую трассу W1 и сохранить ревизию. Трасса изменена; множество электрических связей, их ключи и пары электрических концов совпадают с исходными."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/SRS-S1.md"
