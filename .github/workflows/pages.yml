@@ -18,12 +18,16 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Build and verify
         id: build
         run: |
           set -eu
           git rev-parse HEAD HEAD^{tree}
+          expected="2.2.$(git rev-list --count --first-parent 448e9d7db491978d93868d78b583cbb467b974fd..HEAD)"
+          test "$(python3 designer/build.py --version)" = "$expected"
+          echo "PASS Studio version $expected"
           python3 designer/build.py
           python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
@@ -37,14 +41,14 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
           "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
-      - if: github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
-      - if: github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

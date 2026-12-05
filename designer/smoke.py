@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import threading
 
@@ -12,6 +13,7 @@ from diagram_smoke import verify_diagrams
 from playwright.sync_api import expect, sync_playwright
 
 root = Path(__file__).resolve().parent.parent
+studio_version = subprocess.check_output(["python3", str(root / "designer" / "build.py"), "--version"], text=True).strip()
 
 class SilentHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -212,6 +214,7 @@ def verify_wiring(browser, url, tmp):
     portable = offline.new_page()
     portable.goto(output.as_uri())
     expect(portable.locator(".boarddrawing")).to_be_visible()
+    expect(portable.locator("#release")).to_have_text(studio_version)
     portable.get_by_role("button",name="Сохранить",exact=True).click()
     with portable.expect_download() as result:
         portable.get_by_role("button",name="JSON · только модель",exact=True).click()
@@ -235,9 +238,10 @@ def verify_studio(browser, url, tmp):
     errors = []
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.goto(url)
-    version = page.get_by_role("button", name="Версия студии 2.2.0 · выбрать проект", exact=True)
+    version = page.get_by_role("button", name=f"Версия студии {studio_version} · выбрать проект", exact=True)
     dialog = page.get_by_role("dialog")
     expect(version).to_be_visible()
+    expect(page.locator("#release")).to_have_text(studio_version)
     expect(page.locator(".boarddrawing .drawnDevice").first).to_be_visible()
 
     # Start from a former browser draft that already uses the current JSON format.
