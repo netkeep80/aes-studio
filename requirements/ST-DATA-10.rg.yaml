@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-10
+normative: "### ST-DATA-10 — Конечная композиция определений\n\nОпределение составного компонента должно содержать адресуемый словарь непосредственных частей со ссылками на локальные определения. Граф композиции определений должен быть ацикличным, в том числе для неиспользуемых определений. Повторное использование одного типа в разных частях допустимо.\n\nКритерий приёмки: Два экземпляра типа с двумя частями одного типа образуют четыре различных вхождения частей. Ссылка на отсутствующий тип и цикл в неиспользуемом определении отклоняются. Цикл электрических проводящих отношений не отклоняется только по правилу композиции."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-05
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-07
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-03
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2b.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/composition-witness.cjs"

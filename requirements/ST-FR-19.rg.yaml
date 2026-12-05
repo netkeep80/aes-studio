@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-FR-19
+normative: "### ST-FR-19 — Включение библиотечного шаблона с конфликтом локального типа\n\nAES Studio должна обеспечивать включение шаблона и его необходимых транзитивных зависимостей в проект при совпадении локальных ключей без изменения смысла уже существующих экземпляров. Разрешение коллизии должно сохранять смысл всех включаемых определений; добавление необходимых определений и выбранного экземпляра выполняется атомарно.\n\nКритерий приёмки: При одинаковом ключе Leaf и отличающихся характеристиках источник включается под свободной идентичностью. Одинаковое исходное описание Parent, ссылающееся на отличающийся Leaf, не используется как равное существующему Parent. Старые определения, другие проекты и каталог неизменны. При отказе или отмене БД прежняя."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-05
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-17
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2b.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/composition-witness.cjs"

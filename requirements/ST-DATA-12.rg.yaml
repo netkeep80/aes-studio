@@ -1,0 +1,28 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-12
+normative: "### ST-DATA-12 — Явность внутренних проводящих отношений\n\nВ пассивном составном компоненте проводимость между собственными и дочерними клеммами и между частями должна определяться явно заданными проводящими отношениями. Само вложение частей, повторение типа или совпадение имени не создаёт проводимости. Вхождения внутренних проводников должны различаться по адресу владельца и локальному ключу.\n\nКритерий приёмки: Две сборки с одним типом внутреннего провода W дают два разных проводника в физическом поиске. Удаление явной граничной связи или внутреннего провода устраняет соответствующий путь в заданном графе. Никакой внешний провод не создаётся из самого вложения."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-08
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-10
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-18
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2b.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/composition-witness.cjs"
