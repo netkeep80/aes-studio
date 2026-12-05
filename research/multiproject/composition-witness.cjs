@@ -46,7 +46,9 @@ function graph(m){
 // Candidate planning function: never mutate source or local dictionary.
 // Collision resolution is deterministic for the same ordered traversal; no global dedup search.
 function include(local,source,root){
- const order=ordered(source,[root]), reserved=new Set([...Object.keys(local),...order]), mapping=Object.create(null), added=Object.create(null);
+ const order=ordered(source,[root]);
+ graph({moduleTypes:Object.fromEntries(order.map(id=>[id,get(source,id)])),nodes:{}});
+ const reserved=new Set([...Object.keys(local),...order]), mapping=Object.create(null), added=Object.create(null);
  for(const id of order){
   const value=clone(get(source,id));for(const p of Object.values(parts(value)))p.type=get(mapping,p.type);
   let dst=id;
@@ -98,5 +100,10 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
  const st=await db.preparePatch(t,g,[{op:'test',path:'/projects',value:{P1:model}},{op:'add',path:'/projects/P3',value:payload.projects.P1}],{timestamp:stamp});const tn=db.commit(t,st.stage);
  const reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,tn)).status,'complete');
  test('B2b-18',()=>{const p=db.readState(reopened,tn,'/projects/P3');assert.deepEqual(p,project);assert.deepEqual(graph(p).relations,expected);assert.deepEqual(db.readState(reopened,tn,'/projects/P1'),model);assert.deepEqual(db.readState(reopened,tn,'/library'),local)});
- assert.equal(count,18);console.log('B2b 18/18 PASS');
+ test('B2b-19',()=>{const bad=clone(source);bad.Inner.bindings.a=['K','absent'];const old=clone(local);assert.throws(()=>include(local,bad,'Outer'),/REFERENCE absent/);assert.deepEqual(local,old)});
+ test('B2b-20',()=>{const p=db.readState(reopened,tn,'/projects/P3');p.connections.EZ=[['Z','a'],['Z','b']];assert.deepEqual(graph(p).relations.EZ,{found:true,wires:[['internal','Z','M','W']]});assert.deepEqual(graph(p).relations.EP,expected.EP);assert.equal(graph(p).scopes.get(key(['Z','M','K'])).ratingA,20);assert.equal(graph(p).scopes.get(key(['P','M','K'])).ratingA,10)});
+ test('B2b-21',()=>{const a=JSON.parse('{"__proto__":{"terminals":{},"ratingA":10}}'),b=JSON.parse('{"__proto__":{"terminals":{},"ratingA":20}}');const p=include(a,b,'__proto__');assert.equal(p.root,'__proto__~1');assert.equal(p.added['__proto__~1'].ratingA,20);assert.equal(a['__proto__'].ratingA,10);assert.equal(Object.getPrototypeOf(p.mapping),null)});
+ const cancellation=await db.preparePatch(s,next,[{op:'add',path:'/projects/P1/nodes/Cancelled',value:{type:plan.root}}],{timestamp:stamp});db.cancel(cancellation.stage);
+ test('B2b-22',()=>{assert.deepEqual(db.snapshot(s),before);assert.equal(db.revision(s),rev);assert.deepEqual(db.readState(s,next,'/projects/P1'),project)});
+ assert.equal(count,22);console.log('B2b 22/22 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
