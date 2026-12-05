@@ -1,45 +1,50 @@
-name: AES Studio Pages
+name: M4 staging archive
 on:
   push:
-    branches: [main]
-    paths:
-      - 'designer/**'
-      - '.github/workflows/pages.yml'
-  workflow_dispatch:
-
+    branches: ['migration/m4-staging']
 permissions:
   contents: read
-
 concurrency:
-  group: aes-studio-pages
+  group: aes-studio-staging
   cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Build single-file editor
-        run: python3 designer/build.py
-      - name: Test project model and electrical calculations
-        run: node designer/physical.test.cjs
-      - name: Test project editing and offline round trips in Chrome
-        env:
-          AES_VISUAL_DIR: ${{ runner.temp }}/aes-visual-check
-        run: |
-          python3 -m venv "${RUNNER_TEMP}/aes-tests"
-          "${RUNNER_TEMP}/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "${RUNNER_TEMP}/aes-tests/bin/python" designer/smoke.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          name: studio-visual-check
-          path: ${{ runner.temp }}/aes-visual-check
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact source and staging delta
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = 'bf37a8488cb8907aeb20031cd6174a819eabcd78'
+          git rev-parse HEAD HEAD^{tree}
+          git diff --exit-code HEAD^ HEAD -- designer/ ':!designer/editor.js'
+          git show HEAD^:designer/editor.js > "$RUNNER_TEMP/parent-editor.js"
+          python3 -c 'from pathlib import Path; import os; p=Path(os.environ["RUNNER_TEMP"])/"parent-editor.js"; a=p.read_bytes(); assert a.count(b"https://netkeep80.github.io/aes/")==1; assert a.replace(b"https://netkeep80.github.io/aes/",b"https://netkeep80.github.io/aes-studio/")==Path("designer/editor.js").read_bytes()'
+      - name: Build stage and check prior live delivery
+        run: |
+          set -eu
+          python3 designer/build.py
+          python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
+          cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
+          sha256sum dist/index.html
+          wc -c dist/index.html
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 https://netkeep80.github.io/aes/ -o "$RUNNER_TEMP/old-live.html"
+          sha256sum "$RUNNER_TEMP/old-live.html"
+          test "$(sha256sum "$RUNNER_TEMP/old-live.html" | cut -d' ' -f1)" = '340e3076517b71c4fb62c1b89fd3211f40de4fb44863fcebbc726b60fe9bb81b'
+          printf 'PASS old live delivery exact\n'
+          node designer/physical.test.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m4-staging-html
+          path: dist/index.html
           if-no-files-found: error
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
-
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -48,8 +53,8 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy editor
-        id: publish
-        uses: actions/deploy-pages@v4
+      - name: Deploy only Studio staging
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

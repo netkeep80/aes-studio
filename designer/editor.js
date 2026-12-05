@@ -324,7 +324,7 @@ document.addEventListener('drop',e=>{
 let portable=false;
 function workspaceName(){return portable?'Автономный HTML':demoWorkspace?'Демопроект':'Рабочий проект';}
 function workspaceLink(demo){
-  const url=new URL(portable?'https://netkeep80.github.io/aes/':location.href);
+  const url=new URL(portable?'https://netkeep80.github.io/aes-studio/':location.href);
   if(demo)url.searchParams.set('project','demo');else url.searchParams.delete('project');
   url.hash='';
   const title=demo?'Демопроект с проводкой':'Рабочий проект';
