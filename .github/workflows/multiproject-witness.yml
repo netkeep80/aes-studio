@@ -30,3 +30,4 @@ jobs:
           test "$(git -C platform rev-parse HEAD^{tree})" = 'e8ae73a93fbcf7a10f7be3e125932bc340fe0b70'
           node research/multiproject/platform-witness.cjs platform
           node research/multiproject/portable-project-witness.cjs platform
+          node research/multiproject/passive-witness.cjs platform

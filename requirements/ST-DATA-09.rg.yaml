@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-09
+normative: "### ST-DATA-09 — Идентичность электрических намерений\n\nКаждое явно заданное парное электрическое намерение должно иметь собственный идентификатор и два адресуемых электрических конца. Производные группы связности не заменяют исходные намерения и не являются второй независимо редактируемой моделью.\n\nКритерий приёмки: При E1=A–B, E2=A–C добавление E3=B–C сохраняет три намерения, хотя требуемая группа связности не меняется. Удаление E3 не удаляет E1/E2."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-10
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2a.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-fixtures.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-witness.cjs"

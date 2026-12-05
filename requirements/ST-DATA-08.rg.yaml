@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-08
+normative: "### ST-DATA-08 — Различение электрических и физических концов\n\nМодель должна различать электрический порт экземпляра и его физическую клемму. В пассивном профиле B2a сопоставление порта с одной клеммой задаётся явно либо остаётся незаданным; сопоставление не создаёт проводящий путь между различными клеммами.\n\nКритерий приёмки: Порт с заданной клеммой разрешается в соответствующую вершину. Порт без сопоставления допускается в электрическом намерении; физический путь для него не объявляется заданным. Многоклеммное сопоставление в этот профиль не входит."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-03
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-07
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2a.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-fixtures.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-witness.cjs"

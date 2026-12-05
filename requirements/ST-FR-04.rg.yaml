@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-FR-04
+normative: "### ST-FR-04 — Проверка связности и разделённости пассивной модели\n\nДля пассивного профиля AES Studio должна отличать доказанное существование проводящего пути от его отсутствия в заданном графе. Отрицательный вывод о связности или положительный вывод о разделённости при недостаточной полноте описания не допускается. Геометрия и принадлежность к одной оболочке кабеля не создают проводимости.\n\nКритерий приёмки: Известный путь даёт положительную проверку связности и отрицательную проверку явно требуемой разделённости; при отсутствии пути в явно полном описании результаты обратны, при неполном — неопределённы. Изменение трассы не меняет результаты. Проверка не устанавливает отсутствие напряжения или безопасность."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-10
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-09
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2a.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-fixtures.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/passive-witness.cjs"

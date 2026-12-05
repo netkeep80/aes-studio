@@ -1,0 +1,317 @@
+{
+  "A": {
+    "format": "AES/research-s2b",
+    "name": "Щит A",
+    "moduleTypes": {
+      "T": {
+        "ports": {
+          "L": "l",
+          "N": "n"
+        },
+        "terminals": {
+          "l": {},
+          "n": {}
+        }
+      },
+      "J": {
+        "ports": {},
+        "terminals": {
+          "a": {},
+          "b": {}
+        },
+        "fixed": {
+          "F": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    },
+    "nodes": {
+      "S": {
+        "type": "T"
+      },
+      "J": {
+        "type": "J"
+      },
+      "H": {
+        "type": "T"
+      }
+    },
+    "connections": {
+      "L": [
+        [
+          "S",
+          "L"
+        ],
+        [
+          "H",
+          "L"
+        ]
+      ],
+      "N": [
+        [
+          "S",
+          "N"
+        ],
+        [
+          "H",
+          "N"
+        ]
+      ]
+    },
+    "separate": {
+      "LN": [
+        [
+          "S",
+          "L"
+        ],
+        [
+          "S",
+          "N"
+        ]
+      ]
+    },
+    "cables": {
+      "C": {
+        "cores": {
+          "1": {},
+          "2": {},
+          "3": {}
+        },
+        "lengthM": 12
+      }
+    },
+    "conductors": {
+      "W1": {
+        "ends": [
+          [
+            "S",
+            "l"
+          ],
+          [
+            "J",
+            "a"
+          ]
+        ],
+        "cable": "C",
+        "core": "1"
+      },
+      "W2": {
+        "ends": [
+          [
+            "J",
+            "b"
+          ],
+          [
+            "H",
+            "l"
+          ]
+        ],
+        "cable": "C",
+        "core": "2"
+      },
+      "W3": {
+        "ends": [
+          [
+            "S",
+            "n"
+          ],
+          [
+            "H",
+            "n"
+          ]
+        ],
+        "cable": "C",
+        "core": "3"
+      }
+    },
+    "cableRoutes": {
+      "C": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3000,
+          0,
+          0
+        ],
+        [
+          3000,
+          4000,
+          0
+        ]
+      ]
+    }
+  },
+  "B": {
+    "format": "AES/research-s2b",
+    "name": "Сеть B",
+    "moduleTypes": {
+      "T": {
+        "ports": {
+          "p": "t"
+        },
+        "terminals": {
+          "t": {}
+        },
+        "ratingA": 20
+      }
+    },
+    "nodes": {
+      "A": {
+        "type": "T"
+      },
+      "J": {
+        "type": "T"
+      },
+      "B": {
+        "type": "T"
+      },
+      "C": {
+        "type": "T"
+      },
+      "X": {
+        "type": "T"
+      },
+      "D": {
+        "type": "T"
+      },
+      "U": {
+        "type": "T"
+      },
+      "V": {
+        "type": "T"
+      }
+    },
+    "connections": {
+      "E1": [
+        [
+          "A",
+          "p"
+        ],
+        [
+          "B",
+          "p"
+        ]
+      ],
+      "E2": [
+        [
+          "A",
+          "p"
+        ],
+        [
+          "C",
+          "p"
+        ]
+      ]
+    },
+    "separate": {},
+    "cables": {
+      "C": {
+        "cores": {
+          "1": {},
+          "2": {}
+        },
+        "lengthM": null
+      }
+    },
+    "conductors": {
+      "W1": {
+        "ends": [
+          [
+            "A",
+            "t"
+          ],
+          [
+            "J",
+            "t"
+          ]
+        ],
+        "cable": "C",
+        "core": "1"
+      },
+      "W2": {
+        "ends": [
+          [
+            "J",
+            "t"
+          ],
+          [
+            "B",
+            "t"
+          ]
+        ]
+      },
+      "W3": {
+        "ends": [
+          [
+            "J",
+            "t"
+          ],
+          [
+            "C",
+            "t"
+          ]
+        ]
+      }
+    },
+    "cableRoutes": {}
+  },
+  "expected": {
+    "A": {
+      "L": {
+        "verdict": "PASS",
+        "wires": [
+          "W1",
+          "W2"
+        ]
+      },
+      "N": {
+        "verdict": "PASS",
+        "wires": [
+          "W3"
+        ]
+      }
+    },
+    "B": {
+      "E1": {
+        "verdict": "PASS",
+        "wires": [
+          "W1",
+          "W2"
+        ]
+      },
+      "E2": {
+        "verdict": "PASS",
+        "wires": [
+          "W1",
+          "W3"
+        ]
+      }
+    },
+    "Balternate": {
+      "E1": {
+        "verdict": "PASS",
+        "wires": [
+          "W1",
+          "W2",
+          "W4",
+          "W5"
+        ]
+      },
+      "E2": {
+        "verdict": "PASS",
+        "wires": [
+          "W1",
+          "W2",
+          "W3",
+          "W4",
+          "W5"
+        ]
+      }
+    }
+  }
+}
