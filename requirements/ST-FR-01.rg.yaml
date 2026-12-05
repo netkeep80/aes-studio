@@ -14,3 +14,11 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/SRS-S1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-FINAL.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/s2-final-witness.cjs"
