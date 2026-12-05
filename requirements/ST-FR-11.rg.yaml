@@ -2,7 +2,7 @@ format: repo-guard/requirement-v1
 id: ST-FR-11
 normative: "### ST-FR-11 — Создание проекта\n\nAES Studio должна позволять пользователю создать пустой инженерный проект с новым идентификатором, не заменяя существующие проекты.\n\nКритерий приёмки: При наличии P1 создать пустой проект. Новый ключ отличается, модель не содержит оборудования или соединений; P1 неизменен."
 lifecycle:
-  accepted: false
+  accepted: true
   current: false
   published: false
 relations:

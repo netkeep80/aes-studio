@@ -2,7 +2,7 @@ format: repo-guard/requirement-v1
 id: ST-FR-14
 normative: "### ST-FR-14 — Переименование проекта\n\nAES Studio должна позволять изменить отображаемое имя проекта без изменения его идентификатора и других предметных данных.\n\nКритерий приёмки: Переименовать P1; ключ, электрические и физические данные, ссылки и P2 остаются прежними."
 lifecycle:
-  accepted: false
+  accepted: true
   current: false
   published: false
 relations:
