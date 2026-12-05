@@ -1,0 +1,24 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-11
+normative: "### ST-DATA-11 — Вложенная адресация экземпляров\n\nВложенная сущность должна адресоваться последовательностью ключей от верхнего экземпляра через непосредственные части до локального ключа в соответствующей коллекции. Адрес должен сохранять границы ключей; совпадающие локальные ключи в разных вхождениях не отождествляют сущности.\n\nКритерий приёмки: Два экземпляра с частью K имеют различные адреса K. Ключ a/b не отождествляется с путём a,b, собственный ключ __proto__ разрешается только как собственное свойство. Несуществующий промежуточный ключ отклоняется."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-07
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-10
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2b.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/composition-witness.cjs"

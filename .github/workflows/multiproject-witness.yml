@@ -31,3 +31,4 @@ jobs:
           node research/multiproject/platform-witness.cjs platform
           node research/multiproject/portable-project-witness.cjs platform
           node research/multiproject/passive-witness.cjs platform
+          node research/multiproject/composition-witness.cjs platform
