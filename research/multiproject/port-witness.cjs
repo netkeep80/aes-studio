@@ -43,7 +43,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('C5-18',()=>{const src=clone(F);src.moduleTypes.Cross.ports.in=['b','a'];const p=include(F,src,'moduleTypes','Cross');assert.equal(p.root,'Cross~1');assert.deepEqual(p.added.moduleTypes['Cross~1'].ports.in,['b','a']);assert.deepEqual(F.moduleTypes.Cross.ports.in,['a','j'])});
  test('C5-19',()=>{const p=include(blank(),F,'cableTypes','DC2');assert.equal(p.root,'DC2');assert.deepEqual(Object.keys(p.added.cableTypes),['DC2']);assert.deepEqual(Object.keys(p.added.moduleTypes),[])});
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]},stamp='2026-01-01T00:00:00.000Z';
- function admit(raw){const x=db.parseJson(raw);if(!x||Object.keys(x).length!==1||!own(x,'projects')||Object.keys(x.projects).length!==1)fail('ENVELOPE');const p=Object.values(x.projects)[0];run(p,null);return p}
+ function admit(raw){const x=db.parseJson(raw),obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);if(!obj(x)||Object.keys(x).length!==1||!own(x,'projects')||!obj(x.projects)||Object.keys(x.projects).length!==1||!Object.keys(x.projects)[0].length)fail('ENVELOPE');const p=Object.values(x.projects)[0];run(p,null);return p}
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P1:F}}),[t,g]=await make({entry:null,settings:{},library:{},projects:{P1:blank()}});
  const p=admit(key({projects:{P1:db.readState(s,h,'/projects/P1')}})),ops=[{op:'test',path:'/projects',value:{P1:blank()}},{op:'add',path:'/projects/P2',value:p}],before=db.snapshot(t),rev=db.revision(t);
  test('C5-20',()=>{bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i);bad(()=>admit(key({projects:{P1:old}})),/FORMAT/);assert.deepEqual(db.snapshot(t),before)});
@@ -51,5 +51,37 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const st=await db.preparePatch(t,g,ops,{timestamp:stamp}),head=db.commit(t,st.stage),reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C5-22',()=>{assert.deepEqual(db.readState(reopened,head,'/projects/P2'),F);assert.deepEqual(run(db.readState(reopened,head,'/projects/P2')),run(F));assert.deepEqual(db.readState(reopened,head,'/projects/P1'),blank())});
  const after=db.snapshot(t),newRev=db.revision(t);await assert.rejects(db.preparePatch(t,head,ops,{timestamp:stamp}));test('C5-23',()=>{assert.deepEqual(db.snapshot(t),after);assert.equal(db.revision(t),newRev)});
- assert.equal(n,23);console.log('B2c.5 23/23 PASS')
+ test('C5-24',()=>{for(const x of [{projects:[F]},{projects:null},{projects:{'':F}},[{projects:{P:F}}],{projects:{P:F,Q:F}}])bad(()=>admit(key(x)),/ENVELOPE/);assert.deepEqual(admit(key({projects:JSON.parse('{"__proto__":'+key(F)+'}')})),F)});
+ // Independent Floyd-Warshall connectivity and edge-subset path oracle on every
+ // simple undirected graph with four labelled vertices. No reuse of graph DFS.
+ let cases=0;
+ test('C5-25',()=>{const vs=['a','b','c','d'],possible=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)possible.push([i,j]);
+  const sets=[[0],[0,1],[0,1,2],[],[2,3]],others=[[0],[3],[1,3],[2],[]];
+  for(let mask=0;mask<64;mask++){
+   const edges=possible.map((p,i)=>({p,i})).filter(v=>mask&(1<<v.i));
+   const R=Array.from({length:4},(_,i)=>Array.from({length:4},(_,j)=>i===j));
+   for(const {p:[a,b]} of edges)R[a][b]=R[b][a]=true;
+   for(let k=0;k<4;k++)for(let i=0;i<4;i++)for(let j=0;j<4;j++)R[i][j]=R[i][j]||(R[i][k]&&R[k][j]);
+   for(let z=0;z<sets.length;z++)for(const complete of [true,false]){
+    const a=sets[z],b=others[z],u=[...new Set([...a,...b])],closed=complete&&a.length&&b.length;
+    const q=blank();q.profiles=clone(F.profiles);q.conductorTypes=clone(F.conductorTypes);
+    q.moduleTypes={T:{ports:{p:a.map(i=>vs[i]),q:b.map(i=>vs[i])},terminals:Object.fromEntries(vs.map(v=>[v,{}]))}};q.nodes={X:{type:'T'}};
+    q.connections={E:{ends:[['X','p'],['X','q']]}};q.separate={S:clone(q.connections.E)};
+    q.conductors=Object.fromEntries(edges.map(({p:[i,j],i:k})=>['W'+k,{type:'Cu4',ends:[['X',vs[i]],['X',vs[j]]]}]));
+    q.scenarios={M1:{profile:'dc-test',topologyComplete:complete,injectionsComplete:true,injectionsMa:{},voltages:{}}};
+    const r=run(q).base,connected=a.length&&b.length&&u.every(i=>R[u[0]][i]),separated=a.length&&b.length&&!a.some(i=>b.some(j=>R[i][j]));
+    assert.equal(r.relations.E.verdict,connected?'PASS':closed?'FAIL':'UNKNOWN');assert.equal(r.separation.S,!a.length||!b.length?'UNKNOWN':!separated?'FAIL':closed?'PASS':'UNKNOWN');
+    const used=new Set();
+    if(a.length&&b.length)for(let sm=1;sm<(1<<edges.length);sm++){
+     const chosen=edges.filter((_,k)=>sm&(1<<k)),deg=[0,0,0,0],links=[[],[],[],[]];
+     for(const {p:[i,j]} of chosen){deg[i]++;deg[j]++;links[i].push(j);links[j].push(i)}
+     const ends=deg.map((d,i)=>d===1?i:-1).filter(i=>i>=0);if(ends.length!==2||!ends.every(i=>u.includes(i))||deg.some(d=>d>2))continue;
+     const seen=new Set([ends[0]]),todo=[ends[0]];for(const i of todo)for(const j of links[i])if(!seen.has(j)){seen.add(j);todo.push(j)}
+     if(deg.some((d,i)=>d&&!seen.has(i)))continue;for(const {i} of chosen)used.add('W'+i)
+    }
+    const expected=[...used].sort();assert.deepEqual(r.relations.E.wires.map(v=>v[1]),expected);
+    for(const {i} of edges)assert.deepEqual(r.reverse[e('external','W'+i)],used.has('W'+i)?['E']:[]);cases++
+   }
+  }assert.equal(cases,640);console.log('C5 exhaustive small graphs '+cases+'/640 PASS')});
+ assert.equal(n,25);console.log('B2c.5 25/25 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
