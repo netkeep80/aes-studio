@@ -58,3 +58,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/port-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/characteristics-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/characteristics-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-6.md"
