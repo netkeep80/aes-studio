@@ -46,3 +46,11 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/cable-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/cable-closure-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-4.md"

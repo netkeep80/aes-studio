@@ -72,7 +72,8 @@ function report(m,mode='M1'){
 }
 const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={report};
+if(require.main===module)(async()=>{
  test('C3-01',()=>{const r=report(F);assert.equal(r.cables.C0.applicable,true);assert.deepEqual(r.cables.C0.current.p,{value:32,max:25,kind:'exact',verdict:'FAIL'});assert.equal(r.cables.C0.current.n.verdict,'FAIL');assert.equal(r.cables.C1.current.p.verdict,'PASS');assert.equal(r.base.relations.E1.verdict,'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C3-02',()=>{const r=report(F);assert.equal(r.cables.C0.toEarth.p.verdict,'PASS');assert.equal(r.cables.C0.betweenCores[pkey('p','n')].verdict,'PASS');assert.equal(r.cables.C0.loadedMin,2);assert.equal(r.cables.C0.loadedMax,2)});
  test('C3-03',()=>{const r=report(mut(m=>{const v=m.scenarios.M1.cableVoltages.C1;v.toEarth.p.maxAbsV=55;v.toEarth.n.maxAbsV=55;v.betweenCores.PN.maxAbsV=110}));assert.equal(r.cables.C1.betweenCores[pkey('p','n')].verdict,'FAIL');assert.equal(r.cables.C1.toEarth.p.verdict,'PASS')});
