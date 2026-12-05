@@ -8,7 +8,7 @@ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const entries=x=>{if(!obj(x)||Object.keys(x).some(k=>!k.length))fail('DICT');return Object.keys(x).sort().map(k=>[k,x[k]])};
 const bag=x=>x===undefined?{}:x, put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
 const kinds=['profiles','conductorTypes','moduleTypes'];
-const dictionaries=()=>Object.fromEntries(kinds.map(k=>[k,Object.create(null)]));
+const dictionaries=ks=>Object.fromEntries(ks.map(k=>[k,Object.create(null)]));
 function blank(name='Новый проект'){
  return {format:'AES/research-b2c-1',name,profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{}}
 }
@@ -28,16 +28,16 @@ function refs(kind,value){
  return out
 }
 function equivalent(a,b){try{assert.deepEqual(a,b);return true}catch{return false}}
-function include(local,source,root){
- // Validate the existing project and reachable source closure before planning additions.
- inspect(local,null);
- const closure=dictionaries(),order=[],active=new Set(),done=new Set();
+function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs}){
+ // Explicit profile-specific references and admission, one collision planner.
+ validate(local);
+ const closure=dictionaries(kinds),order=[],active=new Set(),done=new Set();
  function visit(kind,id){const k=key([kind,id]);if(active.has(k))fail('TYPE_CYCLE');if(done.has(k))return;active.add(k);
   const v=get(get(source,kind),id);for(const r of refs(kind,v))visit(r.kind,r.o[r.field]);active.delete(k);done.add(k);put(closure[kind],id,clone(v));order.push([kind,id])
  }
- visit('moduleTypes',root);
- inspect({...blank(),...clone(closure)},null);
- const reserved=Object.fromEntries(kinds.map(k=>[k,new Set([...Object.keys(local[k]),...Object.keys(closure[k])])])),mapping=dictionaries(),added=dictionaries(),assigned=Object.fromEntries(kinds.map(k=>[k,new Set()]));
+ visit(rootKind,root);
+ validate({...blank(),...clone(closure)});
+ const reserved=Object.fromEntries(kinds.map(k=>[k,new Set([...Object.keys(local[k]),...Object.keys(closure[k])])])),mapping=dictionaries(kinds),added=dictionaries(kinds),assigned=Object.fromEntries(kinds.map(k=>[k,new Set()]));
  for(const [kind,id] of order){
   const v=clone(closure[kind][id]);
   for(const r of refs(kind,v))r.o[r.field]=get(mapping[r.kind],r.o[r.field]);
@@ -55,12 +55,14 @@ function include(local,source,root){
   }
   assigned[kind].add(dst);put(mapping[kind],id,dst);put(added[kind],dst,v)
  }
- return {root:get(mapping.moduleTypes,root),mapping,added}
+ return {root:get(mapping[rootKind],root),mapping,added}
 }
+function include(local,source,root){return planDefinitions(local,source,'moduleTypes',root,{kinds,blank,validate:p=>inspect(p,null),refs})}
 function applyPlan(m,p,node){const q=clone(m);if(own(q.nodes,node))fail('NODE_OCCUPIED');for(const k of kinds)for(const [id,v] of entries(p.added[k])){if(own(q[k],id))fail('LOCAL_OCCUPIED');put(q[k],id,clone(v))}put(q.nodes,node,{type:p.root});inspect(q,null);return q}
 const mut=(fn,m=F)=>{const x=clone(m);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={planDefinitions,refs,blank};
+if(require.main===module)(async()=>{
  test('C2-01',()=>{const p=blank();assert.equal(inspect(p,null),true);assert.deepEqual(admit(key({projects:{P:p}})),['P',p]);bad(()=>inspect(p),/SCENARIO/)});
  test('C2-02',()=>{const p=mut(m=>{m.scenarios={};m.conductors.WP2.ends[1]=null});assert.equal(inspect(p,null),true);assert.deepEqual(admit(key({projects:{P:p}}))[1],p);bad(()=>admit(key({projects:{P:mut(m=>m.nodes.P.type='absent',p)}})),/REFERENCE absent/)});
  test('C2-03',()=>{const p=mut(m=>m.scenarios.Other={...clone(m.scenarios.M1),injectionsMa:{bad:{terminal:['S','missing'],value:1}}});bad(()=>inspect(p,null),/REFERENCE missing/);bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i)});
