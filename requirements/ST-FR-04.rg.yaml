@@ -30,3 +30,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/passive-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-5.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/port-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/port-witness.cjs"

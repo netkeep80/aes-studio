@@ -28,7 +28,7 @@ function refs(kind,value){
  return out
 }
 function equivalent(a,b){try{assert.deepEqual(a,b);return true}catch{return false}}
-function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs}){
+function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs,equal=equivalent}){
  // Explicit profile-specific references and admission, one collision planner.
  validate(local);
  const closure=dictionaries(kinds),order=[],active=new Set(),done=new Set();
@@ -43,13 +43,13 @@ function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs})
   for(const r of refs(kind,v))r.o[r.field]=get(mapping[r.kind],r.o[r.field]);
   let dst=id;
   if(own(local[kind],id)){
-   if(equivalent(local[kind][id],v)){put(mapping[kind],id,id);assigned[kind].add(id);continue}
+   if(equal(local[kind][id],v,kind)){put(mapping[kind],id,id);assigned[kind].add(id);continue}
    // Reuse only an equal local collision suffix not reserved as another source key.
    const prefix=id+'~', candidates=Object.keys(local[kind]).filter(k=>{
     if(!k.startsWith(prefix)||own(closure[kind],k)||assigned[kind].has(k))return false;
     const tail=k.slice(prefix.length),i=Number(tail);return Number.isSafeInteger(i)&&i>0&&String(i)===tail
    }).sort((a,b)=>Number(a.slice(prefix.length))-Number(b.slice(prefix.length)));
-   const reuse=candidates.find(k=>equivalent(local[kind][k],v));
+   const reuse=candidates.find(k=>equal(local[kind][k],v,kind));
    if(reuse!==undefined){put(mapping[kind],id,reuse);assigned[kind].add(reuse);continue}
    let i=1;while(reserved[kind].has(id+'~'+i))i++;dst=id+'~'+i;reserved[kind].add(dst)
   }

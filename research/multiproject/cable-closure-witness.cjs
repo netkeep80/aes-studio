@@ -39,7 +39,8 @@ function cardinality(groups,edges,complete){
  const existential=groups.length===2&&groups[0].some(a=>groups[1].some(b=>same(a,b)));
  return {required,separate,existential}
 }
-(async()=>{
+module.exports={references};
+if(require.main===module)(async()=>{
  test('C4-01',()=>{const p=include(blank(),source,'cableTypes','DC2');assert.equal(p.root,'DC2');assert.deepEqual(Object.keys(p.added.cableTypes),['DC2']);assert.deepEqual(Object.keys(p.added.conductorTypes),['Cu4']);assert.deepEqual(Object.keys(p.added.profiles),['dc-test']);assert.deepEqual(Object.keys(p.added.moduleTypes),[])});
  let plan,installed;
  test('C4-02',()=>{plan=include(F,source,'cableTypes','DC2');assert.equal(plan.mapping.profiles['dc-test'],'dc-test~1');assert.equal(plan.mapping.conductorTypes.Cu4,'Cu4~1');assert.equal(plan.root,'DC2~1');const t=plan.added.cableTypes['DC2~1'];assert.equal(t.cores.p.type,'Cu4~1');assert.equal(t.cores.n.type,'Cu4~1');assert.equal(t.currentLimits.profile,'dc-test~1');assert.equal(t.insulationLimits.profile,'dc-test~1');assert.equal(source.cableTypes.DC2.cores.p.type,'Cu4')});
