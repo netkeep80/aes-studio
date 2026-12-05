@@ -242,6 +242,10 @@ def verify_studio(browser, url, tmp):
     dialog = page.get_by_role("dialog")
     expect(version).to_be_visible()
     expect(page.locator("#release")).to_have_text(studio_version)
+    version.click()
+    expect(dialog.get_by_text("AES Studio " + studio_version, exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
     expect(page.locator(".boarddrawing .drawnDevice").first).to_be_visible()
 
     # Start from a former browser draft that already uses the current JSON format.

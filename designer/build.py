@@ -1,5 +1,4 @@
 """Build the self-contained AES editor using only the Python standard library."""
-import json
 import re
 import subprocess
 import sys
@@ -38,7 +37,7 @@ pieces = {
     "DIAGRAM": (root / "diagram.js").read_text(encoding="utf-8"),
     "WIRING": (root / "wiring.js").read_text(encoding="utf-8"),
     "OVERVIEW": (root / "overview.js").read_text(encoding="utf-8"),
-    "UI": (root / "editor.js").read_text(encoding="utf-8").replace("/*{{VERSION}}*/", json.dumps(version)),
+    "UI": (root / "editor.js").read_text(encoding="utf-8").replace("/*{{VERSION}}*/", version),
 }
 html = (root / "shell.html").read_text(encoding="utf-8")
 for name, value in pieces.items():

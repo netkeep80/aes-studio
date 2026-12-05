@@ -14,7 +14,7 @@ const empty = (text,btn='') => '<div class="empty">'+esc(text)+(btn?'<div>'+btn+
 const extraAttr = (name,value) => 'data-'+name+'="'+esc(value)+'"';
 let model, page='board', boardId='', selected='', focusLink='', networkBoard='*', networkMedium='*', zoom=1, trace=false;
 let past=[], future=[], storageKey='', diskValue=null, persistState='', onSubmit=null, timer;
-const studioVersion=/*{{VERSION}}*/, demoEdition='wiring-1';
+const studioVersion='/*{{VERSION}}*/', demoEdition='wiring-1';
 let demoWorkspace=false, previousDraft=null;
 const pristine='<!doctype html>\n'+document.documentElement.outerHTML;
 function board(id=boardId){return model.boards.find(b=>b.id===id);}
