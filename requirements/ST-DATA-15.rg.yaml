@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-15
+normative: "### ST-DATA-15 — Пространственное описание физического исполнения\n\nРазмещение компонентов и маршруты физических проводников и кабелей должны ссылаться на соответствующие сущности единого инженерного документа. Геометрические координаты, размеры и заявленные физические длины должны иметь определённые единицы и не подменять электрическую топологию.\n\nКритерий приёмки: В контрольном щите два аппарата размещаются на рейке без пересечения; пересечение или выход за границы диагностируются. Перенос маршрута кабеля с геометрической длины 7 м на 1 м не изменяет его заявленную длину 12 м, электрические связи или назначения жил. Несуществующая цель размещения или маршрута отклоняется."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-03
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-09
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-witness.cjs"

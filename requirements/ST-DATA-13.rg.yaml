@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-13
+normative: "### ST-DATA-13 — Характеристики физического исполнения\n\nПредметная модель должна представлять допустимые электрические характеристики аппаратов, клемм, токоведущих участков, проводников, жил и изоляции с указанием условий применимости и единиц. Неизвестная характеристика не должна подменяться нулём или неограниченным значением. Характеристики повторно используемого определения не дублируются в экземплярах без самостоятельного основания.\n\nКритерий приёмки: В кросс-модуле описываются общий участок 25 А и два ответвления по 16 А; проводник ссылается на определение с материалом и сечением, жила — на своё определение. Допустимое напряжение изоляции между двумя точками задаётся отдельно. Перенос сохраняет параметры и условия; неизвестный предел остаётся неизвестным."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-05
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-12
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-witness.cjs"
