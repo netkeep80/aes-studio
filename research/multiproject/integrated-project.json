@@ -63,10 +63,25 @@
         "out2": "c"
       },
       "terminals": {
-        "a": {},
+        "a": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
         "j": {},
-        "b": {},
-        "c": {},
+        "b": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "c": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
         "PE": {}
       },
       "widthUm": 35000,
