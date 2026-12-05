@@ -22,3 +22,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/portable-project-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-2.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/closure-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-library.json"
