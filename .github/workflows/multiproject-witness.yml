@@ -34,3 +34,4 @@ jobs:
           node research/multiproject/composition-witness.cjs platform
           node research/multiproject/integrated-witness.cjs platform
           node research/multiproject/closure-witness.cjs platform
+          node research/multiproject/cable-witness.cjs platform
