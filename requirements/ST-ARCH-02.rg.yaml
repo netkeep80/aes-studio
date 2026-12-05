@@ -25,6 +25,10 @@ relations:
   - predicates: [documents]
     target:
       kind: artifact
+      path: "README.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
       path: "LICENSE"
   - predicates: [documents]
     target:
