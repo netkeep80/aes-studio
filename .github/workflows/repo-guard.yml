@@ -1,6 +1,6 @@
 name: RepoGuard causal check (advisory)
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
   push:
     branches: [main]
@@ -10,8 +10,8 @@ jobs:
   causal-check:
     runs-on: ubuntu-latest
     steps:
-      # For pull_request_target, this workflow is BASE-owned. Never execute
-      # candidate scripts or install candidate dependencies in this job.
+      # Advisory PR workflow; evaluator is pinned independently.
+      # Do not execute subject scripts or install subject dependencies here.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}

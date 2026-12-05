@@ -1,6 +1,6 @@
 format: repo-guard/requirement-v1
 id: ST-GOV-01
-normative: "### ST-GOV-01 — Причинная проверка изменений\n\nИзменения main через PR; RepoGuard 6.2.0 закреплён точным commit b5510bd75bd99ee630f18fda863df349196358aa и проверяет точные BASE/HEAD. Для последующих PR выполняется BASE-owned read-only causal check без исполнения candidate code. Bootstrap advisory; mandatory branch protection не заявляется без отдельного платформенного подтверждения. Требования к архиву не заменяют будущую принятую SRS. Авторское принятие не следует из GREEN."
+normative: "### ST-GOV-01 — Причинная проверка изменений\n\nИзменения main через PR; RepoGuard 6.2.0 закреплён точным commit b5510bd75bd99ee630f18fda863df349196358aa и проверяет точные BASE/HEAD. Для PR и main выполняется read-only causal check независимым закреплённым evaluator без исполнения candidate code в проверяющей задаче. Режим advisory; BASE-owned workflow и mandatory branch protection остаются отдельным обязательством после платформенной проверки. Требования к архиву не заменяют будущую принятую SRS. Авторское принятие не следует из GREEN."
 lifecycle:
   accepted: false
   current: false
