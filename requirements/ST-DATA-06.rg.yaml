@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-06
+normative: "### ST-DATA-06 — Форма переносимого документа\n\nJSON-файл отдельного проекта должен содержать объект коллекции проектов с ровно одним ключом проекта и соответствующим полным инженерным документом. Версия предметного формата задаётся внутри инженерного документа. Собственный идентификатор проекта не повторяется внутри его значения.\n\nКритерий приёмки: Экспорт P1 из БД с P1/P2 даёт один элемент коллекции, с исходным внешним ключом P1 и семантически равным значением. При импорте в контейнер с занятым P1 пользователь может выбрать свободный ключ; внутренний документ и его ссылки сохраняются."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-04
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-IF-03
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-IF-05
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-IF-07
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/portable-project-witness.cjs"

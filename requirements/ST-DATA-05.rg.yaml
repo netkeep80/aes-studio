@@ -1,0 +1,24 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-05
+normative: "### ST-DATA-05 — Локальные определения компонентов\n\nИнженерный документ проекта должен содержать используемые определения компонентов и их необходимые транзитивные зависимости в локальных словарях по идентификаторам. Экземпляры ссылаются на определения, а не повторяют их. Включение шаблона общей библиотеки создаёт локальное определение; последующая правка шаблона не меняет смысл уже включённого определения.\n\nКритерий приёмки: Для двух аппаратов составного типа хранится один локальный тип и необходимый дочерний тип. Неиспользуемый шаблон не включается автоматически. После изменения исходного шаблона оба аппарата сохраняют прежние характеристики. Перенос в контейнер с одноимённым отличающимся шаблоном сохраняет локальные определения."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-IF-06
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-17
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/portable-project-witness.cjs"
