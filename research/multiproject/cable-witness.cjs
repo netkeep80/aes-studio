@@ -12,9 +12,9 @@ const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
-function validate(m){
+function validate(m,portSets=false){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
- if(m.format!=='AES/research-b2c-2')fail('FORMAT');
+ if(m.format!==(portSets?'AES/research-b2c-3':'AES/research-b2c-2'))fail('FORMAT');
  for(const [,t] of dict(m.cableTypes)){
   fields(t,['cores','currentLimits','insulationLimits']);
   const es=dict(t.cores);if(!es.length||es.length>64)fail('CORE_COUNT');
@@ -40,11 +40,11 @@ function validate(m){
   }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
  }
- inspect(q,null);return {q,types,data}
+ inspect(q,null,portSets);return {q,types,data}
 }
-function report(m,mode='M1'){
- const {q,types,data}=validate(m);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode),assigned=new Map();
+function report(m,mode='M1',portSets=false){
+ const {q,types,data}=validate(m,portSets);if(mode===null)return true;
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets),assigned=new Map();
  for(const [id,w] of dict(m.conductors))if(own(w,'core'))assigned.set(key(w.core),r.current[key(['external',id])].value);
  function check(v,max,kind='exact'){
   const verdict=v===null||max===null?'UNKNOWN':v<=max?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}

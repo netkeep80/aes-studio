@@ -1,0 +1,745 @@
+{
+  "format": "AES/research-b2c-3",
+  "name": "Щит DC — синтетический контроль",
+  "profiles": {
+    "dc-test": {
+      "currentKind": "DC",
+      "description": "Условные согласованные характеристики для исследования; не паспорт и не реальные условия прокладки",
+      "source": "synthetic"
+    }
+  },
+  "moduleTypes": {
+    "SolarController": {
+      "ports": {
+        "p": [
+          "BAT+"
+        ],
+        "n": [
+          "BAT-"
+        ]
+      },
+      "terminals": {
+        "PV+": {},
+        "PV-": {},
+        "BAT+": {},
+        "BAT-": {}
+      },
+      "quantities": {
+        "Uin": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "PV+",
+            "PV-"
+          ]
+        },
+        "Iin": {
+          "domain": "real",
+          "unit": "A",
+          "through": "PV+",
+          "positive": "into"
+        },
+        "Uout": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "BAT+",
+            "BAT-"
+          ]
+        },
+        "Iout": {
+          "domain": "real",
+          "unit": "A",
+          "through": "BAT+",
+          "positive": "out"
+        },
+        "T": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        }
+      }
+    },
+    "Cross": {
+      "ports": {
+        "in": [
+          "a",
+          "j"
+        ],
+        "out1": [
+          "b"
+        ],
+        "out2": [
+          "c"
+        ],
+        "alias": [
+          "a"
+        ]
+      },
+      "terminals": {
+        "a": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "j": {},
+        "b": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "c": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "PE": {}
+      },
+      "widthUm": 35000,
+      "fixed": {
+        "F0": {
+          "ends": [
+            "a",
+            "j"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 25
+          }
+        },
+        "F1": {
+          "ends": [
+            "j",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "F2": {
+          "ends": [
+            "j",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        }
+      },
+      "insulation": {
+        "D1": {
+          "ends": [
+            "a",
+            "PE"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxWorkingVoltageV": 60
+          }
+        }
+      }
+    },
+    "Cabinet": {
+      "ports": {
+        "pIn": [
+          "pIn"
+        ],
+        "p1": [
+          "p1"
+        ],
+        "p2": [
+          "p2"
+        ],
+        "nIn": [
+          "nIn"
+        ],
+        "n1": [
+          "n1"
+        ],
+        "n2": [
+          "n2"
+        ]
+      },
+      "terminals": {
+        "pIn": {},
+        "p1": {},
+        "p2": {},
+        "nIn": {},
+        "n1": {},
+        "n2": {}
+      },
+      "parts": {
+        "M": {
+          "type": "Cross"
+        },
+        "N": {
+          "type": "Cross"
+        }
+      },
+      "bindings": {
+        "pIn": {
+          "target": [
+            "M",
+            "a"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "p1": {
+          "target": [
+            "M",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "p2": {
+          "target": [
+            "M",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "nIn": {
+          "target": [
+            "N",
+            "a"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "n1": {
+          "target": [
+            "N",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "n2": {
+          "target": [
+            "N",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        }
+      }
+    },
+    "Load": {
+      "ports": {
+        "p": [
+          "p"
+        ],
+        "n": [
+          "n"
+        ]
+      },
+      "terminals": {
+        "p": {},
+        "n": {}
+      }
+    }
+  },
+  "conductorTypes": {
+    "Cu4": {
+      "material": "Cu",
+      "sectionMm2": 4,
+      "limits": {
+        "profile": "dc-test",
+        "maxCurrentA": 40
+      }
+    }
+  },
+  "nodes": {
+    "S": {
+      "type": "SolarController"
+    },
+    "P": {
+      "type": "Cabinet"
+    },
+    "H1": {
+      "type": "Load"
+    },
+    "H2": {
+      "type": "Load"
+    }
+  },
+  "connections": {
+    "E1": {
+      "ends": [
+        [
+          "S",
+          "p"
+        ],
+        [
+          "H1",
+          "p"
+        ]
+      ]
+    },
+    "E2": {
+      "ends": [
+        [
+          "S",
+          "p"
+        ],
+        [
+          "H2",
+          "p"
+        ]
+      ]
+    },
+    "N1": {
+      "ends": [
+        [
+          "S",
+          "n"
+        ],
+        [
+          "H1",
+          "n"
+        ]
+      ]
+    },
+    "N2": {
+      "ends": [
+        [
+          "S",
+          "n"
+        ],
+        [
+          "H2",
+          "n"
+        ]
+      ]
+    }
+  },
+  "separate": {
+    "PN": {
+      "ends": [
+        [
+          "S",
+          "p"
+        ],
+        [
+          "S",
+          "n"
+        ]
+      ]
+    }
+  },
+  "cables": {
+    "C0": {
+      "lengthM": 12,
+      "type": "DC2"
+    },
+    "C1": {
+      "lengthM": 12,
+      "type": "DC2"
+    },
+    "C2": {
+      "lengthM": null,
+      "type": "DC2"
+    }
+  },
+  "conductors": {
+    "WP0": {
+      "core": [
+        "C0",
+        "p"
+      ],
+      "ends": [
+        [
+          "S",
+          "BAT+"
+        ],
+        [
+          "P",
+          "pIn"
+        ]
+      ]
+    },
+    "WN0": {
+      "core": [
+        "C0",
+        "n"
+      ],
+      "ends": [
+        [
+          "S",
+          "BAT-"
+        ],
+        [
+          "P",
+          "nIn"
+        ]
+      ]
+    },
+    "WP1": {
+      "core": [
+        "C1",
+        "p"
+      ],
+      "ends": [
+        [
+          "P",
+          "p1"
+        ],
+        [
+          "H1",
+          "p"
+        ]
+      ]
+    },
+    "WN1": {
+      "core": [
+        "C1",
+        "n"
+      ],
+      "ends": [
+        [
+          "P",
+          "n1"
+        ],
+        [
+          "H1",
+          "n"
+        ]
+      ]
+    },
+    "WP2": {
+      "core": [
+        "C2",
+        "p"
+      ],
+      "ends": [
+        [
+          "P",
+          "p2"
+        ],
+        [
+          "H2",
+          "p"
+        ]
+      ]
+    },
+    "WN2": {
+      "core": [
+        "C2",
+        "n"
+      ],
+      "ends": [
+        [
+          "P",
+          "n2"
+        ],
+        [
+          "H2",
+          "n"
+        ]
+      ]
+    }
+  },
+  "physical": {
+    "places": {
+      "B": {
+        "kind": "building"
+      },
+      "R": {
+        "kind": "room",
+        "parent": "B"
+      },
+      "DB": {
+        "kind": "board",
+        "parent": "R"
+      }
+    },
+    "rails": {
+      "R1": {
+        "place": "DB",
+        "lengthUm": 105000
+      }
+    },
+    "placements": {
+      "MP": {
+        "node": [
+          "P"
+        ],
+        "place": "DB"
+      },
+      "MM": {
+        "node": [
+          "P",
+          "M"
+        ],
+        "rail": "R1",
+        "startUm": 0
+      },
+      "MN": {
+        "node": [
+          "P",
+          "N"
+        ],
+        "rail": "R1",
+        "startUm": 35000
+      },
+      "MS": {
+        "node": [
+          "S"
+        ],
+        "place": "R"
+      },
+      "MH1": {
+        "node": [
+          "H1"
+        ],
+        "place": "R"
+      },
+      "MH2": {
+        "node": [
+          "H2"
+        ],
+        "place": "R"
+      }
+    },
+    "cableRoutes": {
+      "C0": {
+        "frame": "B",
+        "pointsMm": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3000,
+            0,
+            0
+          ],
+          [
+            3000,
+            4000,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "M1": {
+      "profile": "dc-test",
+      "topologyComplete": true,
+      "injectionsComplete": true,
+      "injectionsMa": {
+        "SP": {
+          "terminal": [
+            "S",
+            "BAT+"
+          ],
+          "value": 32000
+        },
+        "SN": {
+          "terminal": [
+            "S",
+            "BAT-"
+          ],
+          "value": -32000
+        },
+        "H1P": {
+          "terminal": [
+            "H1",
+            "p"
+          ],
+          "value": -16000
+        },
+        "H1N": {
+          "terminal": [
+            "H1",
+            "n"
+          ],
+          "value": 16000
+        },
+        "H2P": {
+          "terminal": [
+            "H2",
+            "p"
+          ],
+          "value": -16000
+        },
+        "H2N": {
+          "terminal": [
+            "H2",
+            "n"
+          ],
+          "value": 16000
+        }
+      },
+      "voltages": {
+        "VM": {
+          "ends": [
+            [
+              "P",
+              "M",
+              "a"
+            ],
+            [
+              "P",
+              "M",
+              "PE"
+            ]
+          ],
+          "valueV": 48
+        },
+        "VN": {
+          "ends": [
+            [
+              "P",
+              "N",
+              "a"
+            ],
+            [
+              "P",
+              "N",
+              "PE"
+            ]
+          ],
+          "valueV": 0
+        }
+      },
+      "cableConditions": {
+        "C0": {
+          "ambientC": 30,
+          "installation": "tray",
+          "groupedCables": 1
+        },
+        "C1": {
+          "ambientC": 30,
+          "installation": "tray",
+          "groupedCables": 1
+        },
+        "C2": {
+          "ambientC": 30,
+          "installation": "tray",
+          "groupedCables": 1
+        }
+      },
+      "cableVoltages": {
+        "C0": {
+          "toEarth": {
+            "p": {
+              "kind": "exact",
+              "maxAbsV": 48
+            },
+            "n": {
+              "kind": "exact",
+              "maxAbsV": 0
+            }
+          },
+          "betweenCores": {
+            "PN": {
+              "ends": [
+                "p",
+                "n"
+              ],
+              "kind": "exact",
+              "maxAbsV": 48
+            }
+          }
+        },
+        "C1": {
+          "toEarth": {
+            "p": {
+              "kind": "exact",
+              "maxAbsV": 48
+            },
+            "n": {
+              "kind": "exact",
+              "maxAbsV": 0
+            }
+          },
+          "betweenCores": {
+            "PN": {
+              "ends": [
+                "p",
+                "n"
+              ],
+              "kind": "exact",
+              "maxAbsV": 48
+            }
+          }
+        },
+        "C2": {
+          "toEarth": {
+            "p": {
+              "kind": "exact",
+              "maxAbsV": 48
+            },
+            "n": {
+              "kind": "exact",
+              "maxAbsV": 0
+            }
+          },
+          "betweenCores": {
+            "PN": {
+              "ends": [
+                "p",
+                "n"
+              ],
+              "kind": "exact",
+              "maxAbsV": 48
+            }
+          }
+        }
+      }
+    }
+  },
+  "cableTypes": {
+    "DC2": {
+      "cores": {
+        "p": {
+          "type": "Cu4"
+        },
+        "n": {
+          "type": "Cu4"
+        }
+      },
+      "currentLimits": {
+        "profile": "dc-test",
+        "maxCurrentA": 25,
+        "when": {
+          "ambientC": [
+            0,
+            40
+          ],
+          "installation": "tray",
+          "maxGroupedCables": 1,
+          "maxLoadedCores": 2
+        }
+      },
+      "insulationLimits": {
+        "profile": "dc-test",
+        "maxCoreToEarthV": 60,
+        "maxCoreToCoreV": 100
+      }
+    }
+  }
+}

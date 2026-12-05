@@ -11,7 +11,7 @@ const num=x=>{if(!Number.isFinite(x))fail('NUMBER');return x}, positive=x=>{if(n
 const int=x=>{if(!Number.isSafeInteger(x))fail('INTEGER');return x}, nonnegative=x=>{if(num(x)<0)fail('NONNEGATIVE');return x};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const bag=x=>x===undefined?{}:x, ep=(a,b)=>{if(key(a)===key(b))fail('SELF_EDGE');return [a,b]};
-function inspect(m,mode='M1'){
+function inspect(m,mode='M1',portSets=false){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
  const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map(), used=new Set();
@@ -25,7 +25,7 @@ function inspect(m,mode='M1'){
  for(const id of ordered){
   const t=get(types,id),seen=new Set(),terminal=k=>get(t.terminals,k),child=x=>{const [p,k]=pair(x);get(get(types,get(t.parts,p).type).terminals,k)};
   for(const [,v] of dict(t.terminals)){fields(v,[],['limits']);if(own(v,'limits'))limit(v.limits,'maxCurrentA')}
-  for(const [,p] of dict(t.ports)){if(p===null)continue;terminal(p);if(seen.has(p))fail('PORT_MAPPING');seen.add(p)}
+  for(const [,p] of dict(t.ports)){if(portSets){if(!Array.isArray(p)||new Set(p).size!==p.length)fail('PORT_SET');for(const k of p)terminal(k)}else{if(p===null)continue;terminal(p);if(seen.has(p))fail('PORT_MAPPING');seen.add(p)}}
   if(own(t,'widthUm'))positive(int(t.widthUm));
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
   for(const [a,r] of dict(bag(t.bindings))){terminal(a);fields(r,['target','limits']);child(r.target);limit(r.limits,'maxCurrentA')}
@@ -41,12 +41,12 @@ function inspect(m,mode='M1'){
  }
  let complete=true;
  function expand(path,id){if(scopes.size>=512)fail('PROFILE_LIMIT');const t=get(types,id);scopes.set(key(path),t);for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(own(v,'limits'))terminalLimits.set(p,v.limits)}
-  if(Object.values(t.ports).includes(null))complete=false;
+  if(Object.values(t.ports).some(v=>portSets?v.length===0:v===null))complete=false;
   for(const [p,v] of dict(bag(t.parts)))expand([...path,p],v.type)}
  for(const [n,v] of dict(m.nodes)){fields(v,['type'],['label']);if(own(v,'label'))text(v.label);expand([n],v.type)}
  function scope(p){if(!Array.isArray(p)||!p.length||!scopes.has(key(p)))fail('SCOPE '+key(p));return scopes.get(key(p))}
  function terminal(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');get(scope(p.slice(0,-1)).terminals,p.at(-1));return key(p)}
- function port(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');const t=get(scope(p.slice(0,-1)).ports,p.at(-1));return t===null?null:terminal([...p.slice(0,-1),t])}
+ function port(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');const t=get(scope(p.slice(0,-1)).ports,p.at(-1));return portSets?t.map(k=>terminal([...p.slice(0,-1),k])):t===null?null:terminal([...p.slice(0,-1),t])}
  function add(id,a,b,limits,wire=false){a=terminal(a);b=terminal(b);ep(a,b);const k=key(id);if(edges.has(k))fail('EDGE_ID');if(edges.size>=2048)fail('PROFILE_LIMIT');const e={id,a,b,limits,wire};edges.set(k,e);adj.get(a).push(e);adj.get(b).push(e)}
  for(const [s,t] of scopes){const p=JSON.parse(s);
   for(const [id,r] of dict(bag(t.fixed)))add(['fixed',...p,id],...r.ends.map(x=>[...p,x]),r.limits);
@@ -89,8 +89,19 @@ function inspect(m,mode='M1'){
   function dfs(u){if(++steps>100000)fail('PROFILE_LIMIT');if(u===b){found=true;walk.forEach(e=>all.add(key(e.id)));return}for(const e of adj.get(u)){const v=e.a===u?e.b:e.a;if(seen.has(v))continue;seen.add(v);walk.push(e);dfs(v);walk.pop();seen.delete(v)}}
   dfs(a);return {found,all:[...all].sort()}
  }
- const relations=Object.fromEntries(Object.entries(intents).map(([id,e])=>{const p=paths(...e);return [id,{verdict:p.found?'PASS':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}]}));
- const separation=Object.fromEntries(Object.entries(separate).map(([id,e])=>[id,paths(...e).found?'FAIL':closed?'PASS':'UNKNOWN']));
+ // In the set profile every distinct pair in the union is required. Cache pair results.
+ const cache=new Map();
+ function knownPair(a,b){const k=key([a,b].sort());if(!cache.has(k))cache.set(k,paths(a,b));return cache.get(k)}
+ function setPaths(groups){if(groups.some(g=>!g.length))return {found:false,all:[]};
+  const u=[...new Set(groups.flat())].sort(),all=new Set();let found=true;
+  for(let i=0;i<u.length;i++)for(let j=i+1;j<u.length;j++){const p=knownPair(u[i],u[j]);found=found&&p.found;for(const e of p.all)all.add(e)}
+  return {found,all:[...all].sort()}
+ }
+ function separateSets(a,b){if(!a.length||!b.length)return 'UNKNOWN';for(const x of a)for(const y of b)if(knownPair(x,y).found)return 'FAIL';return closed?'PASS':'UNKNOWN'}
+ const relations=Object.fromEntries(Object.entries(intents).map(([id,e])=>{const p=portSets?setPaths(e):paths(...e);return [id,{verdict:p.found?'PASS':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}]}));
+ const separation=Object.fromEntries(Object.entries(separate).map(([id,e])=>[id,portSets?separateSets(...e):paths(...e).found?'FAIL':closed?'PASS':'UNKNOWN']));
+ const portConnectivity=Object.create(null);
+ if(portSets)for(const [s,t] of scopes)for(const [id] of dict(t.ports)){const address=[...JSON.parse(s),id],p=setPaths([port(address)]);portConnectivity[key(address)]={verdict:p.found?'PASS':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}}
  const reverse=Object.fromEntries([...edges].filter(([,e])=>e.wire).map(([id])=>[id,Object.keys(relations).filter(k=>relations[k].wires.some(w=>key(w)===id)).sort()]).concat([...incompleteWires.keys()].map(id=>[id,[]])));
  const currents=new Map(),visited=new Set(),balances=[];
  // The cut equation determines bridge currents even in a cyclic component.
@@ -120,7 +131,7 @@ function inspect(m,mode='M1'){
  const checked=verdicts.includes('FAIL')?'FAIL':closed&&s.injectionsComplete&&balances.every(v=>v==='PASS')&&verdicts.length&&verdicts.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  // This verdict covers only declared limits, not the complete electrical installation.
  const coverage={scope:'declared-limits-only',unratedTerminals:[...adj.keys()].filter(k=>!terminalLimits.has(k)).sort().map(JSON.parse),unknownCurrent:Object.keys(current).filter(k=>current[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownTerminalCurrent:Object.keys(terminalCurrent).filter(k=>terminalCurrent[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownVoltage:Object.keys(voltage).filter(k=>voltage[k].verdict==='UNKNOWN').sort().map(JSON.parse),completeElectricalAssessment:false};
- return {relations,separation,reverse,current,terminalCurrent,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths};
+ return {relations,separation,reverse,current,terminalCurrent,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,...(portSets?{portConnectivity}:{})};
 }
 const mutate=fn=>{const m=clone(F);fn(m);return m}, e=(...p)=>key(p), bad=(fn,rx)=>assert.throws(fn,rx);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
