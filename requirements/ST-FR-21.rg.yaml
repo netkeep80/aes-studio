@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-FR-21
+normative: "### ST-FR-21 — Проверка электрической допустимости физического исполнения\n\nAES Studio должна проверять соответствие расчётных электрических нагрузок физических элементов их допустимым характеристикам в заданных режимах и применимых условиях. Общий токоведущий участок проверяется с учётом совместной нагрузки. Наличие проводящего пути не является доказательством допустимости. Недостаточные исходные сведения дают неопределённый результат, не скрывающий доказанное нарушение.\n\nКритерий приёмки: В заданном стационарном DC-дереве две одновременные однонаправленные нагрузки по 16 А образуют 32 А на общем участке с пределом 25 А: выявляется конкретное нарушение; ветви с пределом 16 А не нарушены. При заданном напряжении 65 В между точками с допустимыми 60 В выявляется отдельное нарушение. Без сведений о распределении тока в параллельных ветвях не объявляется положительный результат. Отдельно проверяются применимость характеристик и полнота данных."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-04
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-FR-18
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-13
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-witness.cjs"

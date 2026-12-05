@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-DATA-14
+normative: "### ST-DATA-14 — Вещественные физические величины и состояние\n\nПредметная модель должна поддерживать дискретные режимы и непрерывные физические величины экземпляров компонентов, включая величины на электрических границах и внутренние переменные состояния. Должны быть различимы единицы, знак и область идентичности. Модельное время не отождествляется с историей базы данных.\n\nКритерий приёмки: Определение контроллера задаёт напряжение между двумя клеммами, ток через клемму с указанным знаком и температуру как переменную состояния. Два экземпляра имеют независимые значения и режимы. Дискретные переходы могут зависеть от непрерывных величин, а режим задавать их закон поведения. Полная спецификация переходов и динамики выполняется на S3."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-10
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-11
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S2-MPR-B2c-1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/integrated-witness.cjs"
