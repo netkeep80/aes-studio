@@ -64,12 +64,22 @@ async function patch(s,h,ops) {
   const [target,t0]=await make({entry:null,settings:{units:'m'},library:{},projects:{P1:P2}});
   const model=JSON.parse(JSON.stringify(db.readState(s,h,'/projects/P4')));
   const dep=JSON.parse(JSON.stringify(db.readState(s,h,'/library/T2')));
-  const t1=await patch(target,t0,[{op:'test',path:'/projects',value:{P1:P2}},{op:'add',path:'/library/T2',value:dep},{op:'add',path:'/projects/P9',value:model}]);
+  const t1=await patch(target,t0,[{op:'test',path:'/projects',value:{P1:P2}},{op:'test',path:'/library',value:{}},{op:'add',path:'/library/T2',value:dep},{op:'add',path:'/projects/P9',value:model}]);
   assert.deepEqual(db.readState(target,t1,'/projects/P9'),model);
   assert.deepEqual(db.readState(target,t1,'/library/T2'),dep);
   assert.deepEqual(db.readState(target,t1,'/projects/P1'),P2);
   assert.equal(db.readState(target,t1,'/settings/units'),'m');
   console.log('MPR-P07 PASS: two stores, selected JSON values and scoped insertion; not product export/import');
+  const targetBefore=db.snapshot(target), targetRev=db.revision(target);
+  await assert.rejects(db.preparePatch(target,t1,[
+    {op:'test',path:'/library',value:{}},
+    {op:'add',path:'/library/T2',value:{rating:99}},
+    {op:'add',path:'/projects/P10',value:model}
+  ],{timestamp}));
+  assert.deepEqual(db.snapshot(target),targetBefore);
+  assert.equal(db.revision(target),targetRev);
+  assert.deepEqual(db.readState(target,t1,'/library/T2'),dep);
+  console.log('MPR-P09 PASS: stale library precondition rejects without changes');
   // RFC6902 add to an existing object member overwrites: negative control, not a feature.
   const t2=await patch(target,t1,[{op:'add',path:'/projects/P1',value:model}]);
   assert.deepEqual(db.readState(target,t2,'/projects/P1'),model);
