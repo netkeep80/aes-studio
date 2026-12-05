@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-FR-15
+normative: "### ST-FR-15 — Копирование проекта\n\nAES Studio должна позволять создать отдельный проект, семантически эквивалентный исходному проекту на момент копирования, с новым идентификатором. Последующие правки копии не должны неявно изменять исходный проект.\n\nКритерий приёмки: Скопировать P1, проверить эквивалентность с учётом нового ID; изменить аппарат копии, исходный аппарат и исходный проект прежние. Зависимости от общей библиотеки не теряются."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

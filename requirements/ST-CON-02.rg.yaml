@@ -1,0 +1,24 @@
+format: repo-guard/requirement-v1
+id: ST-CON-02
+normative: "### ST-CON-02 — Использование штатной темпоральной платформы\n\nДля хранения и фиксации изменений AES Studio должна использовать штатные транзакции и темпоральную историю одной HTML_DBMS/5. Отдельные базы, прикладные журналы и механизмы версионирования, дублирующие функции СУБД, не допускаются.\n\nКритерий приёмки: Проверить структуру поставки и исполнение правки проекта: один штатный commit, одна история корня, отсутствие параллельного персистентного журнала. Восстановить историческую ревизию средствами /5. Расширение платформы требует отдельного обоснования недостаточности существующего контракта."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/platform-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: ".github/workflows/multiproject-witness.yml"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-IF-08
+normative: "### ST-IF-08 — Различение способов сохранения\n\nAES Studio должна различать экспорт одного инженерного проекта в JSON и сохранение полной автономной HTML-базы данных средствами HTML_DBMS/5.\n\nКритерий приёмки: В контейнере с двумя проектами выполнить обе операции. JSON содержит только выбранную инженерную модель с зависимостями; автономный HTML при повторном открытии содержит оба проекта, код, общие настройки и библиотеку и сохраняет штатную историю в соответствии с режимом сохранения /5."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

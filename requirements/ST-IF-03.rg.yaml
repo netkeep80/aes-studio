@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-IF-03
+normative: "### ST-IF-03 — Экспорт отдельного проекта\n\nAES Studio должна позволять экспортировать выбранный проект текущей ревизии в JSON-файл, не включая другие проекты, исполняемый код контейнера, глобальные настройки и полную историю БД. Экспорт не изменяет текущую БД.\n\nКритерий приёмки: Из контейнера с P1/P2 и историей экспортировать P1. Файл содержит модель P1 и необходимые ей данные по ST-IF-06, не содержит P2 или общего журнала; текущая БД не изменена."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

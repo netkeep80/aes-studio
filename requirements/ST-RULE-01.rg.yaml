@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-RULE-01
+normative: "### ST-RULE-01 — Однозначное назначение жилы\n\nВ одной ревизии проекта AES Studio должна отклонять назначение одной и той же физической жилы одного кабеля двум различным проводникам.\n\nКритерий приёмки: Назначить W1 жиле C1/1, затем попытаться назначить W2 той же жиле: отказ с указанием кабеля и жилы. Назначение W2 свободной жиле C1/2 не отклоняется по этому правилу. Использование уже существующего W1 в нескольких электрических путях не является повторным назначением."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/SRS-S1.md"
