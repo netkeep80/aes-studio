@@ -55,11 +55,11 @@ function inspect(m,mode='M1'){
   for(const [id,r] of dict(bag(t.insulation))){const [a,b]=r.ends.map(x=>terminal([...p,x]));insulation.set(key(['insulation',...p,id]),{a,b,limits:r.limits})}
  }
  for(const [,c] of dict(m.cables)){fields(c,['cores','lengthM']);if(c.lengthM!==null)nonnegative(c.lengthM);if(!dict(c.cores).length)fail('EMPTY_CORES');for(const [,r] of dict(c.cores)){fields(r,['type']);get(m.conductorTypes,r.type)}}
- for(const [id,w] of dict(m.conductors)){fields(w,['ends'],['type','core','lengthM']);if(own(w,'type')===own(w,'core'))fail('CONDUCTOR_TYPE');if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);
+ for(const [id,w] of dict(m.conductors)){fields(w,['ends'],['type','core','lengthM']);if(own(w,'type')===own(w,'core'))fail('CONDUCTOR_TYPE');if(own(w,'core')&&own(w,'lengthM'))fail('CORE_LENGTH');if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);
   let t;if(own(w,'core')){const [c,k]=pair(w.core);t=get(get(m.cables,c).cores,k).type;const ref=key(w.core);if(used.has(ref))fail('CORE_COLLISION');used.add(ref)}else t=w.type;
   const limits=get(m.conductorTypes,t).limits,[a,b]=pair(w.ends);if(a!==null)terminal(a);if(b!==null)terminal(b);if(a===null||b===null){complete=false;incompleteWires.set(key(['external',id]),limits)}else add(['external',id],a,b,limits,true);
  }
- const ph=fields(m.physical,['places','rails','placements','cableRoutes']),parents={building:null,room:'building',board:'room'},mounted=new Set(),rails=new Map(),lengths=Object.create(null);
+ const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},mounted=new Set(),rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
  for(const [,p] of dict(ph.places)){fields(p,['kind'],['parent']);const parent=get(parents,p.kind);if(parent===null){if(own(p,'parent'))fail('PLACE_PARENT')}else if(get(ph.places,p.parent).kind!==parent)fail('PLACE_PARENT')}
  for(const [id,r] of dict(ph.rails)){fields(r,['place','lengthUm']);if(get(ph.places,r.place).kind!=='board')fail('RAIL_PLACE');positive(int(r.lengthUm));rails.set(id,[])}
  for(const [,p] of dict(ph.placements)){fields(p,['node'],['place','rail','startUm']);const t=scope(p.node),k=key(p.node);if(mounted.has(k))fail('DUPLICATE_PLACEMENT');mounted.add(k);
@@ -67,8 +67,10 @@ function inspect(m,mode='M1'){
   else {if(own(p,'startUm'))fail('MOUNT');get(ph.places,p.place)}
  }
  for(const a of rails.values()){a.sort((x,y)=>x[0]-y[0]);for(let i=1;i<a.length;i++)if(a[i][0]<a[i-1][1])fail('RAIL_COLLISION')}
- for(const [id,r] of dict(ph.cableRoutes)){get(m.cables,id);fields(r,['frame','pointsMm']);if(get(ph.places,r.frame).kind!=='building')fail('FRAME');const p=r.pointsMm;if(!Array.isArray(p)||p.length<2)fail('ROUTE');let mm=0;
-  p.forEach((v,i)=>{if(!Array.isArray(v)||v.length!==3)fail('COORD');v.forEach(int);if(i)mm+=Math.hypot(...v.map((x,j)=>x-p[i-1][j]))});lengths[id]=num(mm)/1000}
+ function routeLength(r){fields(r,['frame','pointsMm']);if(get(ph.places,r.frame).kind!=='building')fail('FRAME');const p=r.pointsMm;if(!Array.isArray(p)||p.length<2)fail('ROUTE');let mm=0;
+  p.forEach((v,i)=>{if(!Array.isArray(v)||v.length!==3)fail('COORD');v.forEach(int);if(i)mm+=Math.hypot(...v.map((x,j)=>x-p[i-1][j]))});return num(mm)/1000}
+ for(const [id,r] of dict(ph.cableRoutes)){get(m.cables,id);lengths[id]=routeLength(r)}
+ for(const [id,r] of dict(bag(ph.conductorRoutes))){if(own(get(m.conductors,id),'core'))fail('CORE_ROUTE');conductorLengths[id]=routeLength(r)}
  function intent(v){fields(v,['ends']);const [a,b]=pair(v.ends);ep(a,b);return [port(a),port(b)]}
  const intents=Object.fromEntries(dict(m.connections).map(([k,v])=>[k,intent(v)])), separate=Object.fromEntries(dict(m.separate).map(([k,v])=>[k,intent(v)]));
  const modes=new Map();
@@ -79,6 +81,8 @@ function inspect(m,mode='M1'){
   for(const [,v] of dict(s.voltages)){fields(v,['ends','valueV']);const [a,b]=pair(v.ends).map(terminal);ep(a,b);const k=vkey(a,b);if(vs.has(k))fail('DUPLICATE_VOLTAGE');vs.set(k,v.valueV===null?null:num(v.valueV))}
   modes.set(id,{s,inj,vs})
  }
+ // Admission validates all declared scenarios without running any analysis.
+ if(mode===null)return true;
  const selected=modes.get(mode);if(!selected)fail('SCENARIO');const {s,inj,vs}=selected,closed=complete&&s.topologyComplete;
  let steps=0;
  function paths(a,b){let found=false;const all=new Set(),seen=new Set([a]),walk=[];if(a===null||b===null)return {found,all:[]};
@@ -114,11 +118,14 @@ function inspect(m,mode='M1'){
  const voltage=Object.fromEntries([...insulation].map(([k,r])=>[k,check(vs.get(vkey(r.a,r.b)),r.limits,'maxWorkingVoltageV')]));
  const verdicts=[...Object.values(current),...Object.values(terminalCurrent),...Object.values(voltage)].map(x=>x.verdict);
  const checked=verdicts.includes('FAIL')?'FAIL':closed&&s.injectionsComplete&&balances.every(v=>v==='PASS')&&verdicts.length&&verdicts.every(v=>v==='PASS')?'PASS':'UNKNOWN';
- return {relations,separation,reverse,current,terminalCurrent,voltage,checked,balances:balances.sort(),lengths};
+ // This verdict covers only declared limits, not the complete electrical installation.
+ const coverage={scope:'declared-limits-only',unratedTerminals:[...adj.keys()].filter(k=>!terminalLimits.has(k)).sort().map(JSON.parse),unknownCurrent:Object.keys(current).filter(k=>current[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownTerminalCurrent:Object.keys(terminalCurrent).filter(k=>terminalCurrent[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownVoltage:Object.keys(voltage).filter(k=>voltage[k].verdict==='UNKNOWN').sort().map(JSON.parse),completeElectricalAssessment:false};
+ return {relations,separation,reverse,current,terminalCurrent,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths};
 }
 const mutate=fn=>{const m=clone(F);fn(m);return m}, e=(...p)=>key(p), bad=(fn,rx)=>assert.throws(fn,rx);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={inspect};
+ if(require.main===module)(async()=>{
  test('C1-01',()=>{const r=inspect(F);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.relations.E1.wires,[['external','WP0'],['external','WP1']]);assert.equal(r.separation.PN,'PASS');assert.deepEqual(r.reverse[e('external','WP0')],['E1','E2'])});
  test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('external','WP0')].value,32);assert.equal(r.checked,'FAIL')});
  test('C1-03',()=>{const r=inspect(mutate(m=>m.connections.Duplicate=clone(m.connections.E1)));assert.deepEqual(r.current,inspect(F).current)});
@@ -142,7 +149,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const [source,h]=await make({entry:null,settings:{},library:{},projects:{P1:F}}), old=mutate(m=>{m.name='Иной проект';m.moduleTypes.Cross.fixed.F0.limits.maxCurrentA=40});
  const [dest,g]=await make({entry:null,settings:{},library:{Cross:old.moduleTypes.Cross},projects:{P1:old}});
  const before=db.snapshot(dest),rev=db.revision(dest);
- function admit(raw){const v=db.parseJson(raw);fields(v,['projects']);const entries=dict(v.projects);if(entries.length!==1)fail('ONE_PROJECT');const [id,p]=entries[0];inspect(p);return [id,p]}
+ function admit(raw){const v=db.parseJson(raw);fields(v,['projects']);const entries=dict(v.projects);if(entries.length!==1)fail('ONE_PROJECT');const [id,p]=entries[0];inspect(p,null);return [id,p]}
  const raw=key({projects:{P1:db.readState(source,h,'/projects/P1')}});
  test('C1-20',()=>{assert.equal(admit(raw)[0],'P1');bad(()=>admit(key({projects:{P1:F,P2:F}})),/ONE_PROJECT/);bad(()=>admit(key({projects:{P1:mutate(m=>m.nodes.P.type='absent')}})),/REFERENCE absent/);assert.deepEqual(db.snapshot(dest),before);assert.equal(db.revision(dest),rev)});
  const [,p]=admit(raw),ops=[{op:'test',path:'/projects',value:{P1:old}},{op:'add',path:'/projects/P2',value:p}];

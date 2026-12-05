@@ -1,0 +1,303 @@
+{
+  "profiles": {
+    "dc-test": {
+      "currentKind": "DC",
+      "description": "Другой условный профиль; не считать автоматически применимым к сценарию первого профиля",
+      "source": "synthetic"
+    },
+    "Unused": {
+      "currentKind": "DC",
+      "description": "Условные согласованные характеристики для исследования; не паспорт и не реальные условия прокладки",
+      "source": "synthetic"
+    }
+  },
+  "conductorTypes": {
+    "Cu4": {
+      "material": "Cu",
+      "sectionMm2": 4,
+      "limits": {
+        "profile": "dc-test",
+        "maxCurrentA": 40
+      }
+    },
+    "Unused": {
+      "material": "Cu",
+      "sectionMm2": 4,
+      "limits": {
+        "profile": "dc-test",
+        "maxCurrentA": 40
+      }
+    }
+  },
+  "moduleTypes": {
+    "Cross": {
+      "ports": {
+        "in": "a",
+        "out1": "b",
+        "out2": "c"
+      },
+      "terminals": {
+        "a": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "j": {},
+        "b": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "c": {
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "PE": {}
+      },
+      "widthUm": 35000,
+      "fixed": {
+        "F0": {
+          "ends": [
+            "a",
+            "j"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 25
+          }
+        },
+        "F1": {
+          "ends": [
+            "j",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        },
+        "F2": {
+          "ends": [
+            "j",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 16
+          }
+        }
+      },
+      "insulation": {
+        "D1": {
+          "ends": [
+            "a",
+            "PE"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxWorkingVoltageV": 60
+          }
+        }
+      }
+    },
+    "Cabinet": {
+      "ports": {
+        "pIn": "pIn",
+        "p1": "p1",
+        "p2": "p2",
+        "nIn": "nIn",
+        "n1": "n1",
+        "n2": "n2"
+      },
+      "terminals": {
+        "pIn": {},
+        "p1": {},
+        "p2": {},
+        "nIn": {},
+        "n1": {},
+        "n2": {}
+      },
+      "parts": {
+        "M": {
+          "type": "Cross"
+        },
+        "N": {
+          "type": "Cross"
+        }
+      },
+      "bindings": {
+        "pIn": {
+          "target": [
+            "M",
+            "a"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "p1": {
+          "target": [
+            "M",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "p2": {
+          "target": [
+            "M",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "nIn": {
+          "target": [
+            "N",
+            "a"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "n1": {
+          "target": [
+            "N",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "n2": {
+          "target": [
+            "N",
+            "c"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        }
+      }
+    },
+    "Pin": {
+      "ports": {
+        "p": "t"
+      },
+      "terminals": {
+        "t": {}
+      }
+    },
+    "Jumper": {
+      "ports": {
+        "a": "a",
+        "b": "b"
+      },
+      "terminals": {
+        "a": {},
+        "b": {}
+      },
+      "parts": {
+        "L": {
+          "type": "Pin"
+        },
+        "R": {
+          "type": "Pin"
+        }
+      },
+      "bindings": {
+        "a": {
+          "target": [
+            "L",
+            "t"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "b": {
+          "target": [
+            "R",
+            "t"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        }
+      },
+      "wires": {
+        "W": {
+          "ends": [
+            [
+              "L",
+              "t"
+            ],
+            [
+              "R",
+              "t"
+            ]
+          ],
+          "type": "Cu4"
+        }
+      }
+    },
+    "Pack": {
+      "ports": {
+        "a": "a",
+        "b": "b"
+      },
+      "terminals": {
+        "a": {},
+        "b": {}
+      },
+      "parts": {
+        "C": {
+          "type": "Cabinet"
+        },
+        "W": {
+          "type": "Jumper"
+        }
+      },
+      "bindings": {
+        "a": {
+          "target": [
+            "W",
+            "a"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        },
+        "b": {
+          "target": [
+            "W",
+            "b"
+          ],
+          "limits": {
+            "profile": "dc-test",
+            "maxCurrentA": 40
+          }
+        }
+      }
+    },
+    "Unused": {
+      "ports": {},
+      "terminals": {}
+    }
+  }
+}
