@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-FR-12
+normative: "### ST-FR-12 — Просмотр списка проектов\n\nAES Studio должна предоставлять пользователю список всех существующих проектов текущего состояния контейнера с возможностью однозначно различить проекты, в том числе с одинаковыми именами.\n\nКритерий приёмки: Создать два проекта с одинаковым именем и один с отличающимся именем; список позволяет различить все три, не содержит удалённого проекта."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

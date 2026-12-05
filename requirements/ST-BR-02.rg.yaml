@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-BR-02
+normative: "### ST-BR-02 — Многопроектный автономный контейнер\n\nAES Studio должна обеспечивать хранение исполняемого кода, общих настроек, общих библиотек компонентов и множества независимых инженерных проектов в одном автономном HTML-контейнере с одной HTML_DBMS/5 и общей темпоральной историей.\n\nКритерий приёмки: Создать два проекта с разными моделями и общую библиотеку, сохранить один HTML, открыть его без сети. Обе модели, настройки, библиотека и код доступны из того же контейнера; история восстанавливается штатным механизмом одной БД."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/CONCEPT.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"

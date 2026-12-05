@@ -1,0 +1,16 @@
+format: repo-guard/requirement-v1
+id: ST-FR-13
+normative: "### ST-FR-13 — Открытие и переключение проектов\n\nAES Studio должна позволять пользователю открыть любой существующий проект и переключиться на другой проект того же контейнера без изменения зафиксированных предметных данных только из-за переключения.\n\nКритерий приёмки: В P1 и P2 разные модели; открыть P1, затем P2, снова P1. Каждый раз показана соответствующая модель, зафиксированные документы не изменены. Незавершённые правки не должны теряться без явного решения пользователя."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-02
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MULTIPROJECT.md"
