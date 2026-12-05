@@ -46,7 +46,7 @@ function compareRow(r,profile,env,evidence){
 function check(rows,quantity,profile,env,evidence){
  const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
  const active=Object.values(results).map(r=>r.verdict).filter(v=>v!=='NOT_APPLICABLE');
- return {verdict:active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN',rows:results}
+ return {value:evidence?.value??null,kind:evidence?.kind??'exact',unit:Q[quantity],verdict:active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN',rows:results}
 }
 function validate(m){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
@@ -184,5 +184,16 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const st=await db.preparePatch(t,g,ops,{timestamp:stamp}),head=db.commit(t,st.stage),reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C6-24',()=>{assert.deepEqual(db.readState(reopened,head,'/projects/P2'),F);assert.deepEqual(run(db.readState(reopened,head,'/projects/P2')),run(F));assert.deepEqual(db.readState(reopened,head,'/projects/P1'),blank())});
  const after=db.snapshot(t),newRev=db.revision(t);await assert.rejects(db.preparePatch(t,head,ops,{timestamp:stamp}));test('C6-25',()=>{assert.deepEqual(db.snapshot(t),after);assert.equal(db.revision(t),newRev)});
- assert.equal(n,25);console.log('B2c.6 25/25 PASS')
+ test('C6-26',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits={}));assert.deepEqual(C(r,['fixed','P','M','F0']),{value:32,kind:'exact',unit:'A',verdict:'UNKNOWN',rows:{}});assert.equal(C(r,['terminal','P','pIn']).value,32)});
+ test('C6-27',()=>{const r=run(mut(m=>{m.scenarios.M1.profile=null;m.scenarios.M1.conditions.FM.ambientC=51}));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,false);assert.equal(C(r,['fixed','P','N','F0']).rows.L1.applicability,null);assert.equal(r.checked,'UNKNOWN')});
+ const source=mut(m=>m.sources.SYN.reference='Независимый контрольный источник'),plan=include(F,source,'cableTypes','DC2'),installed=apply(F,plan,'C3');
+ const library=Object.fromEntries(kinds.map(k=>[k,source[k]])),[u,uh]=await make({entry:null,settings:{},library,projects:{P1:F,P2:blank()}});
+ const additions=kinds.flatMap(k=>entries(plan.added[k]).map(([id,v])=>({op:'add',path:'/projects/P1/'+k+'/'+id.replace(/~/g,'~0').replace(/\//g,'~1'),value:v})));
+ const inc=[{op:'test',path:'/projects/P1',value:F},{op:'test',path:'/library',value:library},...additions,{op:'add',path:'/projects/P1/cables/C3',value:installed.cables.C3}];
+ const prior=db.snapshot(u),priorRev=db.revision(u),cancelInc=await db.preparePatch(u,uh,inc,{timestamp:stamp});db.cancel(cancelInc.stage);
+ test('C6-28',()=>{assert.deepEqual(db.snapshot(u),prior);assert.equal(db.revision(u),priorRev)});
+ const incStage=await db.preparePatch(u,uh,inc,{timestamp:stamp}),newHead=db.commit(u,incStage.stage),opened=db.adoptStore(db.snapshot(u));assert.equal((await db.openDatabase(opened,newHead)).status,'complete');
+ test('C6-29',()=>{assert.deepEqual(db.readState(opened,newHead,'/projects/P1'),installed);assert.deepEqual(db.readState(opened,newHead,'/library'),library);assert.deepEqual(db.readState(opened,newHead,'/projects/P2'),blank());assert.deepEqual(run(db.readState(opened,newHead,'/projects/P1')),run(installed));assert.equal(installed.cableTypes['DC2~1'].limits.I1.source,'SYN~1')});
+ const incAfter=db.snapshot(u),incRev=db.revision(u);await assert.rejects(db.preparePatch(u,newHead,inc,{timestamp:stamp}));test('C6-30',()=>{assert.deepEqual(db.snapshot(u),incAfter);assert.equal(db.revision(u),incRev)});
+ assert.equal(n,30);console.log('B2c.6 30/30 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
