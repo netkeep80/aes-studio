@@ -37,16 +37,23 @@ function include(local,source,root){
  }
  visit('moduleTypes',root);
  inspect({...blank(),...clone(closure)},null);
- const reserved=Object.fromEntries(kinds.map(k=>[k,new Set([...Object.keys(local[k]),...Object.keys(closure[k])])])),mapping=dictionaries(),added=dictionaries();
+ const reserved=Object.fromEntries(kinds.map(k=>[k,new Set([...Object.keys(local[k]),...Object.keys(closure[k])])])),mapping=dictionaries(),added=dictionaries(),assigned=Object.fromEntries(kinds.map(k=>[k,new Set()]));
  for(const [kind,id] of order){
   const v=clone(closure[kind][id]);
   for(const r of refs(kind,v))r.o[r.field]=get(mapping[r.kind],r.o[r.field]);
   let dst=id;
   if(own(local[kind],id)){
-   if(equivalent(local[kind][id],v)){put(mapping[kind],id,id);continue}
+   if(equivalent(local[kind][id],v)){put(mapping[kind],id,id);assigned[kind].add(id);continue}
+   // Reuse only an equal local collision suffix not reserved as another source key.
+   const prefix=id+'~', candidates=Object.keys(local[kind]).filter(k=>{
+    if(!k.startsWith(prefix)||own(closure[kind],k)||assigned[kind].has(k))return false;
+    const tail=k.slice(prefix.length),i=Number(tail);return Number.isSafeInteger(i)&&i>0&&String(i)===tail
+   }).sort((a,b)=>Number(a.slice(prefix.length))-Number(b.slice(prefix.length)));
+   const reuse=candidates.find(k=>equivalent(local[kind][k],v));
+   if(reuse!==undefined){put(mapping[kind],id,reuse);assigned[kind].add(reuse);continue}
    let i=1;while(reserved[kind].has(id+'~'+i))i++;dst=id+'~'+i;reserved[kind].add(dst)
   }
-  put(mapping[kind],id,dst);put(added[kind],dst,v)
+  assigned[kind].add(dst);put(mapping[kind],id,dst);put(added[kind],dst,v)
  }
  return {root:get(mapping.moduleTypes,root),mapping,added}
 }
@@ -85,5 +92,10 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('C2-19',()=>{assert.deepEqual(db.readState(reopened,next,'/projects/P3'),installed);assert.deepEqual(inspect(db.readState(reopened,next,'/projects/P3')),inspect(installed));assert.deepEqual(db.readState(reopened,next,'/projects/P1'),F);assert.deepEqual(db.readState(reopened,next,'/library'),{})});
  const empty=blank(),[id,val]=admit(key({projects:{New:empty}})),st2=await db.preparePatch(t,next,[{op:'test',path:'/projects',value:{P1:F,P3:installed}},{op:'add',path:'/projects/'+ptr(id),value:val}],{timestamp:stamp}),last=db.commit(t,st2.stage);
  test('C2-20',()=>{assert.deepEqual(db.readState(t,last,'/projects/New'),empty);assert.deepEqual(db.readState(t,last,'/projects/P3'),installed)});
- assert.equal(n,20);console.log('B2c.2 20/20 PASS')
+ test('C2-21',()=>{const p=include(installed,L,'Pack');assert.deepEqual(p.mapping,plan.mapping);for(const k of kinds)assert.deepEqual(Object.keys(p.added[k]),[]);const q=applyPlan(installed,p,'Z2');assert.deepEqual(q.moduleTypes,installed.moduleTypes);assert.deepEqual(q.conductorTypes,installed.conductorTypes);assert.deepEqual(q.profiles,installed.profiles);assert.equal(q.nodes.Z2.type,q.nodes.Z.type);
+  const bytes=x=>Buffer.byteLength(key(x));console.log('C2 SIZE raw JSON project B before='+bytes(F)+' first='+bytes(installed)+' repeated='+bytes(q)+' initialDefinitionEntries='+kinds.reduce((n,k)=>n+Object.keys(plan.added[k]).length,0)+' repeatedDefinitionEntries=0')});
+ test('C2-22',()=>{const source=clone(L);source.profiles['dc-test~1']=clone(L.profiles['dc-test']);source.moduleTypes.Jumper.bindings.b.limits.profile='dc-test~1';const first=include(F,source,'Pack'),q=applyPlan(F,first,'Z');assert.equal(first.mapping.profiles['dc-test'],'dc-test~2');assert.equal(first.mapping.profiles['dc-test~1'],'dc-test~1');const second=include(q,source,'Pack');assert.deepEqual(first.mapping,second.mapping);for(const k of kinds)assert.deepEqual(Object.keys(second.added[k]),[]);assert.notEqual(second.mapping.profiles['dc-test'],second.mapping.profiles['dc-test~1'])});
+ test('C2-23',()=>{const p=blank();p.profiles['dc-test']=clone(L.profiles['dc-test']);p.profiles['dc-test'].description='Неравный профиль';p.profiles['dc-test~3']=clone(L.profiles['dc-test']);const plan=include(p,L,'Pack');assert.equal(plan.mapping.profiles['dc-test'],'dc-test~3');assert.deepEqual(Object.keys(plan.added.profiles),[]);assert.equal(plan.added.conductorTypes.Cu4.limits.profile,'dc-test~3')});
+ test('C2-24',()=>{const src={profiles:JSON.parse('{"__proto__":{"currentKind":"DC","description":"A","source":"synthetic"}}'),conductorTypes:JSON.parse('{"__proto__":{"material":"Cu","sectionMm2":4,"limits":{"profile":"__proto__","maxCurrentA":40}}}'),moduleTypes:JSON.parse('{"__proto__":{"ports":{},"terminals":{"a":{"limits":{"profile":"__proto__","maxCurrentA":10}}},"parts":{"L":{"type":"Pin"},"R":{"type":"Pin"}},"wires":{"W":{"ends":[["L","t"],["R","t"]],"type":"__proto__"}}},"Pin":{"ports":{},"terminals":{"t":{}}}}')};const p=include(blank(),src,'__proto__'),q=applyPlan(blank(),p,'__proto__');assert.equal(q.nodes['__proto__'].type,'__proto__');assert.equal(q.moduleTypes['__proto__'].wires.W.type,'__proto__');assert.equal(q.conductorTypes['__proto__'].limits.profile,'__proto__');assert.equal(q.profiles['__proto__'].description,'A');assert.equal(Object.getPrototypeOf(q.nodes),Object.prototype);assert.equal(inspect(q,null),true);assert.deepEqual(admit(key({projects:{P:q}}))[1],q)});
+ assert.equal(n,24);console.log('B2c.2 24/24 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
