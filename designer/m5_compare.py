@@ -120,7 +120,7 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
     assert twin.evaluate("persistState")=="Конфликт вкладок"
     assert b.evaluate("JSON.parse(localStorage.getItem(storageKey)).title")=="Winner"
     # Inject a write failure, not a physical disk exhaustion claim.
-    b.evaluate("Storage.prototype.setItem=function(){throw new DOMException('quota','QuotaExceededError')}")
+    b.evaluate("() => {Storage.prototype.setItem=function(){throw new DOMException('quota','QuotaExceededError')};}")
     b.evaluate("change(m=>{m.title='Memory only'})")
     assert b.evaluate("persistState")=="Только в памяти"
     assert b.evaluate("JSON.parse(localStorage.getItem(storageKey)).title")=="Winner"

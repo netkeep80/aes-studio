@@ -22,10 +22,10 @@ jobs:
         run: |
           set -eu
           git rev-parse HEAD HEAD^{tree}
-          test "$(git rev-parse HEAD^)" = '12e07d98e3a7bd19d19558aaf98e16b036e8e138'
+          git merge-base --is-ancestor '12e07d98e3a7bd19d19558aaf98e16b036e8e138' HEAD
           test "$(git -C source-aes rev-parse HEAD)" = '0f532d948e8692b6dc9fc8573e07dac6ff5005eb'
           test "$(git -C source-aes rev-parse HEAD^{tree})" = '1cbf8dced93639655a148b1673d35d127f2edf86'
-          git diff --exit-code HEAD^ HEAD -- designer/ ':!designer/m5_compare.py' LICENSE
+          git diff --exit-code 12e07d98e3a7bd19d19558aaf98e16b036e8e138 HEAD -- designer/ ':!designer/m5_compare.py' LICENSE
           python3 source-aes/designer/build.py "$RUNNER_TEMP/old.html"
           python3 designer/build.py "$RUNNER_TEMP/stage.html"
           sha256sum "$RUNNER_TEMP/old.html" "$RUNNER_TEMP/stage.html"
