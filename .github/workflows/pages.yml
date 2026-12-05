@@ -2,11 +2,13 @@ name: Publish AES Studio
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: aes-studio-pages
+  group: aes-studio-pages-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -29,11 +31,20 @@ jobs:
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           node designer/physical.test.cjs
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+      - name: Native browser and offline regressions
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/aes-tests"
+          "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
+      - if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,60 @@
+format: repo-guard/requirement-v1
+id: ST-ARCH-01
+normative: "### ST-ARCH-01 — Архивная контрольная поставка\n\nВ перенесённой Studio 2.2.0 сохраняются проверяемые операции электрического редактора, модели, расчётов, маршрутизации, JSON и автономного HTML. Демонстрационные данные синтетические. Это исторический контрольный образец миграции, не нормативный целевой формат нового Studio; новые legacy-механизмы не вводятся. Граница доказательства — M2/M3 и M5."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/model.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/engineering.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/design.css"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/diagram.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/ortho.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/overview.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/physical-ui.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/wiring.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/vendor/html_dbms-core.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/physical.test.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/smoke.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/diagram_smoke.py"
