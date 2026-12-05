@@ -59,7 +59,7 @@ let passed=0;
 function test(id,fn){fn();passed++;console.log(id+' PASS')}
 (async()=>{
  const A=F.A,B=F.B;
- test('B2a-01',()=>{const r=inspect(A,true);assert.deepEqual(r.relations,F.expected.A);assert.deepEqual(r.separation,{LN:'PASS'});assert.deepEqual(r.reverse,{W1:['L'],W2:['L'],W3:['N']})});
+ test('B2a-01',()=>{const r=inspect(A,true);assert.deepEqual(r.relations,F.expected.A);assert.deepEqual(r.separation,{LN:'PASS'});assert.deepEqual(r.reverse,{W1:['L'],W2:['L'],W3:['N'],W4:['N']})});
  test('B2a-02',()=>{const r=inspect(B,true);assert.deepEqual(r.relations,F.expected.B);assert.deepEqual(r.reverse,{W1:['E1','E2'],W2:['E1'],W3:['E2']})});
  test('B2a-03',()=>{const m=mutate(B,m=>Object.assign(m.conductors,{W4:wire('A','X'),W5:wire('X','B'),dead:wire('J','D'),loop1:wire('J','U'),loop2:wire('U','V'),loop3:wire('V','J')}));const r=inspect(m,true);assert.deepEqual(r.relations,F.expected.Balternate);for(const w of ['dead','loop1','loop2','loop3'])assert.deepEqual(r.reverse[w],[])});
  test('B2a-04',()=>{const m=mutate(B,m=>m.conductors.parallel=wire('A','J'));const r=inspect(m,true);assert.deepEqual(r.relations.E1.wires,['W1','W2','parallel']);assert.deepEqual(r.reverse.parallel,['E1','E2'])});
@@ -68,7 +68,7 @@ function test(id,fn){fn();passed++;console.log(id+' PASS')}
  test('B2a-07',()=>{const m=mutate(A,m=>delete m.conductors.W2);assert.equal(inspect(m,true).relations.L.verdict,'FAIL');assert.equal(inspect(m,false).relations.L.verdict,'UNKNOWN')});
  test('B2a-08',()=>{const m=mutate(B,m=>m.moduleTypes.T.ports.p=null);assert.deepEqual(inspect(m,true).relations.E1,{verdict:'UNKNOWN',wires:[]})});
  test('B2a-09',()=>{const m=mutate(A,m=>m.conductors.short={ends:[['S','l'],['S','n']]});assert.equal(inspect(m,false).separation.LN,'FAIL')});
- test('B2a-10',()=>{const m=mutate(A,m=>m.conductors.W2.core='1');assert.throws(()=>inspect(m,true),/CORE_COLLISION/);assert.throws(()=>inspect(mutate(A,m=>delete m.conductors.W1.core),true),/CORE_PAIR/)});
+ test('B2a-10',()=>{const m=mutate(A,m=>m.conductors.W4.core='1');assert.throws(()=>inspect(m,true),/CORE_COLLISION/);assert.throws(()=>inspect(mutate(A,m=>delete m.conductors.W1.core),true),/CORE_PAIR/)});
  test('B2a-11',()=>{const m=mutate(B,m=>m.nodes.A.type='J');assert.throws(()=>inspect(m,true),/REFERENCE J/);assert.throws(()=>inspect(mutate(A,m=>m.connections.L[1]=['A','p']),true),/REFERENCE A/)});
  test('B2a-12',()=>{const m=mutate(A,m=>{m.cableRoutes.C=[[0,0,0],[1000,0,0]];m.conductors=Object.fromEntries(Object.entries(m.conductors).reverse());m.nodes=Object.fromEntries(Object.entries(m.nodes).reverse())});assert.deepEqual(inspect(m,true),inspect(A,true));assert.equal(m.cables.C.lengthM,12)});
  test('B2a-13',()=>{const m=mutate(A,m=>{m.moduleTypes.T.fixed={F:['l','n']};m.connections={internal:[['S','L'],['S','N']]};m.separate={};m.conductors={}});assert.deepEqual(inspect(m,true).relations.internal,{verdict:'PASS',wires:[]})});
@@ -83,5 +83,6 @@ function test(id,fn){fn();passed++;console.log(id+' PASS')}
  const next=db.commit(t,st.stage);
  const reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,next)).status,'complete');
  test('B2a-15',()=>{assert.deepEqual(db.readState(reopened,next,'/projects/P3'),B);assert.deepEqual(db.readState(reopened,next,'/projects/P2'),A);assert.deepEqual(inspect(db.readState(reopened,next,'/projects/P3'),true).relations,F.expected.B)});
- assert.equal(passed,15);console.log('B2a 15/15 PASS');
+ test('B2a-16',()=>{const m=mutate(B,m=>{m.connections={E1:[p('A'),p('B')]};m.conductors={D:wire('A','B')}});const r=inspect(m,true);assert.deepEqual(r.relations,{E1:{verdict:'PASS',wires:['D']}});assert.deepEqual(r.reverse,{D:['E1']})});
+ assert.equal(passed,16);console.log('B2a 16/16 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
