@@ -120,5 +120,21 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P:p}},'2026-01-01T00:00:00.000Z'),incoming=db.parseJson(key(db.readState(s,h,'/projects/P'))),before=db.snapshot(s);admitB(incoming);
  const [d,g]=await make({entry:null,settings:{other:true},library:{},projects:{P:require('./hybrid-b-project.json')}},'2026-02-01T00:00:00.000Z'),ops=[{op:'add',path:'/projects/P2',value:incoming}],stage=await db.preparePatch(d,g,ops,{timestamp:'2026-03-01T00:00:00.000Z'}),head=db.commit(d,stage.stage),reopened=db.adoptStore(db.snapshot(d));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('D08 transfer and revision independence',()=>{const x=db.readState(reopened,head,'/projects/P2');assert.deepEqual(x,p);assert.deepEqual(runA(x),runA(p));assert.deepEqual(run(x,B,0,15),run(p,B,0,15));assert.notEqual(h,head);assert.deepEqual(db.snapshot(s),before);assert.deepEqual(db.readState(reopened,head,'/projects/P'),require('./hybrid-b-project.json'))});
- assert.equal(n,8);console.log('S3-D 8/8 PASS')
+ let subcases=0;
+ test('D09 independent finite first-hit oracle',()=>{
+  // All roots for integer d and v in [-5,5] fall on a 1/60 s grid
+  // whenever they lie in [0,6]. Oracle uses direct integer inequalities.
+  for(const op of ['ge','le','eq'])for(let d=-5;d<=5;d++)for(let v=-5;v<=5;v++){
+   let k0=null;for(let k=0;k<=360;k++){const w=60*d+k*v;if(op==='ge'?w>=0:op==='le'?w<=0:w===0){k0=k;break}}
+   const h=firstHit(op,rat(BigInt(d)),rat(BigInt(v))),actual=h!==null&&cmp(h,rat(6n))<=0n?h:null;
+   assert.deepEqual(serial(actual),k0===null?null:serial(rat(BigInt(k0),60n)));subcases++
+  }
+  assert.equal(subcases,363);
+  const x=mut(x=>behavior(x).transitions.early={from:'heat',to:'cool',guard:['ge',['ref','t'],['num',3,'s']]});
+  const y=clone(x);behavior(y).transitions=Object.fromEntries(Object.entries(behavior(y).transitions).reverse());
+  const r=runA(x,4);assert.deepEqual(r.events.map(e=>e.transition),['early']);assert.deepEqual(r.events[0].time,R(3));assert.deepEqual(r.events[0].before.x.T,R(76));assert.deepEqual(r.state.x.T,R(74));assert.deepEqual(runA(y,4),r);
+  const z=mut(x=>behavior(x).transitions.hot.guard=['eq',['ref','T'],['ref','hotThreshold']]);assert.deepEqual(runA(z,5).events[0].time,R(5))
+ });
+ console.log('S3-D first-hit finite oracle '+subcases+'/363 PASS');
+ assert.equal(n,9);console.log('S3-D 9/9 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
