@@ -1,0 +1,332 @@
+{
+  "format": "AES/research-s3-a",
+  "name": "Синтетический гибридный контроллер",
+  "sources": {},
+  "profiles": {},
+  "conductorTypes": {},
+  "cableTypes": {},
+  "moduleTypes": {
+    "SolarController": {
+      "ports": {
+        "p": [
+          "BAT+"
+        ],
+        "n": [
+          "BAT-"
+        ]
+      },
+      "terminals": {
+        "PV+": {},
+        "PV-": {},
+        "BAT+": {},
+        "BAT-": {}
+      },
+      "quantities": {
+        "Uin": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "PV+",
+            "PV-"
+          ]
+        },
+        "Iin": {
+          "domain": "real",
+          "unit": "A",
+          "through": "PV+",
+          "positive": "into"
+        },
+        "Uout": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "BAT+",
+            "BAT-"
+          ]
+        },
+        "Iout": {
+          "domain": "real",
+          "unit": "A",
+          "through": "BAT+",
+          "positive": "out"
+        },
+        "T": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        }
+      },
+      "behavior": {
+        "parameters": {
+          "k": {
+            "unit": "1/s",
+            "value": 0.1
+          },
+          "C": {
+            "unit": "J/K",
+            "value": 100
+          },
+          "eta": {
+            "unit": "1",
+            "value": 0.9
+          }
+        },
+        "inputs": {
+          "Ta": {
+            "unit": "degC"
+          },
+          "P": {
+            "unit": "W"
+          }
+        },
+        "modes": {
+          "charge": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "add",
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "k"
+                    ],
+                    [
+                      "sub",
+                      [
+                        "ref",
+                        "Ta"
+                      ],
+                      [
+                        "ref",
+                        "T"
+                      ]
+                    ]
+                  ],
+                  [
+                    "div",
+                    [
+                      "ref",
+                      "P"
+                    ],
+                    [
+                      "ref",
+                      "C"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "mul",
+                  [
+                    "ref",
+                    "Uout"
+                  ],
+                  [
+                    "ref",
+                    "Iout"
+                  ]
+                ],
+                [
+                  "mul",
+                  [
+                    "ref",
+                    "eta"
+                  ],
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "Uin"
+                    ],
+                    [
+                      "ref",
+                      "Iin"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "constraints": [
+              [
+                "gt",
+                [
+                  "ref",
+                  "Uin"
+                ],
+                [
+                  "num",
+                  0,
+                  "V"
+                ]
+              ],
+              [
+                "gt",
+                [
+                  "ref",
+                  "Uout"
+                ],
+                [
+                  "num",
+                  0,
+                  "V"
+                ]
+              ]
+            ]
+          },
+          "protect": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "add",
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "k"
+                    ],
+                    [
+                      "sub",
+                      [
+                        "ref",
+                        "Ta"
+                      ],
+                      [
+                        "ref",
+                        "T"
+                      ]
+                    ]
+                  ],
+                  [
+                    "div",
+                    [
+                      "ref",
+                      "P"
+                    ],
+                    [
+                      "ref",
+                      "C"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "ref",
+                  "Iout"
+                ],
+                [
+                  "num",
+                  0,
+                  "A"
+                ]
+              ]
+            ],
+            "constraints": []
+          }
+        },
+        "transitions": {
+          "hot": {
+            "from": "charge",
+            "to": "protect",
+            "guard": [
+              "ge",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "num",
+                80,
+                "degC"
+              ]
+            ]
+          },
+          "cool": {
+            "from": "protect",
+            "to": "charge",
+            "guard": [
+              "le",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "num",
+                70,
+                "degC"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "Assembly": {
+      "ports": {},
+      "terminals": {},
+      "parts": {
+        "K": {
+          "type": "SolarController"
+        }
+      }
+    }
+  },
+  "nodes": {
+    "A": {
+      "type": "Assembly"
+    },
+    "B": {
+      "type": "Assembly"
+    }
+  },
+  "connections": {},
+  "separate": {},
+  "cables": {},
+  "conductors": {},
+  "physical": {
+    "places": {},
+    "rails": {},
+    "placements": {},
+    "cableRoutes": {}
+  },
+  "scenarios": {},
+  "initial": {
+    "A": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "charge",
+            "x": {
+              "T": 69
+            }
+          }
+        }
+      }
+    },
+    "B": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "protect",
+            "x": {
+              "T": 75
+            }
+          }
+        }
+      }
+    }
+  }
+}
