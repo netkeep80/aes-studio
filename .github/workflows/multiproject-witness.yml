@@ -48,3 +48,4 @@ jobs:
           node research/multiproject/mounting-witness.cjs platform
           node research/multiproject/internal-cable-test.cjs platform
           node research/multiproject/connection-limits-test.cjs platform
+          node research/multiproject/spatial-test.cjs platform
