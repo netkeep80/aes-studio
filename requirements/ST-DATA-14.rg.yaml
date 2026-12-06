@@ -42,3 +42,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/hybrid-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S3-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/hybrid-b-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/hybrid-b-witness.cjs"
