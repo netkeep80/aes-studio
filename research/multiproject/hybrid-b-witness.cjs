@@ -85,7 +85,8 @@ function reach(p,cs,allowUnknown){
  return seen.has(key(['R2','b']))
 }
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={admitB,step,contacts};
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F)),a=select(p,pathA),b=select(p,pathB),l=select(p,r1),r=select(p,r2);
  test('B01 parameters',()=>{assert.equal(a.m.params.hotThreshold,85);assert.equal(b.m.params.hotThreshold,80);assert.equal(p.moduleTypes.SolarController.behavior.parameters.hotThreshold.value,80);
   assert.equal(step(a.m,withT(a,82),{}).status,'STAY');assert.equal(step(b.m,{q:'charge',x:{...b.state.x,T:82}},{}).status,'TRANSITION');
