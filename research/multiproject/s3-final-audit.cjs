@@ -31,12 +31,13 @@ finding('F02 elapsed-time state cannot be declared',()=>{
  assert.throws(()=>admitB(p),/UNIT/);
  console.log('F02 dimensionally correct elapsed clock rejected by inherited C6 quantity admission')
 });
-finding('F03 derivative on prohibited RHS admitted',()=>{
+// F03 was a source-review hypothesis; exact CI did not confirm it.
+(()=>{
  const p=clone(D),eq=p.moduleTypes.Thermostat.behavior.modes.heat.equations[0];
  p.moduleTypes.Thermostat.behavior.modes.heat.equations[0]=[eq[0],eq[2],eq[1]];
- assert.doesNotThrow(()=>admitB(p));
- console.log('F03 A specification says derivative only on left; B structural admission accepts right')
-});
+ assert.throws(()=>admitB(p),/EXPR/);
+ console.log('F03 CONTROL — RHS derivative rejected in exact CI; finding withdrawn')
+})();
 finding('F04 conditional contact rating has no stable observation target',()=>{
  const p=clone(C);p.moduleTypes.Relay.behavior.contacts.K.limits.L1.when={ambientC:[0,50]};
  const modes=new Map([[A,['closed']],[key(['B','K']),['closed']]]);
@@ -46,4 +47,4 @@ finding('F04 conditional contact rating has no stable observation target',()=>{
  assert.throws(()=>admitB(p),/CONDITION_TARGET/);
  console.log('F04 known 32 A / 25 A rating cannot be made applicable via declared contact address')
 });
-assert.equal(count,4);console.log('S3-FINAL: 4/4 findings reproduced; verdict HOLD');
+assert.equal(count,3);console.log('S3-FINAL: 3/3 findings reproduced; F03 withdrawn; verdict HOLD');
