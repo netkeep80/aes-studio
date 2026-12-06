@@ -1,0 +1,279 @@
+{
+  "format": "AES/research-s3-b",
+  "name": "Автономный синтетический термостат с точным временем событий",
+  "sources": {},
+  "profiles": {},
+  "conductorTypes": {},
+  "cableTypes": {},
+  "moduleTypes": {
+    "Thermostat": {
+      "ports": {},
+      "terminals": {},
+      "quantities": {
+        "T": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        },
+        "Tsample": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        },
+        "Tprevious": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        }
+      },
+      "behavior": {
+        "parameters": {
+          "hotThreshold": {
+            "unit": "degC",
+            "value": 80
+          },
+          "coldThreshold": {
+            "unit": "degC",
+            "value": 70
+          }
+        },
+        "inputs": {},
+        "modes": {
+          "heat": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    2,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tsample"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tprevious"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ]
+            ],
+            "constraints": []
+          },
+          "cool": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    -2,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tsample"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tprevious"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ]
+            ],
+            "constraints": []
+          }
+        },
+        "transitions": {
+          "hot": {
+            "from": "heat",
+            "to": "cool",
+            "guard": [
+              "ge",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "ref",
+                "hotThreshold"
+              ]
+            ],
+            "reset": {
+              "Tsample": [
+                "ref",
+                "T"
+              ],
+              "Tprevious": [
+                "ref",
+                "Tsample"
+              ]
+            }
+          },
+          "cold": {
+            "from": "cool",
+            "to": "heat",
+            "guard": [
+              "le",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "ref",
+                "coldThreshold"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "Assembly": {
+      "ports": {},
+      "terminals": {},
+      "parts": {
+        "K": {
+          "type": "Thermostat"
+        }
+      }
+    }
+  },
+  "nodes": {
+    "A": {
+      "type": "Assembly"
+    },
+    "B": {
+      "type": "Assembly"
+    }
+  },
+  "connections": {},
+  "separate": {},
+  "cables": {},
+  "conductors": {},
+  "physical": {
+    "places": {},
+    "rails": {},
+    "placements": {},
+    "cableRoutes": {}
+  },
+  "scenarios": {},
+  "initial": {
+    "A": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "heat",
+            "x": {
+              "T": 70,
+              "Tsample": 60,
+              "Tprevious": 55
+            }
+          }
+        }
+      }
+    },
+    "B": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "heat",
+            "x": {
+              "T": 75,
+              "Tsample": 65,
+              "Tprevious": 58
+            }
+          },
+          "parameters": {
+            "hotThreshold": 82
+          }
+        }
+      }
+    }
+  }
+}
