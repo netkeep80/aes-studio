@@ -50,3 +50,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s2-final-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S4-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/mounting-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/mounting-project.json"
