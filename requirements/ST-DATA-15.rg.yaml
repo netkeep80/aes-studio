@@ -62,3 +62,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/mounting-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S4-D.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/spatial-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/spatial-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/spatial-test.cjs"
