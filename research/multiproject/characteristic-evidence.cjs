@@ -109,4 +109,4 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  return {definition:address,quantity,profile:profileId,evidence:{...evidence,square:serial(x)},rows,
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
-module.exports={magnitudeEvidence,assess,claimDigest};
+module.exports={magnitudeEvidence,assess,claimDigest,profile,provenance};

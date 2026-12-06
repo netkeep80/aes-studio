@@ -154,3 +154,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/characteristic-evidence-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C1B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/physical-rating-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/physical-rating-test.cjs"
