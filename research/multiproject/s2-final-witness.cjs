@@ -20,6 +20,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  // No parallel patch engine, journal or production UI.
  async function commit(ops){
   const before=root(),guard=[{op:'test',path:'',value:before},...ops],after=db.patch(before,guard);
+  if(!after||typeof after!=='object'||Array.isArray(after)||!Object.hasOwn(after,'projects')||!after.projects||typeof after.projects!=='object'||Array.isArray(after.projects)||Object.keys(after.projects).some(k=>!k.length))throw Error('PROJECT_COLLECTION');
   for(const v of Object.values(after.projects))run(v,null);
   const x=await db.preparePatch(s,h,guard,{timestamp:stamp});assert.equal(x.occupied,false);h=db.commit(s,x.stage);assert.deepEqual(root(),after);return h
  }
@@ -74,5 +75,61 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-16',()=>{const v=db.readState(replay,wired,ptr);assert.equal(run(v).relations.E1.verdict,'PASS');assert.deepEqual(v.conductors.W1,w)});
  assert.equal((await db.openDatabase(replay,last)).status,'complete');
  test('S2-17',()=>{const x=db.readState(replay,last,'');assert.equal(Object.hasOwn(x.projects,'P1'),false);assert.deepEqual(x.projects.P2,F);assert.deepEqual(x.projects.P3,currentBeforeDelete.projects.P3);assert.deepEqual(x.library,library);assert.deepEqual(x.settings,settings)});
- assert.equal(n,17);console.log('S2 final 17/17 PASS')
+ // R2 reproductions E01–E04. Expected arithmetic is independent of the analyzer.
+ const graph=(vertices,edges,values,max=25)=>{
+  const x=blank();x.sources=clone(F.sources);x.profiles=clone(F.profiles);x.conductorTypes=clone(F.conductorTypes);x.conductorTypes.Cu4.limits.L1.max=max;
+  x.moduleTypes.T={ports:Object.fromEntries(vertices.map(v=>[v,[v]])),terminals:Object.fromEntries(vertices.map(v=>[v,{limits:{L1:clone(x.conductorTypes.Cu4.limits.L1)}}]))};x.nodes={X:{type:'T'}};
+  x.conductors=Object.fromEntries(edges.map(([id,a,b])=>[id,{type:'Cu4',ends:[['X',a],['X',b']]}]));
+  x.scenarios={M1:{profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vertices.map((v,i)=>[v,{terminal:['X',v],value:values[i]}])),voltages:{}}};return x
+ };
+ const edge=(r,id)=>r.checks[ref('external',id)].current;
+ test('S2-18 E01',()=>{
+  const x=graph(['a','b','c'],[['w','a','b']],[32000,-32000,0]);x.connections={E:{ends:[['X','a'],['X','c']]}};x.separate={S:clone(x.connections.E)};
+  const r=run(x);assert.equal(edge(r,'w').value,32);assert.equal(edge(r,'w').verdict,'FAIL');assert.equal(r.checked,'FAIL');assert.equal(r.relations.E.verdict,'FAIL');assert.equal(r.separation.S,'PASS');
+  x.moduleTypes.T.ports.spare=[];x.connections.Empty={ends:[['X','spare'],['X','a']]};x.separate.Empty=clone(x.connections.Empty);
+  const a=run(x);assert.deepEqual(edge(a,'w'),edge(r,'w'));assert.equal(a.checked,'FAIL');assert.equal(a.relations.E.verdict,'FAIL');assert.equal(a.separation.S,'PASS');assert.equal(a.relations.Empty.verdict,'UNKNOWN');assert.equal(a.separation.Empty,'UNKNOWN');assert.equal(a.portConnectivity[ref('X','spare')].verdict,'UNKNOWN');
+  x.conductors.w.ends[1]=null;assert.equal(edge(run(x),'w').value,null);
+ });
+ test('S2-19 E02',()=>{
+  const limit=9000000000000.0625,n=9000000000000063;
+  for(const [ma,want] of [[n-1,'PASS'],[n,'FAIL']]){
+   const x=graph(['a','b'],[['w','a','b']],[ma,-ma],limit),r=run(db.parseJson(key(x)));assert.equal(edge(r,'w').verdict,want);assert.equal(edge(r,'w').valueMa,String(ma));assert.equal(r.checks[ref('terminal','X','a')].current.verdict,want)
+  }
+  for(const [ma,want] of [[999,'PASS'],[1000,'PASS'],[1001,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],1)),'w').verdict,want);
+  for(const [ma,max,want] of [[300,.3,'FAIL'],[100,.1,'PASS'],[0,0,'PASS'],[1,0,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],max)),'w').verdict,want);
+  const x=graph(['a','b'],[['w','a','b']],[n,-n],limit);x.cableTypes={DC2:clone(F.cableTypes.DC2)};x.cableTypes.DC2.limits.I1.max=limit;x.cables={C:{type:'DC2',lengthM:null}};delete x.conductors.w.type;x.conductors.w.core=['C','p'];x.scenarios.M1.conditions={C:{target:['cable','C'],ambientC:30,installation:'tray',groupedCables:1}};
+  const r=run(db.parseJson(key(x)));for(const k of ['core','cableCore']){const c=r.checks[ref(k,'C','p')].current;assert.equal(c.valueMa,String(n));assert.equal(c.verdict,'FAIL')}
+ });
+ const perms=a=>a.length===0?[[]]:a.flatMap((v,i)=>perms(a.filter((_,j)=>i!==j)).map(p=>[v,...p]));
+ test('S2-20 E03',()=>{
+  const N=Number.MAX_SAFE_INTEGER,vs=['a','b','c','d'],es=[['ab','a','b'],['bc','b','c'],['cd','c','d'],['da','d','a']],values=[N,1,-N,-1];
+  const r=run(graph(vs,es,values));assert.deepEqual(r.balances,['PASS']);assert.equal(edge(r,'ab').value,null);
+  for(const order of perms(vs))for(const orderEdges of [es,es.slice().reverse()])assert.deepEqual(run(graph(order,orderEdges,order.map(v=>values[vs.indexOf(v)]))),r);
+  const b=graph(vs,[['ab','a','b'],['bc','b','c'],['cd','c','d']],[N,N,-N,-N],N),rr=run(b);assert.deepEqual(rr.balances,['PASS']);assert.equal(edge(rr,'bc').valueMa,'18014398509481982');assert.equal(edge(rr,'bc').verdict,'PASS');
+  const cycle=graph(['a','b','c','d','e'],[...es,['de','d','e']],[N,1,-N,-32001,32000]);assert.equal(edge(run(cycle),'de').valueMa,'32000');assert.equal(edge(run(cycle),'de').verdict,'FAIL')
+ });
+ for(const invalid of [[blank()],{'':blank()},'',null,42])await reject([{op:'replace',path:'/projects',value:invalid}],/PROJECT_COLLECTION/);
+ await reject([{op:'remove',path:'/projects'}],/PROJECT_COLLECTION/);
+ test('S2-21 E04',()=>{assert.equal(Object.hasOwn(root().projects,'P1'),false);assert.deepEqual(root().projects.P2,F)});
+ await commit([{op:'replace',path:'/projects',value:{}}]);
+ test('S2-22 E04',()=>{assert.deepEqual(root().projects,{})});
+ await commit([{op:'replace',path:'/projects',value:[]},{op:'replace',path:'/projects',value:{P2:F}}]);
+ test('S2-23 E04',()=>{assert.deepEqual(root().projects,{P2:F});assert.deepEqual(root().settings,settings);assert.deepEqual(root().library,library)});
+ test('S2-24 independent multigraph',()=>{
+  const vs=['a','b','c','d','e'],es=[['ab','a','b'],['ab2','a','b'],['bc','b','c'],['ca','c','a'],['cd','c','d'],['de','d','e'],['ec','e','c']],picks=[[['a','b'],['e']],[['a'],['d','e']]];let cases=0;
+  for(let mask=0;mask<128;mask++){
+   const edges=es.filter((_,i)=>mask&(1<<i)),reachable=(start,excluded)=>{const seen=new Set([start]),todo=[start];for(const u of todo)for(const [id,a,b] of edges){if(id===excluded)continue;const v=a===u?b:b===u?a:null;if(v!==null&&!seen.has(v)){seen.add(v);todo.push(v)}}return seen};
+   const values=vs.map(()=>0),seen=new Set();for(const v of vs)if(!seen.has(v)){const members=[...reachable(v)];members.forEach(k=>seen.add(k));if(members.length>1){values[vs.indexOf(members[0])]=32000;values[vs.indexOf(members.at(-1))]=-32000}}
+   for(const [a,b] of picks){
+    const x=graph(vs,edges,values);x.moduleTypes.T.ports.p=a;x.moduleTypes.T.ports.q=b;x.connections={E:{ends:[['X','p'],['X','q']]}};x.separate={S:clone(x.connections.E)};const r=run(x),u=[...new Set([...a,...b])],used=new Set();
+    assert.equal(r.relations.E.verdict,u.every(v=>reachable(u[0]).has(v))?'PASS':'FAIL');assert.equal(r.separation.S,a.some(v=>b.some(w=>reachable(v).has(w)))?'FAIL':'PASS');
+    function seq(path){const last=path.at(-1);if(path.length>1&&u.includes(last)){for(let i=1;i<path.length;i++)for(const [id,a,b] of edges)if((a===path[i-1]&&b===path[i])||(b===path[i-1]&&a===path[i]))used.add(id)}
+     for(const v of vs)if(!path.includes(v)&&edges.some(([,a,b])=>(a===last&&b===v)||(b===last&&a===v)))seq([...path,v])}
+    for(const v of u)seq([v]);assert.deepEqual(r.relations.E.wires.map(w=>w[1]),[...used].sort());
+    for(const [id,a,b] of edges){const side=reachable(a,id),expected=side.has(b)?null:String(Math.abs([...side].reduce((n,v)=>n+values[vs.indexOf(v)],0)));assert.equal(edge(r,id).valueMa,expected);assert.deepEqual(r.reverse[ref('external',id)],used.has(id)?['E']:[])}
+    cases++
+   }
+  }assert.equal(cases,256);console.log('S2 R2 additional multigraphs 256/256 PASS')
+ });
+ assert.equal(n,24);console.log('S2 final 24/24 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

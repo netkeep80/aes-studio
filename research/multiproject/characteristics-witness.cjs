@@ -2,7 +2,7 @@
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
 const assert=require('node:assert/strict');
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {report}=require('./cable-witness.cjs');
+const {report}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
 const F=require('./characteristics-project.json'), old=require('./port-project.json');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
@@ -40,13 +40,13 @@ function compareRow(r,profile,env,evidence){
  if(own(w,'maxLoadedCores'))states.push(env.loadedMin>w.maxLoadedCores?false:env.loadedMax<=w.maxLoadedCores?true:null);
  const applicability=states.includes(false)?false:states.includes(null)?null:true;
  const value=evidence?.value??null,kind=evidence?.kind??'exact';
- const verdict=applicability===false?'NOT_APPLICABLE':applicability===null||r.source===null||r.max===null||value===null?'UNKNOWN':value<=r.max?'PASS':kind==='exact'?'FAIL':'UNKNOWN';
+ const verdict=applicability===false?'NOT_APPLICABLE':applicability===null||r.source===null||r.max===null||value===null?'UNKNOWN':(evidence?.ma==null?value<=r.max:withinCurrent(evidence.ma,r.max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';
  return {applicability,verdict,source:r.source,max:r.max,value,kind,unit:r.unit}
 }
 function check(rows,quantity,profile,env,evidence){
  const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
  const active=Object.values(results).map(r=>r.verdict).filter(v=>v!=='NOT_APPLICABLE');
- return {value:evidence?.value??null,kind:evidence?.kind??'exact',unit:Q[quantity],verdict:active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN',rows:results}
+ return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN',rows:results}
 }
 function validate(m){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
@@ -112,19 +112,20 @@ function run(m,mode='M1'){
  const {q,subjects,data}=validate(m);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
  const r=report(q,mode,true),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
- const exact=value=>({kind:'exact',value:value==null?null:Math.abs(value)});
+ const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
+ const coreWires=new Map(Object.entries(m.conductors).filter(([,w])=>own(w,'core')).map(([id,w])=>[key(w.core),key(['external',id])]));
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions.get(x.condition)||{})},result={};
   if(o.kind==='core'||o.kind==='pair'){env.loadedMin=r.cables[o.id].loadedMin;env.loadedMax=r.cables[o.id].loadedMax}
   for(const quantity of x.qs){
    let evidence;
    if(o.kind==='core'){
-    const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind}
+    const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[coreWires.get(key([o.id,o.k]))]??null}:{})}
    }else if(o.kind==='pair'){const a=r.cables[o.id].betweenCores[pairKey(o.a,o.b)];evidence={value:a.value,kind:a.kind}}
    else if(quantity==='voltageToEarth')evidence=d.voltages.get(k);
-   else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value);
+   else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value,base.terminalCurrentMa[key([...o.path,o.k])]);
    else if(o.kind==='insulation')evidence=exact(base.voltage[k].value);
-   else evidence=exact(base.current[k].value);
+   else evidence=exact(base.current[k].value,base.currentMa[k]);
    count+=1+Object.keys(x.rows).length;if(count>200000)fail('PROFILE_LIMIT');
    result[quantity]=check(x.rows,quantity,d.s.profile,env,evidence);verdicts.push(result[quantity].verdict)
   }
@@ -185,7 +186,7 @@ if(require.main===module)(async()=>{
  const st=await db.preparePatch(t,g,ops,{timestamp:stamp}),head=db.commit(t,st.stage),reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C6-24',()=>{assert.deepEqual(db.readState(reopened,head,'/projects/P2'),F);assert.deepEqual(run(db.readState(reopened,head,'/projects/P2')),run(F));assert.deepEqual(db.readState(reopened,head,'/projects/P1'),blank())});
  const after=db.snapshot(t),newRev=db.revision(t);await assert.rejects(db.preparePatch(t,head,ops,{timestamp:stamp}));test('C6-25',()=>{assert.deepEqual(db.snapshot(t),after);assert.equal(db.revision(t),newRev)});
- test('C6-26',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits={}));assert.deepEqual(C(r,['fixed','P','M','F0']),{value:32,kind:'exact',unit:'A',verdict:'UNKNOWN',rows:{}});assert.equal(C(r,['terminal','P','pIn']).value,32)});
+ test('C6-26',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits={}));assert.deepEqual(C(r,['fixed','P','M','F0']),{value:32,valueMa:'32000',kind:'exact',unit:'A',verdict:'UNKNOWN',rows:{}});assert.equal(C(r,['terminal','P','pIn']).value,32)});
  test('C6-27',()=>{const r=run(mut(m=>{m.scenarios.M1.profile=null;m.scenarios.M1.conditions.FM.ambientC=51}));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,false);assert.equal(C(r,['fixed','P','N','F0']).rows.L1.applicability,null);assert.equal(r.checked,'UNKNOWN')});
  const source=mut(m=>m.sources.SYN.reference='Независимый контрольный источник'),plan=include(F,source,'cableTypes','DC2'),installed=apply(F,plan,'C3');
  const library=Object.fromEntries(kinds.map(k=>[k,source[k]])),[u,uh]=await make({entry:null,settings:{},library,projects:{P1:F,P2:blank()}});

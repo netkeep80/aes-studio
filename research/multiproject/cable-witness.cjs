@@ -1,7 +1,7 @@
 'use strict';
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {inspect}=require('./integrated-witness.cjs'),F=require('./cable-project.json');
+const {inspect,withinCurrent}=require('./integrated-witness.cjs'),F=require('./cable-project.json');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -45,19 +45,19 @@ function validate(m,portSets=false){
 function report(m,mode='M1',portSets=false){
  const {q,types,data}=validate(m,portSets);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets),assigned=new Map();
- for(const [id,w] of dict(m.conductors))if(own(w,'core'))assigned.set(key(w.core),r.current[key(['external',id])].value);
- function check(v,max,kind='exact'){
-  const verdict=v===null||max===null?'UNKNOWN':v<=max?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
+ for(const [id,w] of dict(m.conductors))if(own(w,'core'))assigned.set(key(w.core),key(['external',id]));
+ function check(v,max,kind='exact',ma=null){
+  const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }
  const cables=Object.create(null),all=[];
  for(const [id,t] of types){
-  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>assigned.get(key([id,k]))??null);
+  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[assigned.get(key([id,k]))]?.value??null),mA=keys.map(k=>r.currentMa[assigned.get(key([id,k]))]??null);
   const loadedMin=currents.filter(x=>x!==null&&x>0).length,loadedMax=loadedMin+currents.filter(x=>x===null).length;
   const l=t.currentLimits,env=conditions.get(id)||{},w=l?.when;
   const known=l!==null&&l.profile===s.profile&&w&&env.ambientC!=null&&env.installation!=null&&env.groupedCables!=null;
   const applicable=!!(known&&env.ambientC>=w.ambientC[0]&&env.ambientC<=w.ambientC[1]&&env.installation===w.installation&&env.groupedCables<=w.maxGroupedCables&&loadedMax<=w.maxLoadedCores);
   const max=applicable?l.maxCurrentA:null;
-  const current=Object.fromEntries(keys.map((k,i)=>[k,check(currents[i],max)]));
+  const current=Object.fromEntries(keys.map((k,i)=>[k,check(currents[i],max,'exact',mA[i])]));
   const ins=t.insulationLimits,valid=ins!==null&&ins.profile===s.profile,ev=values.get(id);
   function voltage(v,field){return check(v?.maxAbsV??null,valid?ins[field]:null,v?.kind??'exact')}
   const toEarth=Object.fromEntries(keys.map(k=>[k,voltage(ev?.earth.get(k),'maxCoreToEarthV')]));
