@@ -12,7 +12,7 @@ const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?
 const finite=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('AC_NUMBER');
 const phasor=x=>Array.isArray(x)&&x.length===2&&own(x,0)&&own(x,1)?x.map(finite):fail('AC_PHASOR');
 const flag=x=>{if(typeof x!=='boolean')fail('BOOLEAN')};
-function project(p){
+function project(p,carrierMetadata=false){
  if(p.format!=='AES/research-s5-b2')fail('FORMAT');
  const q=clone(p);q.format='AES/research-s4-d';
  for(const [id,f] of dict(p.profiles))if(['AC1','AC3'].includes(f.currentKind)){
@@ -21,9 +21,10 @@ function project(p){
   delete q.profiles[id];
  }
  for(const [id,s] of dict(p.scenarios))if(s.profile!==null&&['AC1','AC3'].includes(get(p.profiles,s.profile).currentKind)){
-  shape(s,['profile','topologyComplete','injectionsComplete','injectionsA','voltages']);flag(s.topologyComplete);flag(s.injectionsComplete);
+  const metadata=['conditions','conductorVoltages','cableVoltages','internalCableVoltages'];
+  shape(s,['profile','topologyComplete','injectionsComplete','injectionsA','voltages'],carrierMetadata?metadata:[]);flag(s.topologyComplete);flag(s.injectionsComplete);
   // Detached topology carrier, NOT an AC-to-DC electrical conversion.
-  q.scenarios[id]={profile:null,topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{},voltages:{}};
+  q.scenarios[id]={profile:null,topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{},voltages:{},...Object.fromEntries(metadata.filter(k=>carrierMetadata&&own(s,k)).map(k=>[k,clone(s[k])]))};
  }
  validateGroups(p,q);
  return q
@@ -83,14 +84,14 @@ function boundaries(p){
  for(const [k,n] of dict(p.nodes))walk([k],n.type);
  return m
 }
-function analyze(p,scenario,choices=new Map()){
- const q=project(p),s=get(p.scenarios,scenario),graphs=[];
- geometry(q,scenario,choices,(assignment,g)=>graphs.push({assignment,g}));
+function analyze(p,scenario,choices=new Map(),onEvidence=null,carrierMetadata=false){
+ const q=project(p,carrierMetadata),s=get(p.scenarios,scenario),graphs=[];
+ const physical=geometry(q,scenario,choices,(assignment,g)=>graphs.push({assignment,g}));
  if(!graphs.length)fail('GRAPH');
  const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)])),e=ev.get(scenario);
  if(e===null)fail('ELECTRICAL_PROFILE');
  const dc=e.mode==='DC',ac3=e.mode==='AC3',b=boundaries(p),vs=[0,1].map(i=>voltageAxis(e,vertices,i));
- const worlds=graphs.map(({assignment,g})=>{
+ const worlds=graphs.map(({assignment,g},index)=>{
   const axes=[0,1].map(i=>currentAxis(g,e,i)),curr=new Map(),powers=new Map();
   for(const x of g.edges){const id=key(x.address),v=axes.map(a=>a.curr.get(id)??null);
    curr.set(id,{ends:x.ends,currentA:serialPair(v),rmsA2:ac3?serial(obliqueNorm(v)):v.some(x=>x===null)?null:serial(add(mul(v[0],v[0]),mul(v[1],v[1])))})
@@ -105,7 +106,9 @@ function analyze(p,scenario,choices=new Map()){
   }
   const multipoles=multiPower(p,e,vs,axes),laws=modeLaws(p,e,vs,axes,g,assignment);
   const status=combine([...axes.map(a=>a.status),...vs.map(v=>v.status),...Array.from(powers.values(),v=>v.balance),...Object.values(multipoles).map(x=>x.verdict),...Object.values(laws).map(x=>x.verdict)]);
-  return {modes:ordered(assignment),topologyComplete:g.complete,balances:axes.map(a=>a.balances),edges:ordered(curr),boundaries:ordered(powers),multipoles,laws,voltageConsistency:vs.map(v=>v.status),compatibility:status==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
+  const world={modes:ordered(assignment),topologyComplete:g.complete,balances:axes.map(a=>a.balances),edges:ordered(curr),boundaries:ordered(powers),multipoles,laws,voltageConsistency:vs.map(v=>v.status),compatibility:status==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false};
+  if(onEvidence!==null)onEvidence({assignment,g,axes,vs,physical,index,world,mode:e.mode,injectionsComplete:e.complete});
+  return world
  });
  const x=worlds.map(w=>w.compatibility);
  return {profile:s.profile,mode:e.mode,...(ac3?{basis:'1,omega; omega=(-1+j*sqrt(3))/2'}:{}),frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
