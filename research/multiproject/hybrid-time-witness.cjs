@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {admitB}=require('./hybrid-b-witness.cjs');
 const {clone,dict,get,own,fail}=require('./hybrid-witness.cjs');
-const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr}=require('./hybrid-c2-witness.cjs');
+const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,rational}=require('./hybrid-arithmetic.cjs');
 const F=require('./hybrid-time-project.json'),key=JSON.stringify,one=rat(1n);
 const sorted=o=>Object.keys(o).sort(),map=(o,fn)=>Object.fromEntries(sorted(o).map(k=>[k,fn(o[k],k)]));
 function constant(e,m){
@@ -55,7 +55,7 @@ function snapshot(s){return {q:s.q,x:map(s.x,serial)}}
 function trace(m,initial,t,end,maxEvents=64){
  profile(m);
  if(t===null||end===null||cmp(t,end)>0n||!Number.isSafeInteger(maxEvents)||maxEvents<0||maxEvents>64)fail('TIME_WINDOW');
- const params=map(m.params,binary),events=[],segments=[],seen=new Set();let s={q:initial.q,x:map(initial.x,v=>v===null||typeof v==='object'?v:binary(v))};
+ const params=map(m.params,binary),events=[],segments=[],seen=new Set();let s={q:initial.q,x:map(initial.x,rational)};
  const finish=status=>({status,time:serial(t),state:snapshot(s),events,segments});
  for(;;){
   const e=env(params,s.x,t),candidates=dict(m.b.transitions).filter(([,tr])=>tr.from===s.q).map(([id,tr])=>({id,tr,d:difference(tr.guard,e)}));
@@ -89,7 +89,8 @@ const A=['A','K'],B=['B','K'],R=(n,d=1)=>({n:String(n),d:String(d)}),mut=fn=>{co
 const behavior=p=>p.moduleTypes.Thermostat.behavior;
 const runA=(p=F,end=15,start=0,limit)=>run(p,A,start,end,limit);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={run,trace};
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('D01 continuous flow and reset',()=>{const r=runA(p);assert.equal(r.status,'DONE');assert.deepEqual(r.events.map(e=>e.time),[R(5),R(10),R(15)]);assert.deepEqual(r.events.map(e=>e.transition),['hot','cold','hot']);assert.deepEqual(r.events[0].before.x,{T:R(80),Tprevious:R(55),Tsample:R(60)});assert.deepEqual(r.events[0].after.x,{T:R(80),Tprevious:R(60),Tsample:R(80)});assert.equal(r.state.q,'cool');assert.deepEqual(r.state.x.T,R(80));assert.deepEqual(r.state.x.Tprevious,R(80));assert.deepEqual(runA(p,12).state.x.T,R(74))});
  test('D02 exact non-dyadic event',()=>{const x=mut(x=>behavior(x).modes.heat.equations[0][2][1][1]=3),r=runA(x,4);assert.deepEqual(r.events[0].time,R(10,3));assert.deepEqual(r.events[0].before.x.T,R(80));assert.deepEqual(r.state.x.T,R(236,3));assert.equal(r.status,'DONE')});

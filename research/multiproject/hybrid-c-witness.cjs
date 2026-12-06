@@ -40,20 +40,25 @@ function project(p,assignment){
   const name='occ'+seq++;put(q.moduleTypes,name,t);return name
  }
  for(const [id,n] of dict(q.nodes))n.type=specialize([id],n.type);
+ const inverse=new Map([...mapping].map(([k,a])=>[key(a),JSON.parse(k)]));
+ for(const sc of Object.values(q.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).flatMap(([k,v])=>v.target[0]!=='contact'?[[k,v]]:inverse.has(key(v.target))?[[k,{...v,target:inverse.get(key(v.target))}]]:[]));
  return {q,mapping,contacts}
 }
 function conditional(p,assignment,scenario,onEvidence=null){
  const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario,onEvidence),s=get(p.scenarios,scenario);
  const translate=a=>mapping.get(key(a))||a;
+ const environments=new Map(dict(s.conditions||{}).map(([,v])=>[key(v.target),v]));
  const checks=Object.fromEntries(Object.entries(r.checks).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
  const active=Object.fromEntries([...contacts].map(([k,c])=>{
   // Ideal open edge has zero conduction current; its insulation/voltage
   // is NOT assessed here. The declared current limit still uses C6.
-  if(c.status==='OPEN')put(checks,k,{current:check(c.limits,'current',s.profile,{}, {kind:'exact',value:0,ma:'0'})});
+  if(c.status==='OPEN')put(checks,k,{current:check(c.limits,'current',s.profile,environments.get(k)||{}, {kind:'exact',value:0,ma:'0'})});
   return [k,c.status]
  }));
+ const values=Object.values(checks).flatMap(q=>Object.values(q).map(v=>v.verdict));
+ const checked=values.includes('FAIL')?'FAIL':values.length&&values.every(v=>v==='PASS')&&r.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  const paths=x=>({...x,relations:x.relations.map(translate).sort((a,b)=>key(a).localeCompare(key(b)))});
- return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked:r.checked,completeElectricalAssessment:false}
+ return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked,completeElectricalAssessment:false}
 }
 function evaluate(p,scenario,choices=new Map()){
  const occ=admitB(p);get(p.scenarios,scenario);

@@ -5,6 +5,8 @@ const assert=require('node:assert/strict'),db=require(require('node:path').resol
 const {admit,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv}=require('./hybrid-witness.cjs');
 const {run}=require('./characteristics-witness.cjs'),F=require('./hybrid-b-project.json');
 const key=JSON.stringify;
+const {serial,rational}=require('./hybrid-arithmetic.cjs');
+function getType(p,path){let t=get(p.moduleTypes,get(p.nodes,path[0]).type);for(const k of path.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);return t}
 function admitB(p){
  if(p.format!=='AES/research-s3-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s3-a';
@@ -15,11 +17,14 @@ function admitB(p){
  }
  function strip(entries){for(const [,v] of dict(entries)){delete v.parameters;if(own(v,'parts'))strip(v.parts)}}
  strip(a.initial);
+ const isContact=v=>Array.isArray(v?.target)&&v.target[0]==='contact';
+ for(const sc of Object.values(a.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).filter(([,v])=>!isContact(v)));
  const occ=admit(a);
  // Independently validate all type extensions, including unused definitions.
  // A detached C6 projection uses fresh synthetic fixed keys only for validating
  // the physical shape and limit references, never for deriving actual conductivity.
  const c=clone(a);c.format='AES/research-b2c-4';delete c.initial;
+ const slots=new Map();
  for(const [id,t] of dict(p.moduleTypes)){
   const ct=c.moduleTypes[id];delete ct.behavior;
   if(!own(t,'behavior'))continue;
@@ -28,7 +33,8 @@ function admitB(p){
   for(const [k,v] of dict(contacts)){
    shape(v,['ends','limits']);if(!own(ct,'fixed'))ct.fixed={};
    let slot='contact:'+k;while(own(ct.fixed,slot))slot+='~';
-   Object.defineProperty(ct.fixed,slot,{value:clone(v),enumerable:true,writable:true,configurable:true})
+   Object.defineProperty(ct.fixed,slot,{value:clone(v),enumerable:true,writable:true,configurable:true});
+   for(const [address] of occ)if(getType(p,JSON.parse(address))===t)slots.set(key(['contact',...JSON.parse(address),k]),['fixed',...JSON.parse(address),slot])
   }
   for(const [,m] of dict(b.modes)){
    if(Object.keys(contacts).length&&!own(m,'closedContacts'))fail('CONTACT_SET');
@@ -40,6 +46,9 @@ function admitB(p){
   for(const [,tr] of dict(b.transitions))if(own(tr,'reset'))for(const [k,e] of dict(tr.reset)){
    if(!same(get(m.states,k),expr(e,m.env,m.states)))fail('RESET_DIMENSION')
   }
+ }
+ for(const [id,sc] of dict(p.scenarios))if(own(sc,'conditions')){
+  c.scenarios[id].conditions=Object.fromEntries(dict(sc.conditions).map(([k,v])=>{if(!isContact(v))return [k,clone(v)];const target=slots.get(key(v.target));if(!target)fail('CONDITION_TARGET');return [k,{...clone(v),target}]}))
  }
  run(c,null);
  // Resolve the original definitions and local overrides without mutating A's
@@ -64,7 +73,7 @@ function step(m,state,observations){
  if(decision.status!=='TRANSITION')return {status:decision.status,state:clone(state)};
  const reset=decision.transition.reset||{},pairs=dict(reset).map(([k,e])=>[k,value(e,env)]);
  if(pairs.some(([,v])=>v===null))return {status:'UNKNOWN',state:clone(state)};
- return {status:'TRANSITION',state:{q:decision.transition.to,x:{...state.x,...Object.fromEntries(pairs)}}}
+ return {status:'TRANSITION',state:{q:decision.transition.to,x:{...Object.fromEntries(dict(state.x).map(([k,v])=>[k,serial(rational(v))])),...Object.fromEntries(pairs.map(([k,v])=>[k,serial(v)]))}}}
 }
 function contacts(m,address,q){
  const set=q===null?null:new Set(get(m.b.modes,q).closedContacts||[]);
@@ -92,7 +101,7 @@ if(require.main===module)(async()=>{
   assert.equal(step(a.m,withT(a,82),{}).status,'STAY');assert.equal(step(b.m,{q:'charge',x:{...b.state.x,T:82}},{}).status,'TRANSITION');
   const x=clone(p);x.initial.A.parts.K.parameters.hotThreshold=null;const u=select(x,pathA);assert.equal(step(u.m,withT(u,90),{}).status,'UNKNOWN');assert.equal(select(x,pathB).m.params.hotThreshold,80)
  });
- test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:85,Tsample:85,Tprevious:60}}});
+ test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:{n:'85',d:'1'},Tsample:{n:'85',d:'1'},Tprevious:{n:'60',d:'1'}}}});
   const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);for(const mode of Object.values(a.m.b.modes))for(const k of ['Tsample','Tprevious'])assert(mode.equations.some(e=>key(e)===key(['eq',['d',k],['div',['num',0,'K'],['num',1,'s']]])));
   const u={...before,x:{...before.x,Tsample:null}};assert.deepEqual(step(a.m,u,{}),{status:'UNKNOWN',state:u})
  });

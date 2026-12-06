@@ -42,9 +42,10 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
   for(const [,r] of dict(bag(t.insulation))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxWorkingVoltageV')}
   for(const [,q] of dict(bag(t.quantities))){
    fields(q,['domain','unit'],['across','through','positive','role']);if(q.domain!=='real')fail('DOMAIN');
-   if(q.unit==='V'){fields(q,['domain','unit','across']);const [a,b]=pair(q.across);terminal(a);terminal(b);ep(a,b)}
+   if(q.role==='state'){fields(q,['domain','unit','role']);if(!['degC','s','1','K','V','A','W','1/s','J/K'].includes(q.unit))fail('UNIT')}
+   else if(q.unit==='V'){fields(q,['domain','unit','across']);const [a,b]=pair(q.across);terminal(a);terminal(b);ep(a,b)}
    else if(q.unit==='A'){fields(q,['domain','unit','through','positive']);terminal(q.through);if(!['into','out'].includes(q.positive))fail('SIGN')}
-   else if(q.unit==='degC'){fields(q,['domain','unit','role']);if(q.role!=='state')fail('ROLE')}
+   else if(q.unit==='degC'){fields(q,['domain','unit','role']);fail('ROLE')}
    else fail('UNIT');
   }
  }

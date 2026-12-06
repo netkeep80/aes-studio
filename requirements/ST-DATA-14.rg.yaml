@@ -90,3 +90,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/hybrid-time-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S3-FINAL-AUDIT.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/s3-final-audit.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S3-FINAL.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/hybrid-arithmetic.cjs"
