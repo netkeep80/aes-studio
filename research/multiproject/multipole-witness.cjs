@@ -52,10 +52,18 @@ function obliquePower([a,b],[c,d]){
  return {activeW:serial(p),reactiveVarSqrt3:serial(q),apparentVA2:serial(product(u2,i2)),voltageRmsV2:serial(u2),currentRmsA2:serial(i2)}
 }
 const rotate=([a,b],back=false)=>back?[minus(b,a),opposite(a)]:[opposite(b),minus(a,b)];
+// The six coordinates of three symmetric phases measure only a,b,b-a.
+// Check every known linear constraint, not just comparisons to phase A.
+function phaseConsistency([a,b],[c,d],[e,f]){
+ const forms=[[a,opposite(d)],[b,opposite(e)],[c,opposite(f)]];
+ const known=forms.map(xs=>xs.filter(x=>x!==null));
+ if(known.some(xs=>xs.length===2&&eq(xs[0],xs[1])==='FAIL'))return 'FAIL';
+ const [x,y,z]=known.map(xs=>xs[0]??null);
+ if(eq(plus(x,z),y)==='FAIL')return 'FAIL';
+ return known.every(xs=>xs.length===2)?'PASS':'UNKNOWN'
+}
 function symmetry(g,volt,curr){
- const [a,b,c]=g.phaseOrder;
- return combine([pairEq(volt(b),rotate(volt(a),true)),pairEq(volt(c),rotate(volt(a))),
-  pairEq(curr(b),rotate(curr(a),true)),pairEq(curr(c),rotate(curr(a)))])
+ return combine([phaseConsistency(...g.phaseOrder.map(volt)),phaseConsistency(...g.phaseOrder.map(curr))])
 }
 function power(mode,u,i){return mode==='DC'?dcExact(u[0],i[0]):mode==='AC3'?obliquePower(u,i):phasorExact('AC1',u,i)}
 function sumPowers(mode,ps){

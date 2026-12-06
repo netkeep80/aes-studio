@@ -158,3 +158,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/multipole-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/s5-b-final-reproducer.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-B-FINAL.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/bridge-currents.cjs"

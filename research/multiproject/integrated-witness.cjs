@@ -1,6 +1,7 @@
 'use strict';
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
 const assert=require('node:assert/strict'), db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const {bridgeCurrents}=require('./bridge-currents.cjs');
 const F=require('./integrated-project.json'), key=JSON.stringify, clone=x=>JSON.parse(key(x)), own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -114,25 +115,10 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  const portConnectivity=Object.create(null);
  if(portSets)for(const [s,t] of scopes)for(const [id] of dict(t.ports)){const address=[...JSON.parse(s),id],p=setPaths([port(address)]);portConnectivity[key(address)]={verdict:p.found?'PASS':p.unmapped?'UNKNOWN':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}}
  const reverse=Object.fromEntries([...edges].filter(([,e])=>e.wire).map(([id])=>[id,Object.keys(relations).filter(k=>relations[k].wires.some(w=>key(w)===id)).sort()]).concat([...incompleteWires.keys()].map(id=>[id,[]])));
- const currents=new Map(),visited=new Set(),balances=[];
- // The cut equation determines bridge currents even in a cyclic component.
- // Non-bridge currents need additional physical equations. Signed mA use the edge a→b orientation.
- for(const a of adj.keys()){if(visited.has(a))continue;const q=[a];visited.add(a);
-  for(const u of q)for(const e of adj.get(u)){const v=e.a===u?e.b:e.a;if(!visited.has(v)){visited.add(v);q.push(v)}}
-  if(!closed||!s.injectionsComplete||q.some(v=>inj.has(v)&&inj.get(v)===null)){balances.push('UNKNOWN');continue}
-  const sum=q.reduce((n,v)=>n+BigInt(inj.get(v)??0),0n);balances.push(sum===0n?'PASS':'FAIL');if(sum!==0n)continue;
-  const disc=new Map(),low=new Map();let seq=0;
-  function walk(u,parentEdge){
-   disc.set(u,++seq);low.set(u,seq);let subtotal=BigInt(inj.get(u)??0);
-   for(const e of adj.get(u)){if(e===parentEdge)continue;const v=e.a===u?e.b:e.a;
-    if(disc.has(v)){low.set(u,Math.min(low.get(u),disc.get(v)));continue}
-    const x=walk(v,e);subtotal+=x;low.set(u,Math.min(low.get(u),low.get(v)));
-    if(low.get(v)>disc.get(u))currents.set(key(e.id),e.a===v?x:-x);
-   }
-   return subtotal;
-  }
-  walk(a,null);
- }
+ const {currents,components}=bridgeCurrents(adj,closed&&s.injectionsComplete,v=>inj.get(v)===null?null:BigInt(inj.get(v)??0),{
+  zero:0n,add:(a,b)=>a+b,neg:a=>-a,isZero:a=>a===0n,id:e=>key(e.id)
+ });
+ const balances=components.map(x=>x.verdict);
 
  function check(value,limits,field,ma=null){const max=limits&&limits.profile===s.profile?limits[field]:null;return {value:value??null,max:max??null,verdict:value==null||max==null?'UNKNOWN':(ma===null?Math.abs(value)<=max:withinCurrent(ma,max))?'PASS':'FAIL'}}
  // Optional detached signed boundary evidence; old reports retain their exact shape.
