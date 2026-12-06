@@ -10,25 +10,38 @@ function ends(p,x){if(!Array.isArray(x)||x.length!==2)fail('OBSERVED_ENDS');for(
 function admit(p){
  if(p.format!=='AES/research-s4-a')fail('FORMAT');
  const base=clone(p);base.format='AES/research-s3-b';delete base.physical.observations;
- for(const t of Object.values(base.moduleTypes))delete t.mountAccess;
+ for(const t of Object.values(base.moduleTypes)){delete t.mountAccess;delete t.innerMountAccess}
  admitB(base);
  for(const [,t] of dict(p.moduleTypes))if(own(t,'mountAccess')&&t.mountAccess!==null){
   if(!Array.isArray(t.mountAccess))fail('MOUNT_ACCESS');
   const seen=new Set();for(const a of t.mountAccess){relative(p,t,a);if(seen.has(key(a)))fail('DUPLICATE_ACCESS');seen.add(key(a))}
  }
+ for(const [,t] of dict(p.moduleTypes))if(own(t,'innerMountAccess')&&t.innerMountAccess!==null){
+  const set=t.innerMountAccess;if(!Array.isArray(set)||new Set(set).size!==set.length)fail('INNER_ACCESS');
+  for(const k of set)get(t.terminals,k);
+ }
  for(const [id,o] of dict(own(p.physical,'observations')?p.physical.observations:{})){
-  get(p.conductors,id);shape(o,['source','present'],['ends']);
-  if(o.source!==null)get(p.sources,o.source);
-  if(![null,true,false].includes(o.present))fail('PRESENCE');
-  if(o.present===true){if(!own(o,'ends'))fail('OBSERVED_ENDS');ends(p,o.ends)}
-  else if(own(o,'ends'))fail('OBSERVED_ENDS')
+  get(p.conductors,id);validateObservation(p,o)
  }
  return base
 }
-function access(p,a){
+function validateObservation(p,o){
+ shape(o,['source','present'],['ends']);if(o.source!==null)get(p.sources,o.source);
+ if(![null,true,false].includes(o.present))fail('PRESENCE');
+ if(o.present===true){if(!own(o,'ends'))fail('OBSERVED_ENDS');ends(p,o.ends)}else if(own(o,'ends'))fail('OBSERVED_ENDS')
+}
+function access(p,a,owner=null){
  if(a===null)return {verdict:'UNKNOWN',boundaries:[]};
+ if(owner!==null&&(a.length<=owner.length||!owner.every((k,i)=>a[i]===k)))fail('OWNER_RELATIVE_END');
  let t=get(p.moduleTypes,get(p.nodes,a[0]).type);const boundaries=[];
  for(let i=1;i<a.length;i++){
+  if(owner!==null&&i<=owner.length){
+   if(i===owner.length&&a.length===i+1){
+    const set=t.innerMountAccess,verdict=set==null?'UNKNOWN':set.includes(a[i])?'PASS':'FAIL';
+    boundaries.push({owner:a.slice(0,i),side:'internal',verdict});break;
+   }
+   t=get(p.moduleTypes,get(t.parts,a[i]).type);continue
+  }
   const suffix=a.slice(i),set=t.mountAccess,verdict=set==null?'UNKNOWN':set.some(x=>key(x)===key(suffix))?'PASS':'FAIL';
   boundaries.push({owner:a.slice(0,i),verdict});if(i<a.length-1)t=get(p.moduleTypes,get(t.parts,a[i]).type)
  }
@@ -37,6 +50,7 @@ function access(p,a){
 function observation(w,o){
  if(!o||o.source===null||o.present===null)return 'UNKNOWN';
  if(o.present===false)return 'FAIL';
+ if(w.ends===null)return 'NOT_APPLICABLE';
  const planned=w.ends,seen=o.ends,compatible=(a,b)=>a===null||b===null||key(a)===key(b);
  const same=compatible(planned[0],seen[0])&&compatible(planned[1],seen[1]),reverse=compatible(planned[0],seen[1])&&compatible(planned[1],seen[0]);
  if(!same&&!reverse)return 'FAIL';
@@ -52,7 +66,7 @@ function report(p,scenario,choices=new Map()){
  const base=admit(p),network=evaluate(base,scenario,choices),conductors=externalAssessment(p);
  return {network,conductors,confirmedExternalEnds:sort(Object.keys(conductors).filter(k=>conductors[k].observed==='PASS')),mounting:conj(Object.values(conductors).map(x=>x.access)),observed:conj(Object.values(conductors).map(x=>x.observed)),completeAsBuiltAssessment:false}
 }
-module.exports={admit,access,relative,externalAssessment};
+module.exports={admit,access,relative,externalAssessment,validateObservation,observation};
 const mut=fn=>{const p=clone(F);fn(p);return p},choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),run=p=>report(p,'M2',choices),bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 if(require.main===module)(async()=>{

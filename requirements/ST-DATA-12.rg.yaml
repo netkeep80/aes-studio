@@ -78,3 +78,11 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s4-final-audit.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S4-FINAL.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/s4-final-project.json"

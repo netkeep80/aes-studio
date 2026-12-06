@@ -56,7 +56,7 @@ function report(p,scenario,choices=new Map()){
   const known=[],possible=[];
   for(const w of wires){
    if(w.ends.some(e=>e!==null&&key(e)===k)){known.push(w);continue}
-   if(w.ends.includes(null)&&(w.owner===null||prefix(w.owner,t.address)&&t.address.length>w.owner.length+1))possible.push(w)
+   if(w.ends.includes(null)&&(w.owner===null||prefix(w.owner,t.address)&&t.address.length>w.owner.length))possible.push(w)
   }
   // One conductor can contribute at most one end at a given terminal: self-edges forbidden.
   const lo=known.length,hi=lo+possible.length,a=t.rule,valid=a!==null&&a.source!==null;
