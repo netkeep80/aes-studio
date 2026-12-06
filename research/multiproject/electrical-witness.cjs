@@ -4,6 +4,7 @@ const {geometry}=require('./spatial-witness.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
+const {validateGroups,multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');
 const key=JSON.stringify,sort=xs=>[...xs].sort(),ordered=m=>Object.fromEntries(sort(m.keys()).map(k=>[k,m.get(k)]));
 const isZero=x=>cmp(x,zero)===0n,opposite=x=>x===null?null:neg(x),serialPair=x=>x.map(serial);
 const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
@@ -13,21 +14,22 @@ const flag=x=>{if(typeof x!=='boolean')fail('BOOLEAN')};
 function project(p){
  if(p.format!=='AES/research-s5-b2')fail('FORMAT');
  const q=clone(p);q.format='AES/research-s4-d';
- for(const [id,f] of dict(p.profiles))if(f.currentKind==='AC1'){
+ for(const [id,f] of dict(p.profiles))if(['AC1','AC3'].includes(f.currentKind)){
   shape(f,['currentKind','description','source','frequencyHz']);
   if(typeof f.description!=='string'||f.source!=='synthetic'||!Number.isFinite(f.frequencyHz)||f.frequencyHz<=0)fail('AC_PROFILE');
   delete q.profiles[id];
  }
- for(const [id,s] of dict(p.scenarios))if(s.profile!==null&&get(p.profiles,s.profile).currentKind==='AC1'){
+ for(const [id,s] of dict(p.scenarios))if(s.profile!==null&&['AC1','AC3'].includes(get(p.profiles,s.profile).currentKind)){
   shape(s,['profile','topologyComplete','injectionsComplete','injectionsA','voltages']);flag(s.topologyComplete);flag(s.injectionsComplete);
   // Detached topology carrier, NOT an AC-to-DC electrical conversion.
   q.scenarios[id]={profile:null,topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{},voltages:{}};
  }
+ validateGroups(p,q);
  return q
 }
 function evidence(p,s,vertices){
  const mode=s.profile===null?null:get(p.profiles,s.profile).currentKind;
- if(!['DC','AC1'].includes(mode))return null;
+ if(!['DC','AC1','AC3'].includes(mode))return null;
  const dc=mode==='DC',inj=new Map(),volt=new Map(),terminal=a=>{
   if(!Array.isArray(a)||!vertices.has(key(a)))fail('ELECTRICAL_TERMINAL');return key(a)
  };
@@ -88,7 +90,7 @@ function boundaries(p){
   // Only explicitly declared electrical boundaries of leaf two-terminal components.
   // Never identify a switch, a bus, or a multi-terminal converter as a load.
   const qs=Object.values(t.quantities||{}),declared=qs.some(q=>q.unit==='V'&&Array.isArray(q.across)&&key(sort(q.across))===key(ts))&&qs.some(q=>q.unit==='A'&&ts.includes(q.through));
-  if(declared&&ts.length===2&&!Object.keys(t.parts||{}).length&&!Object.keys(t.fixed||{}).length&&!Object.keys(t.bindings||{}).length&&!Object.keys(t.wires||{}).length&&!Object.keys(t.behavior?.contacts||{}).length&&!Object.keys(t.internalCables||{}).length)
+  if(!own(t,'powerBoundaries')&&declared&&ts.length===2&&!Object.keys(t.parts||{}).length&&!Object.keys(t.fixed||{}).length&&!Object.keys(t.bindings||{}).length&&!Object.keys(t.wires||{}).length&&!Object.keys(t.behavior?.contacts||{}).length&&!Object.keys(t.internalCables||{}).length)
    m.set(key(path),ts.map(k=>[...path,k]));
   for(const [k,v] of dict(t.parts||{}))walk([...path,k],v.type)
  }
@@ -101,24 +103,25 @@ function analyze(p,scenario,choices=new Map()){
  if(!graphs.length)fail('GRAPH');
  const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)])),e=ev.get(scenario);
  if(e===null)fail('ELECTRICAL_PROFILE');
- const dc=e.mode==='DC',b=boundaries(p),vs=[0,1].map(i=>voltageAxis(e,vertices,i));
+ const dc=e.mode==='DC',ac3=e.mode==='AC3',b=boundaries(p),vs=[0,1].map(i=>voltageAxis(e,vertices,i));
  const worlds=graphs.map(({assignment,g})=>{
   const axes=[0,1].map(i=>currentAxis(g,e,i)),curr=new Map(),powers=new Map();
   for(const x of g.edges){const id=key(x.address),v=axes.map(a=>a.curr.get(id)??null);
-   curr.set(id,{ends:x.ends,currentA:serialPair(v),rmsA2:v.some(x=>x===null)?null:serial(add(mul(v[0],v[0]),mul(v[1],v[1])))})
+   curr.set(id,{ends:x.ends,currentA:serialPair(v),rmsA2:ac3?serial(obliqueNorm(v)):v.some(x=>x===null)?null:serial(add(mul(v[0],v[0]),mul(v[1],v[1])))})
   }
   for(const [id,ends] of b){
    const [a,z]=ends.map(key),u=vs.map(v=>v.get(a,z)),i=axes.map(v=>opposite(v.inj(a))),j=axes.map(v=>opposite(v.inj(z)));
    const balance=combine(i.map((x,k)=>x===null||j[k]===null?'UNKNOWN':isZero(add(x,j[k]))?'PASS':'FAIL'));
    const boundaryCurrent=i.map((x,k)=>x!==null&&j[k]!==null&&isZero(add(x,j[k]))?x:null);
    // Contradictory terminal injections forbid a two-terminal power claim.
-   const power=balance==='FAIL'?null:dc?dcExact(u[0],boundaryCurrent[0]):phasorExact('AC1',u,boundaryCurrent);
+   const power=balance==='FAIL'?null:dc?dcExact(u[0],boundaryCurrent[0]):ac3?obliquePower(u,boundaryCurrent):phasorExact('AC1',u,boundaryCurrent);
    powers.set(id,{ends,balance,voltageV:serialPair(u),currentIntoA:serialPair(boundaryCurrent),power})
   }
-  const status=combine([...axes.map(a=>a.status),...vs.map(v=>v.status),...Array.from(powers.values(),v=>v.balance)]);
-  return {modes:ordered(assignment),topologyComplete:g.complete,balances:axes.map(a=>a.balances),edges:ordered(curr),boundaries:ordered(powers),voltageConsistency:vs.map(v=>v.status),compatibility:status==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
+  const multipoles=multiPower(p,e,vs,axes),laws=modeLaws(p,e,vs,axes,g,assignment);
+  const status=combine([...axes.map(a=>a.status),...vs.map(v=>v.status),...Array.from(powers.values(),v=>v.balance),...Object.values(multipoles).map(x=>x.verdict),...Object.values(laws).map(x=>x.verdict)]);
+  return {modes:ordered(assignment),topologyComplete:g.complete,balances:axes.map(a=>a.balances),edges:ordered(curr),boundaries:ordered(powers),multipoles,laws,voltageConsistency:vs.map(v=>v.status),compatibility:status==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
  });
  const x=worlds.map(w=>w.compatibility);
- return {profile:s.profile,mode:e.mode,frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
+ return {profile:s.profile,mode:e.mode,...(ac3?{basis:'1,omega; omega=(-1+j*sqrt(3))/2'}:{}),frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
 }
 module.exports={analyze};
