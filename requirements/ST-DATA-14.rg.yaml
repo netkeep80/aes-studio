@@ -146,3 +146,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/electrical-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-B2B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/multipole-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/multipole-test.cjs"

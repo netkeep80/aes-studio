@@ -53,3 +53,4 @@ jobs:
           node research/multiproject/inventory-test.cjs platform
           node research/multiproject/power-test.cjs
           node research/multiproject/electrical-test.cjs platform
+          node research/multiproject/multipole-test.cjs platform
