@@ -122,3 +122,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/connection-limits-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/power-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/power-test.cjs"
