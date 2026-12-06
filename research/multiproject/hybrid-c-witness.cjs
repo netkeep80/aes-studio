@@ -45,7 +45,7 @@ function project(p,assignment){
  return {q,mapping,contacts}
 }
 function conditional(p,assignment,scenario,onEvidence=null){
- const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario,onEvidence),s=get(p.scenarios,scenario);
+ const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario,onEvidence===null?null:e=>onEvidence({...e,edges:e.edges.map(x=>({...x,address:mapping.get(key(x.address))||x.address}))})),s=get(p.scenarios,scenario);
  const translate=a=>mapping.get(key(a))||a;
  const environments=new Map(dict(s.conditions||{}).map(([,v])=>[key(v.target),v]));
  const checks=Object.fromEntries(Object.entries(r.checks).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
@@ -60,9 +60,9 @@ function conditional(p,assignment,scenario,onEvidence=null){
  const paths=x=>({...x,relations:x.relations.map(translate).sort((a,b)=>key(a).localeCompare(key(b)))});
  return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked,completeElectricalAssessment:false}
 }
-function evaluate(p,scenario,choices=new Map()){
+function evaluate(p,scenario,choices=new Map(),onEvidence=null){
  const occ=admitB(p);get(p.scenarios,scenario);
- const results=worlds(occ,choices).map(a=>conditional(p,a,scenario));
+ const results=worlds(occ,choices).map(a=>conditional(p,a,scenario,onEvidence===null?null:e=>onEvidence(a,e)));
  const aggregateRelations=group=>Object.fromEntries(sort(Object.keys(results[0][group])).map(k=>{
   const xs=results.map(r=>r[group][k]),all=sort(new Set(xs.flatMap(x=>x.relations.map(key)))),common=all.filter(a=>xs.every(x=>x.relations.some(b=>key(b)===a)));
   return [k,{verdict:verdict(xs.map(x=>x.verdict)),commonRelations:common.map(JSON.parse),possibleRelations:all.map(JSON.parse)}]

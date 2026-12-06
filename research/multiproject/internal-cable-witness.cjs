@@ -70,8 +70,8 @@ function project(p){
  }
  admitB(q);return {q,addresses,cables,a,wires,observations}
 }
-function report(p,scenario,choices=new Map()){
- const {q,addresses,cables,a,wires,observations}=project(p),network=evaluate(q,scenario,choices),translate=x=>addresses.get(key(x))||x;
+function report(p,scenario,choices=new Map(),onEvidence=null){
+ const {q,addresses,cables,a,wires,observations}=project(p),network=evaluate(q,scenario,choices,onEvidence===null?null:(a,e)=>onEvidence(a,{...e,edges:e.edges.map(x=>({...x,address:addresses.get(key(x.address))||x.address}))})),translate=x=>addresses.get(key(x))||x;
  const remap=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
  const paths=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([f,x])=>[f,['relations','wires','commonRelations','possibleRelations'].includes(f)?x.map(translate).sort((a,b)=>key(a).localeCompare(key(b))):x]))]));
  network.checks=remap(network.checks);network.relations=paths(network.relations);network.portConnectivity=paths(network.portConnectivity);

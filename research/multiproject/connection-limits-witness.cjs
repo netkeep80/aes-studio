@@ -32,8 +32,8 @@ function groupStatus(g,closed){
  const count=g.members.filter(k=>closed.includes(k)).length;
  return {closed:count,maxClosed:g.maxClosed,verdict:g.source===null||g.maxClosed===null?'UNKNOWN':count>g.maxClosed?'FAIL':'PASS'}
 }
-function report(p,scenario,choices=new Map()){
- const b=strip(p),base=reportB(b,scenario,choices),ts=new Map(),types=new Map(),wires=[];
+function report(p,scenario,choices=new Map(),onEvidence=null){
+ const b=strip(p),base=reportB(b,scenario,choices,onEvidence),ts=new Map(),types=new Map(),wires=[];
  const add=(address,owner,ends,type)=>wires.push({address,owner,ends,type:get(p.conductorTypes,type)});
  function walk(path,id){
   const t=get(p.moduleTypes,id);types.set(key(path),t);

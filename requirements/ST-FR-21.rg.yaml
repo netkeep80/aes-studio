@@ -94,3 +94,27 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s4-final-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/power-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/power-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-B2A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/electrical-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/electrical-test.cjs"
