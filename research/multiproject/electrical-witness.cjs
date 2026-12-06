@@ -1,6 +1,7 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
 const {geometry}=require('./spatial-witness.cjs');
+const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
@@ -60,27 +61,12 @@ function voltageAxis(e,vertices,axis){
   get(a,b){return comp.get(a)===comp.get(b)&&!bad.has(comp.get(a))?sub(pot.get(a),pot.get(b)):null}}
 }
 function currentAxis(g,e,axis){
- const adj=new Map(g.vertices.map(v=>[key(v),[]])),curr=new Map(),seen=new Set(),balances=[];
- const inj=v=>e.inj.has(v)?e.inj.get(v)[axis]:e.complete?zero:null;
+ const adj=new Map(g.vertices.map(v=>[key(v),[]]));
+ const complete=g.complete&&e.complete;
+ const inj=v=>e.inj.has(v)?e.inj.get(v)[axis]:complete?zero:null;
  for(const x of g.edges){const [a,b]=x.ends.map(key),id=key(x.address),r={a,b,id};adj.get(a).push(r);adj.get(b).push(r)}
- for(const a of sort(adj.keys()))if(!seen.has(a)){
-  const todo=[a];seen.add(a);
-  for(const u of todo)for(const r of adj.get(u)){const v=r.a===u?r.b:r.a;if(!seen.has(v)){seen.add(v);todo.push(v)}}
-  const known=g.complete&&todo.every(v=>inj(v)!==null);
-  const sum=known?todo.reduce((s,v)=>add(s,inj(v)),zero):null;
-  const verdict=sum===null?'UNKNOWN':isZero(sum)?'PASS':'FAIL';balances.push({vertices:sort(todo),verdict,sum:serial(sum)});
-  if(verdict!=='PASS')continue;
-  const disc=new Map(),low=new Map();let seq=0;
-  function walk(u,parent){
-   disc.set(u,++seq);low.set(u,seq);let subtotal=inj(u);
-   for(const r of adj.get(u)){if(r===parent)continue;const v=r.a===u?r.b:r.a;
-    if(disc.has(v)){low.set(u,Math.min(low.get(u),disc.get(v)));continue}
-    const x=walk(v,r);subtotal=add(subtotal,x);low.set(u,Math.min(low.get(u),low.get(v)));
-    if(low.get(v)>disc.get(u))curr.set(r.id,r.a===v?x:neg(x))
-   }return subtotal
-  }
-  walk(a,null)
- }
+ const {currents:curr,components}=bridgeCurrents(adj,complete,inj,{zero,add,neg,isZero,id:e=>e.id});
+ const balances=components.map(x=>({...x,sum:serial(x.sum)}));
  return {curr,balances,inj,status:combine(balances.map(x=>x.verdict))}
 }
 function boundaries(p){

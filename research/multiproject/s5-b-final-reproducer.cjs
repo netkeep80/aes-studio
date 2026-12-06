@@ -27,19 +27,56 @@ function three(){
 }
 
 const one=(p,s)=>analyze(p,s).worlds[0],C=key(['C']),L=key(['L']);
-let n=0;function reproduce(id,fn){fn();n++;console.log(id+' REPRODUCED')}
-reproduce('F01a incomplete injection inventory yields current',()=>{
+const {bridgeCurrents}=require('./bridge-currents.cjs');
+const {rat,zero,add,neg,cmp,serial}=require('./hybrid-arithmetic.cjs');
+const {comparePowerEvidence}=require('./power-witness.cjs');
+let n=0,cases=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
+test('F01a injection inventory required for network inference',()=>{
  const p=converter();p.scenarios.D.injectionsComplete=false;
- const v=one(p,'D');eq(v.edges[key(['external','1'])].currentA,[r(8),r(0)]);
- assert.ok(v.balances[0].every(x=>x.verdict==='PASS'))
+ const v=one(p,'D');eq(v.edges[key(['external','1'])].currentA,[null,null]);
+ assert.ok(v.balances[0].every(x=>x.verdict==='UNKNOWN'));
+ eq(v.multipoles[C].groups.input.power.activeW,r(192)); // explicit conditional evidence, not graph inference
 });
-reproduce('F01b incomplete topology implies undeclared zero',()=>{
+test('F01b no implicit zero in incomplete topology',()=>{
  const p=converter(),s=p.scenarios.D;s.topologyComplete=false;delete s.injectionsMa.Cip;s.injectionsMa.Cin.value=0;
- const v=one(p,'D');assert.equal(v.multipoles[C].groups.input.balance,'PASS');eq(v.multipoles[C].groups.input.power.activeW,r(0))
+ const v=one(p,'D');assert.equal(v.multipoles[C].groups.input.balance,'UNKNOWN');assert.equal(v.multipoles[C].groups.input.power,null);
+ eq(v.multipoles[C].groups.output.power.activeW,r(-96))
 });
-reproduce('F02 two known phases disprove symmetry without A',()=>{
+test('F02 two known phases disprove symmetry without A',()=>{
  const p=three(),s=p.scenarios.T;delete s.voltages.LA;s.voltages.LB.value=[-119,-120];
- const v=one(p,'T');assert.equal(v.multipoles[L].groups.grid.symmetry,'UNKNOWN');assert.equal(v.compatibility,'UNKNOWN')
- // C=(0,120), hence B=omega*C=(-120,-120); observed (-119,-120) is contradictory.
+ const v=one(p,'T');assert.equal(v.multipoles[L].groups.grid.symmetry,'FAIL');assert.equal(v.compatibility,'FAIL');
+ s.voltages.LB.value=[-120,-120];assert.equal(one(p,'T').multipoles[L].groups.grid.symmetry,'UNKNOWN');
+ s.voltages.LA={ends:[['L','A'],['L','N']],value:[120,0]};assert.equal(one(p,'T').multipoles[L].groups.grid.symmetry,'PASS');
+ // All three distinct linear forms are known, with no fully known A.
+ s.voltages.LA.value=[120,null];s.voltages.LB.value=[-119,null];s.voltages.LC.value=[0,null];
+ assert.equal(one(p,'T').multipoles[L].groups.grid.symmetry,'FAIL')
 });
-assert.equal(n,3);console.log('S5-B-FINAL R1 HOLD: 3 reproductions; F01/F02 open');
+test('F03 independent edge-deletion oracle on exact additive groups',()=>{
+ const vs=['a','b','c','d'],pairs=[['a','b'],['a','c'],['a','d'],['b','c'],['b','d'],['c','d'],['a','b']];
+ const ops={zero:0n,add:(a,b)=>a+b,neg:a=>-a,isZero:a=>a===0n,id:e=>e.id};
+ for(let mask=0;mask<128;mask++){
+  const edges=pairs.flatMap(([a,b],id)=>mask&(1<<id)?[{a,b,id}]:[]),adj=new Map(vs.map(v=>[v,[]]));
+  for(const x of edges){adj.get(x.a).push(x);adj.get(x.b).push(x)}
+  const reach=(v,skip)=>{const todo=[v],seen=new Set(todo);for(const u of todo)for(const x of adj.get(u))if(x.id!==skip){const w=x.a===u?x.b:x.a;if(!seen.has(w)){seen.add(w);todo.push(w)}}return todo};
+  for(const ns of [[0,0,0,0],[2,-1,-1,0],[3,-2,4,-5]]){
+   const inj=v=>BigInt(ns[vs.indexOf(v)]),sum=xs=>xs.reduce((s,v)=>s+inj(v),0n);
+   const a=bridgeCurrents(adj,true,inj,ops),b=bridgeCurrents(adj,true,v=>rat(inj(v),1000n),{zero,add,neg,isZero:x=>cmp(x,zero)===0n,id:e=>e.id});
+   for(const x of edges){
+    const component=reach(x.a,-1),cut=reach(x.a,x.id),expected=sum(component)===0n&&!cut.includes(x.b)?sum(cut):undefined;
+    assert.equal(a.currents.get(x.id),expected);
+    eq(b.currents.has(x.id)?serial(b.currents.get(x.id)):undefined,expected===undefined?undefined:serial(rat(expected,1000n)))
+   }
+   for(const component of a.components)assert.equal(component.verdict,sum(component.vertices)===0n?'PASS':'FAIL');
+   assert.equal(bridgeCurrents(adj,false,inj,ops).currents.size,0);cases++
+  }
+ }
+ assert.equal(cases,384)
+});
+test('F04 exact agreement and conflict of power evidence',()=>{
+ const yes=comparePowerEvidence('AC1',[3,4],[3,4],5,5,1);assert.equal(yes.verdict,'PASS');
+ const wrong=comparePowerEvidence('AC1',[3,4],[3,4],5,5,-1);assert.equal(wrong.checks.active,'PASS');assert.equal(wrong.checks.activeSign,'FAIL');assert.equal(wrong.verdict,'FAIL');
+ const partial=comparePowerEvidence('AC1',[3,4],[null,null],4,null,null);assert.equal(partial.checks.voltage,'FAIL');assert.equal(partial.verdict,'FAIL');
+ const reactive=comparePowerEvidence('AC1',[120,0],[0,-5],120,5,0);assert.equal(reactive.checks.reactive,'PASS');assert.equal(reactive.checks.reactiveSign,'UNKNOWN');assert.equal(reactive.verdict,'UNKNOWN');
+ const zero=comparePowerEvidence('AC3',[0,0],[3,4],0,5,null);assert.equal(zero.verdict,'PASS')
+});
+assert.equal(n,5);console.log('S5-B-FINAL independent graph oracle '+cases+'/384 PASS');console.log('S5-B-FINAL R2 5/5 PASS');

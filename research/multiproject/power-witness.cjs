@@ -1,6 +1,6 @@
 'use strict';
 // Exact power evidence. Inputs are finite JSON numbers or null, not stored results.
-const {binary,rat,zero,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
+const {binary,rat,zero,add,sub,mul,cmp,serial,rational}=require('./hybrid-arithmetic.cjs');
 const fail=code=>{throw Error(code)};
 const val=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('NUMBER');
 const z=x=>x!==null&&cmp(x,zero)===0n;
@@ -34,4 +34,23 @@ function magnitudes(mode,u,i,f){
   activeSign:z(p2)?0:p2===null?null:sign(pf),
   reactiveSign:z(q2)?0:null};
 }
-module.exports={dc,phasor,magnitudes,dcExact,phasorExact};
+// Compare independent exact witnesses of the same AC boundary, not a metrology tolerance.
+function comparePowerEvidence(mode,u,i,uRms,iRms,pf){
+ const x=phasor(mode,u,i),y=magnitudes(mode,uRms,iRms,pf);
+ const q=rational(x.reactiveVar),a=rational(x.activeW);
+ const equal=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
+ const signs=(a,b)=>a===null||b===null?'UNKNOWN':a===b?'PASS':'FAIL';
+ const checks={
+  voltage:equal(rational(x.voltageRmsV2),square(rms(uRms))),
+  current:equal(rational(x.currentRmsA2),square(rms(iRms))),
+  apparent:equal(rational(x.apparentVA2),rational(y.apparentVA2)),
+  active:equal(square(a),rational(y.activeW2)),
+  reactive:equal(square(q),rational(y.reactiveVar2)),
+  activeSign:signs(sign(a),y.activeSign),
+  reactiveSign:signs(sign(q),y.reactiveSign)
+ };
+ // Nonzero reactive sign is deliberately unconstrained by magnitude evidence.
+ const values=Object.values(checks);
+ return {checks,verdict:values.includes('FAIL')?'FAIL':values.every(x=>x==='PASS')?'PASS':'UNKNOWN'}
+}
+module.exports={dc,phasor,magnitudes,dcExact,phasorExact,comparePowerEvidence};
