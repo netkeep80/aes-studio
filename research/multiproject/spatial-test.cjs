@@ -23,7 +23,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('S4D-03 unknown and local evidence',()=>{
   const a=run(mut(x=>delete x.physical.places.R.originUm));assert.equal(node(a.geometry,'X','H','L','K').worldUm,null);assert.equal(node(a.geometry,'X','H','L','K').bounds,'PASS');
-  assert.equal(a.geometry.routes[wire].endpoints,'UNKNOWN');assert.equal(a.geometry.routes[route(X)].bounds,'PASS');assert.deepEqual(a.base,r.base);
+  assert.equal(a.geometry.routes[wire].endpoints,'PASS');assert.equal(a.geometry.routes[route(X)].bounds,'PASS');assert.deepEqual(a.base,r.base);
   const b=run(mut(x=>{x.moduleTypes.Pin.sizeUm=null;x.physical.placements['XH.L.K'].originUm=[-1,0,0]}));assert.equal(node(b.geometry,'X','H','L','K').bounds,'FAIL');assert.equal(node(b.geometry,'Y','H','L','K').bounds,'UNKNOWN');
  });
  test('S4D-04 route ownership, length and endpoint agreement',()=>{

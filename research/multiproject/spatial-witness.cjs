@@ -101,10 +101,30 @@ function geometry(p,scenario,choices=new Map()){
   if(a.address[0]==='node'&&b.address[0]==='node'&&(prefix(a.address,b.address)||prefix(b.address,a.address)))continue;
   collisions[key([a.address,b.address])]=overlap(a,b)
  }
- const terminals={};
+ const terminals={},localTerminals=new Map();
  for(const o of occ.values())for(const [k,v] of dict(o.t.terminals)){
   const f=node(o.path),local=vec(v.pointUm),world=plus(f.world,local);
-  terminals[key([...o.path,k])]={building:f.building,pointUm:serial(world)}
+  const id=key([...o.path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
+ }
+ for(const group of ['cableRoutes','conductorRoutes'])for(const [id,x] of entries(ph[group]))qp[group][id].frame=place(x.frame).building;
+ const base=reportC(q,scenario,choices);
+ // Accumulate only known translations up to each common frame, not beyond it.
+ function localChain(f,v){
+  const chain=new Map();while(f!==null&&v!==null){
+   chain.set(key(f.address),v);
+   if(f.rail){
+    const mount=placements.get(key(f.address.slice(1)));
+    v=plus(v,[BigInt(mount.startUm),0n,0n]);f=rails.get(f.rail[1]);
+   }else{v=plus(v,f.origin);f=f.parent===null?null:frames.get(key(f.parent))}
+
+  }return chain
+ }
+ function match(t,f,v){
+  if(t===null)return 'UNKNOWN';
+  if(t.frame.building!==null&&f.building!==null&&t.frame.building!==f.building)return 'FAIL';
+  const a=localChain(t.frame,t.point),b=localChain(f,v);
+  for(const [k,x] of a)if(b.has(k))return x.every((n,i)=>n===b.get(k)[i])?'PASS':'FAIL';
+  return 'UNKNOWN'
  }
  const routes={},used=new Set();
  function route(address,f,points,declared,ends=null){
@@ -119,10 +139,9 @@ function geometry(p,scenario,choices=new Map()){
   const within=conj(pts.map(x=>bounds(x,zero,f.size)));
   let endpoints='NOT_APPLICABLE';
   if(ends!==null){
-   const term=ends.map(a=>a===null?null:get(terminals,key(a)));
-   const outer=[plus(f.world,pts[0]),plus(f.world,pts.at(-1))];
-   function match(t,v){if(t===null)return 'UNKNOWN';if(t.building!==null&&f.building!==null&&t.building!==f.building)return 'FAIL';if(t.pointUm===null||v===null||t.building===null||f.building===null)return 'UNKNOWN';return key(t.pointUm)===key(serial(v))?'PASS':'FAIL'}
-   const v1=conj([match(term[0],outer[0]),match(term[1],outer[1])]),v2=conj([match(term[0],outer[1]),match(term[1],outer[0])]);
+   const term=ends.map(a=>a===null?null:localTerminals.get(key(a)));
+   const outer=[pts[0],pts.at(-1)];
+   const v1=conj([match(term[0],f,outer[0]),match(term[1],f,outer[1])]),v2=conj([match(term[0],f,outer[1]),match(term[1],f,outer[0])]);
    endpoints=v1==='PASS'||v2==='PASS'?'PASS':v1==='FAIL'&&v2==='FAIL'?'FAIL':'UNKNOWN'
   }
   routes[k]={address,frame:f.address,geometricLengthUm:orthogonal?String(exact):null,geometricLengthM:orthogonal?Number(exact)/1e6:approx/1e6,declaredLengthM:declared??null,bounds:within,endpoints};
@@ -138,9 +157,10 @@ function geometry(p,scenario,choices=new Map()){
   if(!Array.isArray(a)||a.length<3||!['internal','internalCable'].includes(a[0]))fail('ROUTE_TARGET');
   const owner=a.slice(1,-1),o=occ.get(key(owner));if(!o)fail('ROUTE_TARGET');
   const c=get(bag(a[0]==='internal'?o.t.wires:o.t.internalCables),a.at(-1));
-  route(a,node(owner),x.pointsMm,c.lengthM,a[0]==='internal'?c.ends.map(e=>[...owner,...e]):null)
+  const physical=get(a[0]==='internal'?base.base.internalWires:base.base.internalCables,key(a));
+  route(a,node(owner),x.pointsMm,physical.lengthM,a[0]==='internal'?physical.ends:null)
  }
- const base=reportC(q,scenario,choices),output=f=>({address:f.address,parent:f.parent,building:f.building,originUm:serial(f.origin),worldUm:serial(f.world),sizeUm:serial(f.size),bounds:f.bounds,...(own(f,'rail')?{rail:f.rail}:{})});
+ const output=f=>({address:f.address,parent:f.parent,building:f.building,originUm:serial(f.origin),worldUm:serial(f.world),sizeUm:serial(f.size),bounds:f.bounds,...(own(f,'rail')?{rail:f.rail}:{})});
  return {base,geometry:{places:Object.fromEntries([...places].map(([k,f])=>[k,output(f)])),rails:Object.fromEntries([...rails].map(([k,f])=>[k,output(f)])),nodes:Object.fromEntries([...nodes].map(([k,f])=>[k,output(f)])),terminals,collisions,routes,completeSpatialAssessment:false}}
 }
 module.exports={geometry,bounds,overlap};
