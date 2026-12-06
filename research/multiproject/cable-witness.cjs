@@ -42,9 +42,9 @@ function validate(m,portSets=false){
  }
  inspect(q,null,portSets);return {q,types,data}
 }
-function report(m,mode='M1',portSets=false){
+function report(m,mode='M1',portSets=false,onEvidence=null){
  const {q,types,data}=validate(m,portSets);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets),assigned=new Map();
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets,onEvidence),assigned=new Map();
  for(const [id,w] of dict(m.conductors))if(own(w,'core'))assigned.set(key(w.core),key(['external',id]));
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}

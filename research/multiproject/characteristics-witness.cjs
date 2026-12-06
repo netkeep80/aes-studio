@@ -108,10 +108,10 @@ function validate(m){
  }
  return {q,subjects,data}
 }
-function run(m,mode='M1'){
+function run(m,mode='M1',onEvidence=null){
  const {q,subjects,data}=validate(m);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
- const r=report(q,mode,true),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
+ const r=report(q,mode,true,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  const coreWires=new Map(Object.entries(m.conductors).filter(([,w])=>own(w,'core')).map(([id,w])=>[key(w.core),key(['external',id])]));
  for(const [k,x] of subjects){

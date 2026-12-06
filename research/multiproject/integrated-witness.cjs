@@ -20,7 +20,7 @@ function withinCurrent(ma,max){
  const rhs=mantissa*1000n,n=absMa(BigInt(ma));
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
-function inspect(m,mode='M1',portSets=false){
+function inspect(m,mode='M1',portSets=false,onEvidence=null){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
  const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map(), used=new Set();
@@ -134,6 +134,8 @@ function inspect(m,mode='M1',portSets=false){
  }
 
  function check(value,limits,field,ma=null){const max=limits&&limits.profile===s.profile?limits[field]:null;return {value:value??null,max:max??null,verdict:value==null||max==null?'UNKNOWN':(ma===null?Math.abs(value)<=max:withinCurrent(ma,max))?'PASS':'FAIL'}}
+ // Optional detached signed boundary evidence; old reports retain their exact shape.
+ if(onEvidence)onEvidence({complete:closed,edges:[...edges.values()].map(e=>({ends:[JSON.parse(e.a),JSON.parse(e.b)],ma:currents.has(key(e.id))?String(currents.get(key(e.id))):null}))});
  // Exact derived mA strings, not persisted project facts; ampere display is approximate.
  const currentMa=Object.fromEntries([...edges.keys(),...incompleteWires.keys()].map(k=>[k,currents.has(k)?String(absMa(currents.get(k))):null]));
  const amp=ma=>ma===null?null:Number(BigInt(ma))/1000;
