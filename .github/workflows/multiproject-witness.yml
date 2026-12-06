@@ -55,3 +55,4 @@ jobs:
           node research/multiproject/electrical-test.cjs platform
           node research/multiproject/multipole-test.cjs platform
           node research/multiproject/s5-b-final-reproducer.cjs platform
+          node research/multiproject/characteristic-evidence-test.cjs platform

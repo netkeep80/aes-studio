@@ -32,21 +32,33 @@ function validateRows(m,rows,kind,n=0){
   if(own(w,'maxLoadedCores')&&positiveInt(w.maxLoadedCores)>n)fail('LOADED_CORES');
  }
 }
-function compareRow(r,profile,env,evidence){
- const states=[profile===null?null:profile===r.profile],w=r.when;
+function applicability(r,profile,env,extraStates=[]){
+ const states=[profile===null?null:profile===r.profile,...extraStates],w=r.when;
  if(own(w,'ambientC'))states.push(env.ambientC==null?null:env.ambientC>=w.ambientC[0]&&env.ambientC<=w.ambientC[1]);
  if(own(w,'installation'))states.push(env.installation==null?null:env.installation===w.installation);
  if(own(w,'maxGroupedCables'))states.push(env.groupedCables==null?null:env.groupedCables<=w.maxGroupedCables);
  if(own(w,'maxLoadedCores'))states.push(env.loadedMin>w.maxLoadedCores?false:env.loadedMax<=w.maxLoadedCores?true:null);
- const applicability=states.includes(false)?false:states.includes(null)?null:true;
- const value=evidence?.value??null,kind=evidence?.kind??'exact';
- const verdict=applicability===false?'NOT_APPLICABLE':applicability===null||r.source===null||r.max===null||value===null?'UNKNOWN':(evidence?.ma==null?value<=r.max:withinCurrent(evidence.ma,r.max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';
- return {applicability,verdict,source:r.source,max:r.max,value,kind,unit:r.unit}
+ return states.includes(false)?false:states.includes(null)?null:true
+}
+function limitVerdict(applies,admitted,atMost,kind){
+ if(applies===false)return 'NOT_APPLICABLE';
+ if(applies!==true||admitted!==true||atMost===null)return 'UNKNOWN';
+ if(kind==='lowerBound')return atMost?'UNKNOWN':'FAIL';
+ return atMost?'PASS':kind==='exact'?'FAIL':'UNKNOWN'
+}
+function limitConjunction(verdicts){
+ const active=verdicts.filter(v=>v!=='NOT_APPLICABLE');
+ return active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN'
+}
+function compareRow(r,profile,env,evidence){
+ const applies=applicability(r,profile,env),value=evidence?.value??null,kind=evidence?.kind??'exact';
+ const atMost=r.max===null||value===null?null:evidence?.ma==null?value<=r.max:withinCurrent(evidence.ma,r.max);
+ const verdict=limitVerdict(applies,r.source!==null,atMost,kind);
+ return {applicability:applies,verdict,source:r.source,max:r.max,value,kind,unit:r.unit}
 }
 function check(rows,quantity,profile,env,evidence){
  const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
- const active=Object.values(results).map(r=>r.verdict).filter(v=>v!=='NOT_APPLICABLE');
- return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN',rows:results}
+ return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
 }
 function validate(m){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
@@ -154,7 +166,7 @@ function apply(m,p,id){
 const e=(...p)=>key(p),mut=(f,m=F)=>{const x=clone(m);f(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 const C=(r,a,q='current')=>r.checks[key(a)][q], V=(r,a,q='current')=>C(r,a,q).verdict;
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={run,include,blank,check};
+module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,limitConjunction};
 if(require.main===module)(async()=>{
  test('C6-01',()=>{const r=run(F);assert.equal(V(r,['fixed','P','M','F0']),'FAIL');assert.equal(V(r,['fixed','P','M','F1']),'PASS');assert.equal(V(r,['terminal','P','M','a']),'PASS');assert.equal(V(r,['binding','P','pIn']),'PASS');assert.equal(V(r,['insulation','P','M','D1'],'workingVoltage'),'PASS');assert.equal(V(r,['cableCore','C0','p']),'FAIL');assert.equal(V(r,['core','C0','p']),'PASS');assert.equal(V(r,['cablePair','C0','n','p'],'voltageBetweenCores'),'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C6-02',()=>{const r=run(F),v=report(old,'M1',true);for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
