@@ -70,20 +70,28 @@ function value(e,env){
  const n=o==='add'?x+y:o==='sub'?x-y:o==='mul'?x*y:x/y;return finite(n)?n:null
 }
 function guard(e,env){const [o,a,b]=e,x=value(a,env),y=value(b,env);return x===null||y===null?null:o==='eq'?x===y:o==='ge'?x>=y:o==='le'?x<=y:x>y}
-function observe(m,state,observations){
- const env={...m.params,...state.x};
+function observationEnv(m,state,observations){
+ const env=Object.assign(Object.create(null),m.params,state.x);
  for(const [k,v] of dict(observations)){if(!own(m.env,k)||own(m.params,k)||own(m.states,k)||!numeric(v))fail('OBSERVATION');env[k]=v}
+ return env
+}
+function choose(m,state,env){
  const candidates=Object.entries(m.b.transitions).filter(([,tr])=>tr.from===state.q).map(([id,tr])=>[id,tr,guard(tr.guard,env)]),yes=candidates.filter(x=>x[2]===true),unknown=candidates.some(x=>x[2]===null);
- if(yes.length>1)return {status:'AMBIGUOUS',state:clone(state)};
- if(unknown)return {status:'UNKNOWN',state:clone(state)};
- if(!yes.length)return {status:'STAY',state:clone(state)};
- return {status:'TRANSITION',state:{q:yes[0][1].to,x:clone(state.x)}}
+ if(yes.length>1)return {status:'AMBIGUOUS'};
+ if(unknown)return {status:'UNKNOWN'};
+ if(!yes.length)return {status:'STAY'};
+ return {status:'TRANSITION',transition:yes[0][1]}
+}
+function observe(m,state,observations){
+ const result=choose(m,state,observationEnv(m,state,observations));
+ return {status:result.status,state:result.status==='TRANSITION'?{q:result.transition.to,x:clone(state.x)}:clone(state)}
 }
 const address=(k)=>JSON.stringify([k,'K']),select=(p,k='A')=>admit(p).get(address(k)),rev=x=>Array.isArray(x)?x.map(rev):obj(x)?Object.fromEntries(Object.entries(x).reverse().map(([k,v])=>[k,rev(v)])):x;
 const at=(m,q,T)=>observe(m,{q,x:{T}},{});
 const bad=(fn,re)=>assert.throws(fn,re);
 let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
-(async()=>{
+module.exports={admit,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+if(require.main===module)(async()=>{
  const p=db.parseJson(JSON.stringify(F)),a=select(p),b=select(p,'B'),m=a.m;
  test('A01',()=>{assert.equal(admit(p).size,2);assert.deepEqual(a.state,{q:'charge',x:{T:69}});assert.deepEqual(b.state,{q:'protect',x:{T:75}});assert.deepEqual(select(rev(p)).state,a.state);assert.deepEqual(at(m,'charge',80).state,{q:'protect',x:{T:80}});assert.equal(b.state.x.T,75);assert.equal(p.initial.A.parts.K.state.x.T,69)});
  test('A02',()=>{let q='charge';const result=[69,75,80,75,70].map(T=>(q=at(m,q,T).state.q));assert.deepEqual(result,['charge','charge','protect','protect','charge']);assert.equal(at(m,'protect',71).status,'STAY');assert.equal(at(m,'protect',70).status,'TRANSITION');assert.equal(at(m,'charge',79).status,'STAY')});

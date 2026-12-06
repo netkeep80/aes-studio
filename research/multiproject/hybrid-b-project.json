@@ -1,0 +1,630 @@
+{
+  "format": "AES/research-s3-b",
+  "name": "Синтетический гибридный контроллер",
+  "sources": {
+    "SYN": {
+      "kind": "synthetic",
+      "reference": "B2c.6 — контрольный пример, не паспорт оборудования"
+    }
+  },
+  "profiles": {
+    "dc-test": {
+      "currentKind": "DC",
+      "description": "Условные согласованные характеристики для исследования; не паспорт и не реальные условия прокладки",
+      "source": "synthetic"
+    }
+  },
+  "conductorTypes": {
+    "Cu4": {
+      "material": "Cu",
+      "sectionMm2": 4,
+      "limits": {
+        "L1": {
+          "quantity": "current",
+          "unit": "A",
+          "max": 40,
+          "profile": "dc-test",
+          "source": "SYN",
+          "when": {}
+        },
+        "U1": {
+          "quantity": "voltageToEarth",
+          "unit": "V",
+          "max": 70,
+          "profile": "dc-test",
+          "source": "SYN",
+          "when": {}
+        }
+      }
+    }
+  },
+  "cableTypes": {},
+  "moduleTypes": {
+    "SolarController": {
+      "ports": {
+        "p": [
+          "BAT+"
+        ],
+        "n": [
+          "BAT-"
+        ]
+      },
+      "terminals": {
+        "PV+": {},
+        "PV-": {},
+        "BAT+": {},
+        "BAT-": {}
+      },
+      "quantities": {
+        "Uin": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "PV+",
+            "PV-"
+          ]
+        },
+        "Iin": {
+          "domain": "real",
+          "unit": "A",
+          "through": "PV+",
+          "positive": "into"
+        },
+        "Uout": {
+          "domain": "real",
+          "unit": "V",
+          "across": [
+            "BAT+",
+            "BAT-"
+          ]
+        },
+        "Iout": {
+          "domain": "real",
+          "unit": "A",
+          "through": "BAT+",
+          "positive": "out"
+        },
+        "T": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        },
+        "Tsample": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        },
+        "Tprevious": {
+          "domain": "real",
+          "unit": "degC",
+          "role": "state"
+        }
+      },
+      "behavior": {
+        "parameters": {
+          "k": {
+            "unit": "1/s",
+            "value": 0.1
+          },
+          "C": {
+            "unit": "J/K",
+            "value": 100
+          },
+          "eta": {
+            "unit": "1",
+            "value": 0.9
+          },
+          "hotThreshold": {
+            "unit": "degC",
+            "value": 80
+          }
+        },
+        "inputs": {
+          "Ta": {
+            "unit": "degC"
+          },
+          "P": {
+            "unit": "W"
+          }
+        },
+        "modes": {
+          "charge": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "add",
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "k"
+                    ],
+                    [
+                      "sub",
+                      [
+                        "ref",
+                        "Ta"
+                      ],
+                      [
+                        "ref",
+                        "T"
+                      ]
+                    ]
+                  ],
+                  [
+                    "div",
+                    [
+                      "ref",
+                      "P"
+                    ],
+                    [
+                      "ref",
+                      "C"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "mul",
+                  [
+                    "ref",
+                    "Uout"
+                  ],
+                  [
+                    "ref",
+                    "Iout"
+                  ]
+                ],
+                [
+                  "mul",
+                  [
+                    "ref",
+                    "eta"
+                  ],
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "Uin"
+                    ],
+                    [
+                      "ref",
+                      "Iin"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tsample"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tprevious"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ]
+            ],
+            "constraints": [
+              [
+                "gt",
+                [
+                  "ref",
+                  "Uin"
+                ],
+                [
+                  "num",
+                  0,
+                  "V"
+                ]
+              ],
+              [
+                "gt",
+                [
+                  "ref",
+                  "Uout"
+                ],
+                [
+                  "num",
+                  0,
+                  "V"
+                ]
+              ]
+            ]
+          },
+          "protect": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "d",
+                  "T"
+                ],
+                [
+                  "add",
+                  [
+                    "mul",
+                    [
+                      "ref",
+                      "k"
+                    ],
+                    [
+                      "sub",
+                      [
+                        "ref",
+                        "Ta"
+                      ],
+                      [
+                        "ref",
+                        "T"
+                      ]
+                    ]
+                  ],
+                  [
+                    "div",
+                    [
+                      "ref",
+                      "P"
+                    ],
+                    [
+                      "ref",
+                      "C"
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "ref",
+                  "Iout"
+                ],
+                [
+                  "num",
+                  0,
+                  "A"
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tsample"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ],
+              [
+                "eq",
+                [
+                  "d",
+                  "Tprevious"
+                ],
+                [
+                  "div",
+                  [
+                    "num",
+                    0,
+                    "K"
+                  ],
+                  [
+                    "num",
+                    1,
+                    "s"
+                  ]
+                ]
+              ]
+            ],
+            "constraints": []
+          }
+        },
+        "transitions": {
+          "hot": {
+            "from": "charge",
+            "to": "protect",
+            "guard": [
+              "ge",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "ref",
+                "hotThreshold"
+              ]
+            ],
+            "reset": {
+              "Tsample": [
+                "ref",
+                "T"
+              ],
+              "Tprevious": [
+                "ref",
+                "Tsample"
+              ]
+            }
+          },
+          "cool": {
+            "from": "protect",
+            "to": "charge",
+            "guard": [
+              "le",
+              [
+                "ref",
+                "T"
+              ],
+              [
+                "num",
+                70,
+                "degC"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "Assembly": {
+      "ports": {},
+      "terminals": {},
+      "parts": {
+        "K": {
+          "type": "SolarController"
+        }
+      }
+    },
+    "Relay": {
+      "ports": {
+        "left": [
+          "a"
+        ],
+        "right": [
+          "b"
+        ]
+      },
+      "terminals": {
+        "a": {},
+        "b": {}
+      },
+      "quantities": {
+        "I": {
+          "domain": "real",
+          "unit": "A",
+          "through": "a",
+          "positive": "into"
+        }
+      },
+      "behavior": {
+        "parameters": {},
+        "inputs": {
+          "cmd": {
+            "unit": "1"
+          }
+        },
+        "contacts": {
+          "K": {
+            "ends": [
+              "a",
+              "b"
+            ],
+            "limits": {
+              "L1": {
+                "quantity": "current",
+                "unit": "A",
+                "max": 25,
+                "profile": "dc-test",
+                "source": "SYN",
+                "when": {}
+              }
+            }
+          }
+        },
+        "modes": {
+          "open": {
+            "equations": [
+              [
+                "eq",
+                [
+                  "ref",
+                  "I"
+                ],
+                [
+                  "num",
+                  0,
+                  "A"
+                ]
+              ]
+            ],
+            "constraints": [],
+            "closedContacts": []
+          },
+          "closed": {
+            "equations": [],
+            "constraints": [],
+            "closedContacts": [
+              "K"
+            ]
+          }
+        },
+        "transitions": {
+          "close": {
+            "from": "open",
+            "to": "closed",
+            "guard": [
+              "gt",
+              [
+                "ref",
+                "cmd"
+              ],
+              [
+                "num",
+                0,
+                "1"
+              ]
+            ]
+          },
+          "open": {
+            "from": "closed",
+            "to": "open",
+            "guard": [
+              "le",
+              [
+                "ref",
+                "cmd"
+              ],
+              [
+                "num",
+                0,
+                "1"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "nodes": {
+    "A": {
+      "type": "Assembly"
+    },
+    "B": {
+      "type": "Assembly"
+    },
+    "R1": {
+      "type": "Relay"
+    },
+    "R2": {
+      "type": "Relay"
+    }
+  },
+  "connections": {
+    "E": {
+      "ends": [
+        [
+          "R1",
+          "left"
+        ],
+        [
+          "R2",
+          "right"
+        ]
+      ]
+    }
+  },
+  "separate": {},
+  "cables": {},
+  "conductors": {
+    "W": {
+      "type": "Cu4",
+      "ends": [
+        [
+          "R1",
+          "b"
+        ],
+        [
+          "R2",
+          "a"
+        ]
+      ]
+    }
+  },
+  "physical": {
+    "places": {},
+    "rails": {},
+    "placements": {},
+    "cableRoutes": {}
+  },
+  "scenarios": {},
+  "initial": {
+    "A": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "charge",
+            "x": {
+              "T": 69,
+              "Tsample": 60,
+              "Tprevious": 55
+            }
+          },
+          "parameters": {
+            "hotThreshold": 85
+          }
+        }
+      }
+    },
+    "B": {
+      "parts": {
+        "K": {
+          "state": {
+            "q": "protect",
+            "x": {
+              "T": 75,
+              "Tsample": 65,
+              "Tprevious": 58
+            }
+          }
+        }
+      }
+    },
+    "R1": {
+      "state": {
+        "q": "open",
+        "x": {}
+      }
+    },
+    "R2": {
+      "state": {
+        "q": "closed",
+        "x": {}
+      }
+    }
+  }
+}
