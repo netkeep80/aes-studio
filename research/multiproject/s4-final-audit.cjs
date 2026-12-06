@@ -62,5 +62,31 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('F07 detached invalid target rejection before patch',()=>{
   const badProject=mut(x=>x.physical.internalLengths.XC.target=['internalCable','X','H','no']);const snap=db.snapshot(reopened);bad(()=>run(badProject),/LENGTH_TARGET/);assert.deepEqual(db.snapshot(reopened),snap);assert.deepEqual(db.readState(reopened,head,'/projects/P2'),p)
  });
- assert.equal(n,7);console.log('S4-FINAL closure 7/7 PASS')
+ test('F08 shared rail frame without absolute position',()=>{
+  const x=mut(x=>{
+   x.moduleTypes.Cross.terminals.a.pointUm=[0,0,0];
+   x.moduleTypes.ZRail={ports:{},terminals:{},parts:{L:{type:'Cross'},R:{type:'Cross'}},wires:{W:{type:'Cu4',ends:[['L','a'],['R','a']]}},widthUm:35000};
+   x.nodes.Z={type:'ZRail'};x.physical.rails.R2={place:'DB',lengthUm:105000,originUm:null};
+   for(const [id,path,startUm] of [['Z0',['Z'],0],['Z1',['Z','L'],35000],['Z2',['Z','R'],70000]])x.physical.placements[id]={node:path,rail:'R2',startUm};
+   x.physical.internalRoutes.ZW={target:['internal','Z','W'],pointsMm:[[35,0,0],[70,0,0]]};
+  }),id=key(['internal','Z','W']);
+  const a=run(x);assert.equal(a.geometry.nodes[key(['Z','L'])].worldUm,null);assert.equal(route(a,id).endpoints,'PASS');
+  x.physical.internalRoutes.ZW.pointsMm[0]=[34,0,0];assert.equal(route(run(x),id).endpoints,'FAIL');
+  x.physical.rails.R3={place:'DB',lengthUm:105000,originUm:null};x.physical.placements.Z1.rail='R3';assert.equal(route(run(x),id).endpoints,'UNKNOWN')
+ });
+ const combined=mut(x=>{
+  x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];
+  for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios))s.injectionsMa[k+'Lp'].terminal=[k,'H','out']}
+  delete x.physical.places.R.originUm;x.physical.internalRoutes.XW.pointsMm[0]=[11,11,10];
+ });
+ const expected=run(combined),old=db.snapshot(reopened);
+ const edit=await db.preparePatch(reopened,head,[{op:'replace',path:'/projects/P2',value:combined}],{timestamp:'2026-01-02T00:00:00.000Z'}),edited=db.commit(reopened,edit.stage);assert.equal((await db.openDatabase(reopened,edited)).status,'complete');
+ const history=db.adoptStore(old);assert.equal((await db.openDatabase(history,head)).status,'complete');
+ test('F09 combined committed owner terminal and local evidence',()=>{
+  const actual=run(db.readState(reopened,edited,'/projects/P2'));assert.deepEqual(actual,expected);
+  assert.equal(cable(actual,cx).cores.p.access,'PASS');assert.equal(cable(actual,cx).cores.p.observed,'FAIL');assert.equal(cable(actual,cx).lengthM,0.8);assert.equal(cable(actual,cy).lengthM,null);
+  assert.equal(route(actual,wire).endpoints,'FAIL');assert.equal(net(actual).checks[core].current.valueMa,'32000');assert.equal(net(actual).checks[core].current.verdict,'FAIL');
+  assert.deepEqual(db.readState(history,head,'/projects/P2'),p);assert.deepEqual(db.readState(reopened,edited,'/projects/P'),require('./connection-limits-project.json'));assert.deepEqual(db.snapshot(s),before)
+ });
+ assert.equal(n,9);console.log('S4-FINAL closure 9/9 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

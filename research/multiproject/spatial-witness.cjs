@@ -111,7 +111,12 @@ function geometry(p,scenario,choices=new Map()){
  // Accumulate only known translations up to each common frame, not beyond it.
  function localChain(f,v){
   const chain=new Map();while(f!==null&&v!==null){
-   chain.set(key(f.address),v);v=plus(v,f.origin);f=f.parent===null?null:frames.get(key(f.parent));
+   chain.set(key(f.address),v);
+   if(f.rail){
+    const mount=placements.get(key(f.address.slice(1)));
+    v=plus(v,[BigInt(mount.startUm),0n,0n]);f=rails.get(f.rail[1]);
+   }else{v=plus(v,f.origin);f=f.parent===null?null:frames.get(key(f.parent))}
+
   }return chain
  }
  function match(t,f,v){
