@@ -1,10 +1,10 @@
 'use strict';
 // Finite C1A: conditional exact rating evidence, not an electrical safety certificate.
-const {isDeepStrictEqual}=require('node:util');
+const {createHash}=require('node:crypto'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {obliqueNorm}=require('./multipole-witness.cjs');
-const {validateRows,applicability,limitVerdict,limitConjunction}=require('./characteristics-witness.cjs');
+const {validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,finite=x=>typeof x==='number'&&Number.isFinite(x);
 const text=x=>{if(typeof x!=='string'||!x.trim())fail('SOURCE_TEXT')};
 const nn=x=>{if(!finite(x)||x<0)fail('NONNEGATIVE')};
@@ -62,6 +62,14 @@ function magnitudeEvidence(mode,coordinates){
  // x^2+y^2-xy=(y-x/2)^2+3x^2/4. Unknown coordinate is not zero.
  return {basis:b,kind:known===null?'exact':'lowerBound',square:serial(known===null?null:mode==='AC3'?mul(rat(3n,4n),sq(known)):sq(known))}
 }
+// A stable fingerprint binds the admitted extraction to its exact local context.
+// It is not a signature, nor a substitute for checking the source document.
+function claimDigest(p,address,id){
+ const d=definition(p,address),row=get(d.rows,id),claim={address,id,source:provenance(p,row.source),profile:profile(p,row.profile),definition:d.owner,row};
+ db.assertJson(claim);
+ const canonical=JSON.stringify(claim,(_,v)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ return createHash('sha256').update(canonical,'utf8').digest('hex')
+}
 function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){
  const d=definition(p,address);environment(env);
  if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
@@ -70,8 +78,7 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  if(!['DC_ABS','AC_RMS'].includes(evidence.basis)||!['exact','upperBound','lowerBound'].includes(evidence.kind))fail('MAGNITUDE_EVIDENCE');
  if(selected&&basis(selected.currentKind)!==evidence.basis)fail('EVIDENCE_BASIS');
  const x=rational(evidence.square);if(x!==null&&cmp(x,zero)<0n)fail('NEGATIVE_SQUARE');
- const quantities={terminal:['current'],fixed:['current'],binding:['current'],insulation:['workingVoltage'],conductor:['current','voltageToEarth'],cable:['current','voltageToEarth','voltageBetweenCores']};
- if(!quantities[d.kind].includes(quantity))fail('QUANTITY');
+ if(!supportsQuantity(d.kind,quantity))fail('QUANTITY');
  // Reuse the C6 strict row validator, extending only basis and sectional applicability.
  const projected=Object.fromEntries(dict(d.rows).map(([id,r])=>{
   shape(r,['quantity','unit','max','profile','source','when','basis']);
@@ -86,12 +93,11 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  }));
  validateRows(p,projected,d.kind,d.cores);
  const rows=Object.fromEntries(dict(d.rows).filter(([,r])=>r.quantity===quantity).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,r])=>{
-  const s=provenance(p,r.source),f=profile(p,r.profile);
-  const claim={source:s,profile:f,definition:d.owner,row:r};
+  const s=provenance(p,r.source);
   // This map is an independent caller-supplied admission of a precise extracted maximum.
   // Never obtain it from project JSON. Digest alone is not an authenticity proof.
   const sourceStatus=s===null?'MISSING':s.kind==='synthetic'?'SYNTHETIC':
-    admittedRows.has(key([...address,id]))&&isDeepStrictEqual(admittedRows.get(key([...address,id])),claim)?'ADMITTED':'UNVERIFIED';
+    admittedRows.has(key([...address,id]))&&admittedRows.get(key([...address,id]))===claimDigest(p,address,id)?'ADMITTED':'UNVERIFIED';
   const w=r.when,extra=[];
   if(own(w,'sectionMm2'))extra.push(env.sectionMm2==null?null:env.sectionMm2>=w.sectionMm2[0]&&env.sectionMm2<=w.sectionMm2[1]);
   // Explicit null bounds must not coerce to zero in the C6 comparison.
@@ -103,4 +109,4 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  return {definition:address,quantity,profile:profileId,evidence:{...evidence,square:serial(x)},rows,
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
-module.exports={magnitudeEvidence,assess};
+module.exports={magnitudeEvidence,assess,claimDigest};

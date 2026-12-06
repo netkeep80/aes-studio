@@ -19,11 +19,12 @@ const kinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
 const blank=()=>({...oldBlank(),format:'AES/research-b2c-4',sources:{},cableTypes:{}});
 const Q={current:'A',workingVoltage:'V',voltageToEarth:'V',voltageBetweenCores:'V'};
 const quantities={terminal:['current'],fixed:['current'],binding:['current'],insulation:['workingVoltage'],conductor:['current','voltageToEarth'],cable:['current','voltageToEarth','voltageBetweenCores']};
+function supportsQuantity(kind,quantity){return own(quantities,kind)&&quantities[kind].includes(quantity)}
 function validateRows(m,rows,kind,n=0){
  const es=entries(rows);if(es.length>64)fail('LIMIT_ROWS');
  for(const [,r] of es){
   fields(r,['quantity','unit','max','profile','source','when']);
-  if(!quantities[kind].includes(r.quantity)||r.unit!==Q[r.quantity])fail('QUANTITY_UNIT');
+  if(!supportsQuantity(kind,r.quantity)||r.unit!==Q[r.quantity])fail('QUANTITY_UNIT');
   optional(r.max,nn);get(m.profiles,r.profile);if(r.source!==null)get(m.sources,r.source);
   const w=fields(r.when,[],['ambientC',...(['conductor','cable'].includes(kind)?['installation']:[]),...(kind==='cable'&&r.quantity==='current'?['maxGroupedCables','maxLoadedCores']:[])]);
   if(own(w,'ambientC')){if(!Array.isArray(w.ambientC)||w.ambientC.length!==2||num(w.ambientC[0])>num(w.ambientC[1]))fail('AMBIENT_RANGE')}
@@ -166,7 +167,7 @@ function apply(m,p,id){
 const e=(...p)=>key(p),mut=(f,m=F)=>{const x=clone(m);f(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 const C=(r,a,q='current')=>r.checks[key(a)][q], V=(r,a,q='current')=>C(r,a,q).verdict;
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,limitConjunction};
+module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
 if(require.main===module)(async()=>{
  test('C6-01',()=>{const r=run(F);assert.equal(V(r,['fixed','P','M','F0']),'FAIL');assert.equal(V(r,['fixed','P','M','F1']),'PASS');assert.equal(V(r,['terminal','P','M','a']),'PASS');assert.equal(V(r,['binding','P','pIn']),'PASS');assert.equal(V(r,['insulation','P','M','D1'],'workingVoltage'),'PASS');assert.equal(V(r,['cableCore','C0','p']),'FAIL');assert.equal(V(r,['core','C0','p']),'PASS');assert.equal(V(r,['cablePair','C0','n','p'],'voltageBetweenCores'),'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C6-02',()=>{const r=run(F),v=report(old,'M1',true);for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});

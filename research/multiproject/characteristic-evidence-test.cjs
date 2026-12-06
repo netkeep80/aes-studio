@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {assess,magnitudeEvidence}=require('./characteristic-evidence.cjs'),{clone}=require('./hybrid-witness.cjs');
+const {assess,magnitudeEvidence,claimDigest}=require('./characteristic-evidence.cjs'),{clone}=require('./hybrid-witness.cjs');
 const {rational,cmp,serial}=require('./hybrid-arithmetic.cjs'),{analyze}=require('./electrical-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
 const P=['moduleTypes','T','fixed','K'];
@@ -56,13 +56,19 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const q=mut(p,p=>p.moduleTypes.T.fixed.K.limits.x.source='DOC');
   const v=ev('AC1',12,0),owner=q.moduleTypes.T,k=key([...P,'x']);
   assert.equal(check(q,v).rows.x.sourceStatus,'UNVERIFIED');assert.equal(check(q,v).verdict,'UNKNOWN');
-  const receipt=new Map([[k,clone({source:q.sources.DOC,profile:q.profiles.ac,definition:owner,row:owner.fixed.K.limits.x})]]);
+  const receipt=new Map([[k,claimDigest(q,P,'x')]]);
   assert.equal(check(q,v,{},'ac',receipt).rows.x.sourceStatus,'ADMITTED');assert.equal(check(q,v,{},'ac',receipt).verdict,'FAIL');
+  const permute=o=>Array.isArray(o)?o.map(permute):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,permute(v)])):o;
+  assert.equal(claimDigest(permute(q),P,'x'),receipt.get(k));assert.equal(check(permute(q),v,{},'ac',receipt).verdict,'FAIL');
+  const aliased=new Map([[k,{source:q.sources.DOC,profile:q.profiles.ac,definition:owner,row:owner.fixed.K.limits.x}]]);
+  assert.equal(check(q,v,{},'ac',aliased).verdict,'UNKNOWN');
   for(const f of [p=>p.sources.DOC.revision='R2',p=>p.profiles.ac.frequencyHz=60,p=>p.moduleTypes.T.fixed.K.limits.x.max=20,p=>p.moduleTypes.T.fixed.K.ends.reverse()]){
    const z=check(mut(q,f),v,{},'ac',receipt);assert.equal(z.rows.x.sourceStatus,'UNVERIFIED');assert.equal(z.verdict,'UNKNOWN')
   }
   const other=mut(q,p=>p.moduleTypes.U=clone(p.moduleTypes.T));
   assert.equal(assess(other,['moduleTypes','U','fixed','K'],'current','ac',{},v,receipt).rows.x.sourceStatus,'UNVERIFIED');
+  const before=receipt.get(k);q.moduleTypes.T.fixed.K.limits.x.max=20;
+  assert.equal(receipt.get(k),before);assert.equal(check(q,v,{},'ac',receipt).verdict,'UNKNOWN');
   const fake=mut(q,p=>p.sources.DOC.verified=true);bad(()=>check(fake,v),/SHAPE/);
   const missing=mut(p,p=>p.moduleTypes.T.fixed.K.limits.x.source=null);assert.equal(check(missing,v).verdict,'UNKNOWN')
  });
