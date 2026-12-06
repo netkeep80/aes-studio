@@ -1,50 +1,28 @@
 'use strict';
-// Reproduction of known gaps in accepted S3 slices, NOT an acceptance gate.
-// A successful run confirms the findings, not the closure of S3.
-const assert=require('node:assert/strict');
-const {admitB,step}=require('./hybrid-b-witness.cjs');
-const {binary,relation,evalExpr,serial}=require('./hybrid-c2-witness.cjs');
-const {evaluate}=require('./hybrid-c-witness.cjs');
-const {clone}=require('./hybrid-witness.cjs');
+// Closure gate: reverse the R1 counterexamples, preserve the negative control.
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const {admitB,step}=require('./hybrid-b-witness.cjs'),{binary,relation,evalExpr,serial}=require('./hybrid-arithmetic.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{run:trace}=require('./hybrid-time-witness.cjs'),{clone}=require('./hybrid-witness.cjs');
 const B=require('./hybrid-b-project.json'),D=require('./hybrid-time-project.json'),C=require('./hybrid-c-project.json');
-const key=JSON.stringify,A=key(['A','K']),contact=key(['contact','A','K','K']),ref=k=>['ref',k],num=(v,u)=>['num',v,u];
-let count=0;function finding(id,fn){fn();count++;console.log(id+' REPRODUCED — S3 HOLD')}
-finding('F01 guard: binary64 vs rational',()=>{
- const p=clone(B),b=p.moduleTypes.SolarController.behavior;
- const g=['eq',['add',num(1,'1'),num(2**-53,'1')],num(1,'1')];b.transitions.hot.guard=g;
- const a=admitB(p).get(A),out=step(a.m,a.state,{});
- assert.equal(out.status,'TRANSITION');assert.equal(out.state.q,'protect');assert.equal(relation(g,{}),'FAIL');
- // Same reset expression, same known pre-state; the rational result differs.
- const reset=['add',ref('T'),num(2**-47,'K')];
- b.transitions.hot.guard=['ge',ref('T'),num(80,'degC')];b.transitions.hot.reset={Tsample:reset};
- p.initial.A.parts.K.state.x.T=80;const v=admitB(p).get(A);
- assert.equal(step(v.m,v.state,{}).state.x.Tsample,80);
- assert.deepEqual(serial(evalExpr(reset,{T:binary(80)})),{n:'11258999068426241',d:'140737488355328'});
- console.log('F01 B: TRANSITION, reset 80; C2 exact relation: FAIL, reset 80+2^-47')
+const key=JSON.stringify,path=['A','K'],A=key(path),contact=key(['contact',...path,'K']),ref=k=>['ref',k],num=(v,u)=>['num',v,u],R=(n,d=1)=>({n:String(n),d:String(d)});
+let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
+function clock(){const p=clone(D),t=p.moduleTypes.Thermostat,b=t.behavior;t.quantities.elapsed={domain:'real',unit:'s',role:'state'};for(const m of Object.values(b.modes))m.equations.push(['eq',['d','elapsed'],num(1,'1')]);for(const k of ['A','B'])p.initial[k].parts.K.state.x.elapsed=0;for(const tr of Object.values(b.transitions)){tr.guard=['ge',ref('elapsed'),num(5,'s')];tr.reset={...tr.reset,elapsed:num(0,'s')}}return p}
+function contactProject(){const p=clone(C);p.moduleTypes.Relay.behavior.contacts.K.limits.L1.when={ambientC:[0,50]};p.scenarios.M2.conditions.ContactA={target:['contact',...path,'K'],ambientC:30};return p}
+const modes=(a=['closed'])=>new Map([[A,a],[key(['B','K']),['closed']]]);
+(async()=>{
+test('F01 common exact guard/reset',()=>{
+ const p=clone(B),b=p.moduleTypes.SolarController.behavior,g=['eq',['add',num(1,'1'),num(2**-53,'1')],num(1,'1')];b.transitions.hot.guard=g;let a=admitB(p).get(A);
+ assert.equal(step(a.m,a.state,{}).status,'STAY');assert.equal(relation(g,{}),'FAIL');
+ g[0]='gt';a=admitB(p).get(A);assert.equal(step(a.m,a.state,{}).status,'TRANSITION');assert.equal(relation(g,{}),'PASS');
+ const reset=['add',ref('T'),num(2**-47,'K')];b.transitions.hot.guard=['ge',ref('T'),num(80,'degC')];b.transitions.hot.reset={Tsample:reset};p.initial.A.parts.K.state.x.T=80;a=admitB(p).get(A);
+ const out=step(a.m,a.state,{}),expected=R(11258999068426241n,140737488355328n);assert.deepEqual(out.state.x.Tsample,expected);assert.deepEqual(serial(evalExpr(reset,{T:binary(80)})),expected);
+ const t=clone(D);t.initial.A.parts.K.state.x.T=80;t.moduleTypes.Thermostat.behavior.transitions.hot.reset={Tsample:reset};assert.deepEqual(trace(t,path,0,0).state.x.Tsample,expected);
+ assert.equal(step(a.m,out.state,{}).status,'STAY');
+ b.transitions.hot.reset={Tsample:['add',ref('Tsample'),['div',num(1,'K'),num(0,'1')]]};a=admitB(p).get(A);assert.deepEqual(step(a.m,a.state,{}),{status:'UNKNOWN',state:a.state})
 });
-finding('F02 elapsed-time state cannot be declared',()=>{
- const p=clone(D),t=p.moduleTypes.Thermostat,b=t.behavior;
- t.quantities.elapsed={domain:'real',unit:'s',role:'state'};
- for(const m of Object.values(b.modes))m.equations.push(['eq',['d','elapsed'],num(1,'1')]);
- for(const k of ['A','B'])p.initial[k].parts.K.state.x.elapsed=0;
- b.transitions.hot.guard=['ge',ref('elapsed'),num(5,'s')];b.transitions.hot.reset={elapsed:num(0,'s')};b.transitions.cold.reset={elapsed:num(0,'s')};
- assert.throws(()=>admitB(p),/UNIT/);
- console.log('F02 dimensionally correct elapsed clock rejected by inherited C6 quantity admission')
-});
-// F03 was a source-review hypothesis; exact CI did not confirm it.
-(()=>{
- const p=clone(D),eq=p.moduleTypes.Thermostat.behavior.modes.heat.equations[0];
- p.moduleTypes.Thermostat.behavior.modes.heat.equations[0]=[eq[0],eq[2],eq[1]];
- assert.throws(()=>admitB(p),/EXPR/);
- console.log('F03 CONTROL — RHS derivative rejected in exact CI; finding withdrawn')
-})();
-finding('F04 conditional contact rating has no stable observation target',()=>{
- const p=clone(C);p.moduleTypes.Relay.behavior.contacts.K.limits.L1.when={ambientC:[0,50]};
- const modes=new Map([[A,['closed']],[key(['B','K']),['closed']]]);
- const r=evaluate(p,'M2',modes);
- assert.equal(r.checks[contact].current.valueMa,'32000');assert.equal(r.checks[contact].current.verdict,'UNKNOWN');
- p.scenarios.M2.conditions.ContactA={target:['contact','A','K','K'],ambientC:30};
- assert.throws(()=>admitB(p),/CONDITION_TARGET/);
- console.log('F04 known 32 A / 25 A rating cannot be made applicable via declared contact address')
-});
-assert.equal(count,3);console.log('S3-FINAL: 3/3 findings reproduced; F03 withdrawn; verdict HOLD');
+test('F02 typed elapsed clock',()=>{const p=clock(),r=trace(p,path,0,12);assert.equal(r.status,'DONE');assert.deepEqual(r.events.map(e=>e.time),[R(5),R(10)]);for(const e of r.events){assert.deepEqual(e.before.x.elapsed,R(5));assert.deepEqual(e.after.x.elapsed,R(0))}assert.deepEqual(r.state.x.elapsed,R(2));assert.equal(r.state.q,'heat');const x=clone(p);x.moduleTypes.Thermostat.quantities.elapsed.unit='missing';assert.throws(()=>admitB(x),/UNIT|REFERENCE/);const y=clone(p);y.moduleTypes.Thermostat.quantities.elapsed.across=['a','b'];assert.throws(()=>admitB(y),/SHAPE/);const z=clone(p);z.initial.A.parts.K.state.x.elapsed=null;assert.equal(trace(z,path,0,12).status,'UNKNOWN')});
+test('F03 derivative RHS negative control',()=>{const p=clone(D),e=p.moduleTypes.Thermostat.behavior.modes.heat.equations[0];p.moduleTypes.Thermostat.behavior.modes.heat.equations[0]=[e[0],e[2],e[1]];assert.throws(()=>admitB(p),/EXPR/)});
+test('F04 contact conditions by stable address',()=>{const p=contactProject(),v=x=>evaluate(x,'M2',modes()).checks[contact].current;assert.equal(v(p).valueMa,'32000');assert.equal(v(p).verdict,'FAIL');const open=evaluate(p,'M2',modes(['open'])).checks[contact].current;assert.equal(open.valueMa,'0');assert.equal(open.verdict,'PASS');const unknown=evaluate(p,'M2',modes(['open','closed']));assert.equal(unknown.checks[contact].current.verdict,'UNKNOWN');const a=clone(p);delete a.scenarios.M2.conditions.ContactA;assert.equal(v(a).verdict,'UNKNOWN');const b=clone(p);b.scenarios.M2.conditions.ContactA.ambientC=51;assert.equal(v(b).verdict,'UNKNOWN');assert.equal(evaluate(b,'M2',modes()).worlds[0].checks[contact].current.rows.L1.verdict,'NOT_APPLICABLE');const c=clone(p);c.scenarios.M2.conditions.ContactA.ambientC=null;assert.equal(v(c).verdict,'UNKNOWN');for(const fn of [x=>x.scenarios.M2.conditions.ContactA.target[3]='missing',x=>x.scenarios.M2.conditions.ContactA.target=['fixed',...path,'contact:K'],x=>x.scenarios.M2.conditions.copy=clone(x.scenarios.M2.conditions.ContactA),x=>x.scenarios.M2.conditions.ContactA.installation='tray']){const x=clone(p);fn(x);assert.throws(()=>admitB(x),/CONDITION_TARGET|DUPLICATE_CONDITION|CONDITION_FIELD/)}assert.equal(evaluate(p,'M2',modes()).checks[key(['fixed','P','M','F0'])].current.verdict,'FAIL')});
+const p=clock(),c=contactProject(),s=db.newStore(),g=await db.genesis(s,{entry:null,settings:{},library:{},projects:{T:p,C:c}},{publish:true});db.commit(s,g.stage);const before=db.snapshot(s),dst=db.newStore(),dg=await db.genesis(dst,{entry:null,settings:{other:true},library:{},projects:{T:D}},{publish:true});db.commit(dst,dg.stage);const incoming=db.parseJson(key(db.readState(s,g.head,'/projects'))),stage=await db.preparePatch(dst,dg.head,[{op:'add',path:'/projects/T2',value:incoming.T},{op:'add',path:'/projects/C',value:incoming.C}],{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(dst,stage.stage),reopened=db.adoptStore(db.snapshot(dst));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
+test('F05 combined portability',()=>{assert.deepEqual(trace(db.readState(reopened,head,'/projects/T2'),path,0,12),trace(p,path,0,12));assert.deepEqual(evaluate(db.readState(reopened,head,'/projects/C'),'M2',modes()),evaluate(c,'M2',modes()));assert.deepEqual(db.readState(reopened,head,'/projects/T'),D);assert.deepEqual(db.snapshot(s),before);assert.deepEqual(db.readState(reopened,head,'/settings'),{other:true})});
+assert.equal(count,5);console.log('S3-FINAL closure 5/5 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});
