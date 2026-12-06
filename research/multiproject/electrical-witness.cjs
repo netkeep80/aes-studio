@@ -85,9 +85,10 @@ function boundaries(p){
  const m=new Map();
  function walk(path,id){
   const t=get(p.moduleTypes,id),ts=sort(Object.keys(t.terminals));
-  // Only a leaf two-terminal component represented by two signed injections.
+  // Only explicitly declared electrical boundaries of leaf two-terminal components.
   // Never identify a switch, a bus, or a multi-terminal converter as a load.
-  if(ts.length===2&&!Object.keys(t.parts||{}).length&&!Object.keys(t.fixed||{}).length&&!Object.keys(t.bindings||{}).length&&!Object.keys(t.wires||{}).length&&!Object.keys(t.behavior?.contacts||{}).length&&!Object.keys(t.internalCables||{}).length)
+  const qs=Object.values(t.quantities||{}),declared=qs.some(q=>q.unit==='V'&&Array.isArray(q.across)&&key(sort(q.across))===key(ts))&&qs.some(q=>q.unit==='A'&&ts.includes(q.through));
+  if(declared&&ts.length===2&&!Object.keys(t.parts||{}).length&&!Object.keys(t.fixed||{}).length&&!Object.keys(t.bindings||{}).length&&!Object.keys(t.wires||{}).length&&!Object.keys(t.behavior?.contacts||{}).length&&!Object.keys(t.internalCables||{}).length)
    m.set(key(path),ts.map(k=>[...path,k]));
   for(const [k,v] of dict(t.parts||{}))walk([...path,k],v.type)
  }
