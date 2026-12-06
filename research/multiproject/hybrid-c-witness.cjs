@@ -108,5 +108,16 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const z=clone(p),before=key(z),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
   assert.deepEqual(evaluate(rev(z),'M2',choices(['open','closed'],['closed'])),evaluate(z,'M2',choices(['closed','open'],['closed'])));assert.equal(key(z),before)
  });
- assert.equal(n,7);console.log('S3-C1 7/7 PASS')
+ test('C1-08 switched shared feeder',()=>{
+  const x=mut(x=>{x.conductors.WP0.ends[1]=['A','L'];x.conductors.Wfeed={type:'Cu4',ends:[['A','R'],['P','pIn']]};delete x.conductors.W});
+  const c=evaluate(x,'M1',choices(['closed'],['open']));
+  assert.equal(c.balance,'PASS');assert.equal(c.relations.E1.verdict,'PASS');assert.equal(c.relations.E2.verdict,'PASS');
+  for(const k of [CA,F0,key(['cableCore','C0','p'])]){assert.equal(c.checks[k].current.valueMa,'32000');assert.equal(c.checks[k].current.verdict,'FAIL')}
+  const o=evaluate(x,'M1',choices(['open'],['open']));
+  assert.equal(o.balance,'FAIL');assert.equal(o.relations.E1.verdict,'FAIL');assert.equal(o.relations.E2.verdict,'FAIL');assert.equal(o.checks[CA].current.valueMa,'0');assert.equal(o.checks[F0].current.valueMa,null);
+  const u=evaluate(x,'M1',choices(['open','closed'],['open']));
+  assert.equal(u.balance,'UNKNOWN');assert.equal(u.relations.E1.verdict,'UNKNOWN');assert.equal(u.relations.E2.verdict,'UNKNOWN');assert.equal(u.checks[F0].current.valueMa,null);assert.equal(u.checks[F0].current.verdict,'UNKNOWN');
+  const neg=key(['fixed','P','N','F0']);assert.equal(u.checks[neg].current.valueMa,'32000');assert.equal(u.checks[neg].current.verdict,'FAIL')
+ });
+ assert.equal(n,8);console.log('S3-C1 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
