@@ -64,7 +64,8 @@ function evaluate(p,scenario,choices=new Map()){
  }));
  const checks=Object.fromEntries(sort(Object.keys(results[0].checks)).map(k=>[k,Object.fromEntries(Object.keys(results[0].checks[k]).map(q=>{
   const xs=results.map(r=>r.checks[k][q]),v=verdict(xs.map(x=>x.verdict)),ma=q==='current'?exact(xs.map(x=>x.valueMa)):null;
-  return [q,{verdict:v,value:ma!==null?Number(BigInt(ma))/1000:q==='current'?null:exact(xs.map(x=>x.value)),...(q==='current'?{valueMa:ma}:{}),unit:xs[0].unit}]
+  const kind=exact(xs.map(x=>x.kind)),value=ma!==null?Number(BigInt(ma))/1000:q==='current'||kind===null?null:exact(xs.map(x=>x.value));
+  return [q,{verdict:v,value,kind:value===null?null:kind,...(q==='current'?{valueMa:ma}:{}),unit:xs[0].unit}]
  }))]));
  return {worldCount:results.length,worlds:results,relations:aggregateRelations('relations'),portConnectivity:aggregateRelations('portConnectivity'),separation:Object.fromEntries(Object.keys(results[0].separation).map(k=>[k,verdict(results.map(r=>r.separation[k]))])),checks,
   contacts:Object.fromEntries(Object.keys(results[0].contacts).map(k=>[k,exact(results.map(r=>r.contacts[k]))||'UNKNOWN'])),
@@ -101,5 +102,11 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const [d,g]=await make({entry:null,settings:{other:true},library:{},projects:{P:require('./hybrid-b-project.json')}}),before=db.snapshot(s);
  const ops=[{op:'add',path:'/projects/P2',value:incoming}],stage=await db.preparePatch(d,g,ops,{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(d,stage.stage),reopened=db.adoptStore(db.snapshot(d));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C1-06 transfer',()=>{const x=db.readState(reopened,head,'/projects/P2');assert.deepEqual(x,p);assert.deepEqual(evaluate(x,'M2',choices(['open','closed'],['closed'])),evaluate(p,'M2',choices(['closed','open'],['closed'])));assert.deepEqual(db.snapshot(s),before);assert.deepEqual(db.readState(reopened,head,'/projects/P'),require('./hybrid-b-project.json'));assert.deepEqual(db.readState(reopened,head,'/settings'),{other:true})});
- assert.equal(n,6);console.log('S3-C1 6/6 PASS')
+ test('C1-07 completeness and evidence kind',()=>{
+  const x=mut(x=>{x.scenarios.M1.topologyComplete=false});const r=evaluate(x,'M1',choices(['open'],['closed']));assert.equal(r.relations.Switch.verdict,'UNKNOWN');assert.equal(r.separation.Switch,'UNKNOWN');assert.equal(r.relations.E1.verdict,'PASS');assert.equal(r.checks[F0].current.valueMa,null);
+  const y=mut(x=>{x.scenarios.M1.cableVoltages.C0.toEarth.p={kind:'upperBound',maxAbsV:65}});const t=evaluate(y,'M1',choices(['open','closed'],['closed'])),v=t.checks[key(['cableCore','C0','p'])].voltageToEarth;assert.equal(v.kind,'upperBound');assert.equal(v.value,65);assert.equal(v.verdict,'UNKNOWN');
+  const z=clone(p),before=key(z),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
+  assert.deepEqual(evaluate(rev(z),'M2',choices(['open','closed'],['closed'])),evaluate(z,'M2',choices(['closed','open'],['closed'])));assert.equal(key(z),before)
+ });
+ assert.equal(n,7);console.log('S3-C1 7/7 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
