@@ -22,3 +22,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s2-final-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/inventory-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/inventory-test.cjs"
