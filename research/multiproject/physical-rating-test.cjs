@@ -69,7 +69,11 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   eq(C(D,['internalCore','X','H','C','p']).evidence.square,r(1024));assert.equal(C(D,['internalCableCore','X','H','C','p']).verdict,'FAIL');
   assert.equal(C(D,['internalCablePair','X','H','C','n','p'],'voltageBetweenCores').verdict,'FAIL');
   assert.equal(C(D,['internalCore','X','H','C','s']).evidence.square,null);eq(D.cables[key(['internalCable','X','H','C'])],{loadedMin:2,loadedMax:3});
-  assert.equal(C(D,['internal','X','H','L','W']).evidence.square.n,'1024')
+  eq(C(D,['internal','X','H','L','W']).evidence.square,r(0));
+  const p=mut(dc,q=>q.scenarios.M2.injectionsMa.XLn.terminal=['X','H','L','J','n']);
+  const loaded=one(p,'M2',closed);
+  eq(C(loaded,['internal','X','H','L','W']).evidence.square,r(1024));
+  eq(C(loaded,['internalCore','X','H','C','n']).evidence.square,r(1024))
  });
  test('S5C1B-03 AC RMS and terminal sectional evidence',()=>{
   eq(C(A,['fixed','J','F0']).evidence.square,r(100));assert.equal(C(A,['fixed','J','F0']).verdict,'FAIL');
