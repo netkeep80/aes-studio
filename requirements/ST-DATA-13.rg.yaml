@@ -94,3 +94,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/internal-cable-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S4-C.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/connection-limits-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/connection-limits-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/connection-limits-test.cjs"
