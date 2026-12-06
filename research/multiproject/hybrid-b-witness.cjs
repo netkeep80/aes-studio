@@ -92,12 +92,17 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const x=clone(p);x.initial.A.parts.K.parameters.hotThreshold=null;const u=select(x,pathA);assert.equal(step(u.m,withT(u,90),{}).status,'UNKNOWN');assert.equal(select(x,pathB).m.params.hotThreshold,80)
  });
  test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:85,Tsample:85,Tprevious:60}}});
-  const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);
+  const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);for(const mode of Object.values(a.m.b.modes))for(const k of ['Tsample','Tprevious'])assert(mode.equations.some(e=>key(e)===key(['eq',['d',k],['div',['num',0,'K'],['num',1,'s']]])));
   const u={...before,x:{...before.x,Tsample:null}};assert.deepEqual(step(a.m,u,{}),{status:'UNKNOWN',state:u})
  });
  test('B03 physical contacts',()=>{const x=contacts(l.m,r1,l.state.q),y=contacts(r.m,r2,r.state.q);assert.equal(x[0].status,'OPEN');assert.equal(y[0].status,'CLOSED');assert.deepEqual(x[0].address,['contact','R1','K']);assert.equal(x[0].limits.L1.max,25);
   assert.equal(reach(p,[...x,...y],true),false);const closed=step(l.m,l.state,{cmd:1});const cc=afterContacts(l.m,r1,closed);assert.equal(reach(p,[...cc,...y],false),true);assert.deepEqual(cc[0].ends,x[0].ends);assert.deepEqual(cc[0].limits,x[0].limits);
-  const unknown=afterContacts(l.m,r1,step(l.m,l.state,{}));assert.equal(unknown[0].status,'UNKNOWN');assert.equal(reach(p,[...unknown,...y],false),false);assert.equal(reach(p,[...unknown,...y],true),true);assert.equal(y[0].status,'CLOSED');assert.equal(l.state.q,'open')
+  const unknown=afterContacts(l.m,r1,step(l.m,l.state,{}));assert.equal(unknown[0].status,'UNKNOWN');assert.equal(reach(p,[...unknown,...y],false),false);assert.equal(reach(p,[...unknown,...y],true),true);assert.equal(y[0].status,'CLOSED');assert.equal(l.state.q,'open');
+  for(const q1 of ['open','closed',null])for(const q2 of ['open','closed',null]){
+   const c=[...contacts(l.m,r1,q1),...contacts(r.m,r2,q2)],lower=reach(p,c,false),upper=reach(p,c,true);
+   const expected=q1==='open'||q2==='open'?'FAIL':q1==='closed'&&q2==='closed'?'PASS':'UNKNOWN';
+   assert.equal(lower?'PASS':upper?'UNKNOWN':'FAIL',expected)
+  }
  });
  test('B04 admission and conflicts',()=>{const mutate=fn=>{const x=clone(p);fn(x);return ()=>admitB(x)};
   bad(mutate(x=>x.initial.A.parts.K.parameters.missing=1),/REFERENCE/);
