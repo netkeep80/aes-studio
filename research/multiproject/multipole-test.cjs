@@ -22,7 +22,7 @@ function converter(){
 function three(){
  const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:ts,phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
- for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
+ for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>x===0?0:-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p
 }
 const c=converter(),t=three(),C=key(['C']),L=key(['L']),S=key(['S']),one=(p,s,m=new Map())=>analyze(p,s,m).worlds[0],mut=(p,fn)=>{const x=clone(p);fn(x);return x};
@@ -75,5 +75,10 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
  const [dst,dh]=await make({entry:null,settings:{},library:{},projects:{C:c}}),stage=await db.preparePatch(dst,dh,[{op:'add',path:'/projects/T',value:incoming}],{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(dst,stage.stage),reopened=db.adoptStore(db.snapshot(dst));
  assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('S5B2B-09 independent project transfer',()=>{eq(one(db.readState(reopened,head,'/projects/T'),'T'),b);eq(one(db.readState(reopened,head,'/projects/C'),'D'),d);eq(db.snapshot(src),before)});
- assert.equal(n,9);console.log('S5-B2B finite oblique oracle '+cases+'/625 PASS');console.log('S5-B2B 9/9 PASS')
+ test('S5B2B-10 explicit two-terminal boundary is counted once',()=>{
+  const q=mut(c,p=>{p.moduleTypes.Two.quantities={U:U('p','n'),I:I('p')};p.moduleTypes.Two.powerBoundaries={main:{terminals:['p','n']}};p.scenarios.D.voltages.source={ends:[['S','p'],['S','n']],valueV:24}});
+  const v=one(q,'D');assert.equal(v.boundaries[S],undefined);eq(v.multipoles[S].total.activeW,r(-192));
+  const no=mut(q,p=>delete p.moduleTypes.Two.powerBoundaries);eq(one(no,'D').boundaries[S].power.activeW,r(-192))
+ });
+ assert.equal(n,10);console.log('S5-B2B finite oblique oracle '+cases+'/625 PASS');console.log('S5-B2B 10/10 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
