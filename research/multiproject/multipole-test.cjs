@@ -80,5 +80,10 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const v=one(q,'D');assert.equal(v.boundaries[S],undefined);eq(v.multipoles[S].total.activeW,r(-192));
   const no=mut(q,p=>delete p.moduleTypes.Two.powerBoundaries);eq(one(no,'D').boundaries[S].power.activeW,r(-192))
  });
- assert.equal(n,10);console.log('S5-B2B finite oblique oracle '+cases+'/625 PASS');console.log('S5-B2B 10/10 PASS')
+ test('S5B2B-11 power coverage cannot be replaced by balance',()=>{
+  const q=mut(c,p=>delete p.scenarios.D.voltages.ip),v=one(q,'D').multipoles[C];
+  assert.equal(v.groups.input.balance,'PASS');assert.equal(v.groups.input.powerCoverage,'UNKNOWN');eq(v.groups.input.power,{activeW:null});eq(v.groups.output.power.activeW,r(-96));eq(v.total,{activeW:null});assert.equal(v.verdict,'UNKNOWN');
+  const complete=one(c,'D').multipoles[C];assert.equal(complete.groups.input.powerCoverage,'PASS');assert.equal(complete.verdict,'PASS')
+ });
+ assert.equal(n,11);console.log('S5-B2B finite oblique oracle '+cases+'/625 PASS');console.log('S5-B2B 11/11 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

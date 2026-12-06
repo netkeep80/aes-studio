@@ -74,10 +74,11 @@ function multiPower(p,e,vs,axes){
    const sym=own(g,'phaseOrder')?(e.mode==='AC3'?symmetry(g,voltage,current):'NOT_APPLICABLE'):'NOT_APPLICABLE';
    // Current closure of this explicit boundary, not a guessed split of a multipole.
    const value=balance==='PASS'?sumPowers(e.mode,ts.filter(k=>k!==ref).map(k=>power(e.mode,voltage(k),current(k)))):null;
-   groups.push([id,{reference:ref,terminals:ts,balance,symmetry:sym,power:value}])
+   const coverage=value!==null&&Object.values(value).every(x=>x!==null)?'PASS':'UNKNOWN';
+   groups.push([id,{reference:ref,terminals:ts,balance,symmetry:sym,power:value,powerCoverage:coverage}])
   }
   const gs=groups.map(([,v])=>v),total=gs.every(g=>g.balance==='PASS')?sumPowers(e.mode,gs.map(g=>g.power)):null;
-  rows.push([key(path),{groups:Object.fromEntries(groups),total,verdict:combine(gs.flatMap(g=>[g.balance,...(g.symmetry==='NOT_APPLICABLE'?[]:[g.symmetry])]))}])
+  rows.push([key(path),{groups:Object.fromEntries(groups),total,verdict:combine(gs.flatMap(g=>[g.balance,g.powerCoverage,...(g.symmetry==='NOT_APPLICABLE'?[]:[g.symmetry])]))}])
  });
  return Object.fromEntries(rows.sort(([a],[b])=>a<b?-1:a>b?1:0))
 }
