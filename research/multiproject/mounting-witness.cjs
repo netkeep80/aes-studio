@@ -42,16 +42,20 @@ function observation(w,o){
  if(!same&&!reverse)return 'FAIL';
  return [...planned,...seen].every(a=>a!==null)?'PASS':'UNKNOWN'
 }
-function report(p,scenario,choices=new Map()){
- const base=admit(p),network=evaluate(base,scenario,choices),observations=p.physical.observations||{};
- const conductors=Object.fromEntries(dict(p.conductors).map(([id,w])=>{
+function externalAssessment(p){
+ const observations=p.physical.observations||{};
+ return Object.fromEntries(dict(p.conductors).map(([id,w])=>{
   const endpoints=w.ends.map(a=>access(p,a));return [id,{access:conj(endpoints.map(x=>x.verdict)),endpoints,observed:observation(w,own(observations,id)?observations[id]:null)}]
  }));
+}
+function report(p,scenario,choices=new Map()){
+ const base=admit(p),network=evaluate(base,scenario,choices),conductors=externalAssessment(p);
  return {network,conductors,confirmedExternalEnds:sort(Object.keys(conductors).filter(k=>conductors[k].observed==='PASS')),mounting:conj(Object.values(conductors).map(x=>x.access)),observed:conj(Object.values(conductors).map(x=>x.observed)),completeAsBuiltAssessment:false}
 }
+module.exports={admit,access,relative,externalAssessment};
 const mut=fn=>{const p=clone(F);fn(p);return p},choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),run=p=>report(p,'M2',choices),bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F)),r=run(p);
  test('S4A-01 projection and boundary identity',()=>{assert.equal(r.conductors.W.access,'PASS');assert.deepEqual(r.conductors.W.endpoints[0].boundaries,[{owner:['A'],verdict:'PASS'},{owner:['A','K'],verdict:'PASS'}]);assert.deepEqual(r.network,evaluate(admit(p),'M2',choices));assert.equal(r.network.completeElectricalAssessment,false);assert.equal(r.network.checks[key(['contact','A','K','K'])].current.valueMa,'32000');assert.equal(r.network.checks[key(['contact','A','K','K'])].current.verdict,'FAIL')});
  test('S4A-02 denial and unknown independent of graph',()=>{const x=mut(x=>x.moduleTypes.Box.mountAccess=[['L'],['R']]);assert.equal(run(x).conductors.W.access,'FAIL');assert.deepEqual(run(x).network,r.network);const y=mut(x=>delete x.moduleTypes.Box.mountAccess);assert.equal(run(y).conductors.W.access,'UNKNOWN');const z=mut(x=>{x.moduleTypes.Box.mountAccess=null;x.moduleTypes.Relay.mountAccess=[]});assert.equal(run(z).conductors.W.access,'FAIL');assert.deepEqual(run(z).network,r.network);assert.equal(run(mut(x=>x.conductors.W.ends[0]=null)).conductors.W.access,'UNKNOWN')});

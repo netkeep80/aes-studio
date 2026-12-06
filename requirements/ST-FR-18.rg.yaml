@@ -62,3 +62,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/mounting-project.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S4-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/internal-cable-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/internal-cable-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/internal-cable-project.json"
