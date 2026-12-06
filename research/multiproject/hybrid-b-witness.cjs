@@ -5,6 +5,7 @@ const assert=require('node:assert/strict'),db=require(require('node:path').resol
 const {admit,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv}=require('./hybrid-witness.cjs');
 const {run}=require('./characteristics-witness.cjs'),F=require('./hybrid-b-project.json');
 const key=JSON.stringify;
+const {serial,rational}=require('./hybrid-arithmetic.cjs');
 function admitB(p){
  if(p.format!=='AES/research-s3-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s3-a';
@@ -64,7 +65,7 @@ function step(m,state,observations){
  if(decision.status!=='TRANSITION')return {status:decision.status,state:clone(state)};
  const reset=decision.transition.reset||{},pairs=dict(reset).map(([k,e])=>[k,value(e,env)]);
  if(pairs.some(([,v])=>v===null))return {status:'UNKNOWN',state:clone(state)};
- return {status:'TRANSITION',state:{q:decision.transition.to,x:{...state.x,...Object.fromEntries(pairs)}}}
+ return {status:'TRANSITION',state:{q:decision.transition.to,x:{...Object.fromEntries(dict(state.x).map(([k,v])=>[k,serial(rational(v))])),...Object.fromEntries(pairs.map(([k,v])=>[k,serial(v)]))}}}
 }
 function contacts(m,address,q){
  const set=q===null?null:new Set(get(m.b.modes,q).closedContacts||[]);
@@ -92,7 +93,7 @@ if(require.main===module)(async()=>{
   assert.equal(step(a.m,withT(a,82),{}).status,'STAY');assert.equal(step(b.m,{q:'charge',x:{...b.state.x,T:82}},{}).status,'TRANSITION');
   const x=clone(p);x.initial.A.parts.K.parameters.hotThreshold=null;const u=select(x,pathA);assert.equal(step(u.m,withT(u,90),{}).status,'UNKNOWN');assert.equal(select(x,pathB).m.params.hotThreshold,80)
  });
- test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:85,Tsample:85,Tprevious:60}}});
+ test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:{n:'85',d:'1'},Tsample:{n:'85',d:'1'},Tprevious:{n:'60',d:'1'}}}});
   const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);for(const mode of Object.values(a.m.b.modes))for(const k of ['Tsample','Tprevious'])assert(mode.equations.some(e=>key(e)===key(['eq',['d',k],['div',['num',0,'K'],['num',1,'s']]])));
   const u={...before,x:{...before.x,Tsample:null}};assert.deepEqual(step(a.m,u,{}),{status:'UNKNOWN',state:u})
  });

@@ -2,6 +2,7 @@
 // Finite structural and observation witness, not a simulator or solver.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {run}=require('./characteristics-witness.cjs'),F=require('./hybrid-project.json');
+const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}
 function get(x,k){if(typeof k!=='string'||!obj(x)||!own(x,k))fail('REFERENCE '+k);return x[k]}
@@ -64,12 +65,8 @@ function admit(p){
  }
  walk(p.nodes,p.initial,[]);return occurrences
 }
-function value(e,env){
- const [o,a,b]=e;if(o==='ref')return own(env,a)?env[a]:null;if(o==='num')return a;
- const x=value(a,env),y=value(b,env);if(x===null||y===null)return null;
- const n=o==='add'?x+y:o==='sub'?x-y:o==='mul'?x*y:x/y;return finite(n)?n:null
-}
-function guard(e,env){const [o,a,b]=e,x=value(a,env),y=value(b,env);return x===null||y===null?null:o==='eq'?x===y:o==='ge'?x>=y:o==='le'?x<=y:x>y}
+function value(e,env){return evalExpr(e,exactEnv(env))}
+function guard(e,env){const v=exactRelation(e,exactEnv(env));return v==='UNKNOWN'?null:v==='PASS'}
 function observationEnv(m,state,observations){
  const env=Object.assign(Object.create(null),m.params,state.x);
  for(const [k,v] of dict(observations)){if(!own(m.env,k)||own(m.params,k)||own(m.states,k)||!numeric(v))fail('OBSERVATION');env[k]=v}
@@ -95,8 +92,8 @@ if(require.main===module)(async()=>{
  const p=db.parseJson(JSON.stringify(F)),a=select(p),b=select(p,'B'),m=a.m;
  test('A01',()=>{assert.equal(admit(p).size,2);assert.deepEqual(a.state,{q:'charge',x:{T:69}});assert.deepEqual(b.state,{q:'protect',x:{T:75}});assert.deepEqual(select(rev(p)).state,a.state);assert.deepEqual(at(m,'charge',80).state,{q:'protect',x:{T:80}});assert.equal(b.state.x.T,75);assert.equal(p.initial.A.parts.K.state.x.T,69)});
  test('A02',()=>{let q='charge';const result=[69,75,80,75,70].map(T=>(q=at(m,q,T).state.q));assert.deepEqual(result,['charge','charge','protect','protect','charge']);assert.equal(at(m,'protect',71).status,'STAY');assert.equal(at(m,'protect',70).status,'TRANSITION');assert.equal(at(m,'charge',79).status,'STAY')});
- test('A03',()=>{const charge=m.b.modes.charge,protect=m.b.modes.protect;assert.notDeepEqual(charge.equations,protect.equations);const observation={...m.params,Uin:100,Iin:10,Uout:90,Iout:10};assert.equal(guard(charge.equations[1],observation),true);assert.equal(guard(protect.equations[1],observation),false);assert.equal(guard(charge.equations[1],{...observation,Iout:null}),null);assert.deepEqual(protect.equations[1],['eq',['ref','Iout'],['num',0,'A']]);assert.equal(value(['ref','Iout'],{}),null);assert.equal(value(['mul',['ref','Uout'],['ref','Iout']],{Uout:12}),null);assert.deepEqual(Object.keys(at(m,'charge',75).state).sort(),['q','x'])});
- test('A04',()=>{assert.equal(at(m,'charge',null).status,'UNKNOWN');const x=clone(p);x.moduleTypes.SolarController.behavior.transitions.other={from:'charge',to:'charge',guard:['ge',['ref','T'],['num',80,'degC']]};assert.equal(at(select(x).m,'charge',80).status,'AMBIGUOUS');assert.equal(at(select(rev(x)).m,'charge',80).status,'AMBIGUOUS');x.moduleTypes.SolarController.behavior.transitions.other.guard=['gt',['ref','Uin'],['num',0,'V']];assert.equal(at(select(x).m,'charge',80).status,'UNKNOWN');assert.equal(value(['div',['num',1,'1'],['num',0,'1']],{}),null);assert.equal(value(['mul',['num',Number.MAX_VALUE,'1'],['num',2,'1']],{}),null)});
+ test('A03',()=>{const charge=m.b.modes.charge,protect=m.b.modes.protect;assert.notDeepEqual(charge.equations,protect.equations);const observation={...m.params,eta:0.5,Uin:100,Iin:10,Uout:50,Iout:10};assert.equal(guard(charge.equations[1],observation),true);assert.equal(guard(protect.equations[1],observation),false);assert.equal(guard(charge.equations[1],{...observation,Iout:null}),null);assert.deepEqual(protect.equations[1],['eq',['ref','Iout'],['num',0,'A']]);assert.equal(value(['ref','Iout'],{}),null);assert.equal(value(['mul',['ref','Uout'],['ref','Iout']],{Uout:12}),null);assert.deepEqual(Object.keys(at(m,'charge',75).state).sort(),['q','x'])});
+ test('A04',()=>{assert.equal(at(m,'charge',null).status,'UNKNOWN');const x=clone(p);x.moduleTypes.SolarController.behavior.transitions.other={from:'charge',to:'charge',guard:['ge',['ref','T'],['num',80,'degC']]};assert.equal(at(select(x).m,'charge',80).status,'AMBIGUOUS');assert.equal(at(select(rev(x)).m,'charge',80).status,'AMBIGUOUS');x.moduleTypes.SolarController.behavior.transitions.other.guard=['gt',['ref','Uin'],['num',0,'V']];assert.equal(at(select(x).m,'charge',80).status,'UNKNOWN');assert.equal(value(['div',['num',1,'1'],['num',0,'1']],{}),null);assert.notEqual(value(['mul',['num',Number.MAX_VALUE,'1'],['num',2,'1']],{}),null)});
  test('A05',()=>{const mutate=e=>{const x=clone(p);x.moduleTypes.SolarController.behavior.modes.charge.equations[0]=e;return ()=>admit(x)};bad(mutate(['eq',['ref','Uin'],['ref','Iin']]),/DIMENSION/);bad(mutate(['eq',['ref','Uin'],['add',['ref','Uin'],['ref','Iin']]]),/DIMENSION/);bad(mutate(['eq',['ref','T'],['add',['ref','T'],['ref','Ta']]]),/ABSOLUTE/);bad(mutate(['eq',['d','T'],['ref','missing']]),/REFERENCE/);bad(mutate(['eq',['ref','T'],['sub',['ref','T'],['ref','Ta']]]),/DIMENSION/);assert.doesNotThrow(mutate(['eq',['ref','T'],['add',['ref','Ta'],['num',1,'K']]]));const x=clone(p);delete x.initial.B;bad(()=>admit(x),/INITIAL/);const z=clone(p);z.initial.A.parts.K.state.x.T=null;assert.equal(select(z).state.x.T,null)});
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
  const [s,h]=await make({entry:null,settings:{display:'A'},library:{},projects:{P:p}}),raw=JSON.stringify({projects:{P:db.readState(s,h,'/projects/P')}}),before=db.snapshot(s);

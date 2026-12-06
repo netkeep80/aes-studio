@@ -3,17 +3,8 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {admitB}=require('./hybrid-b-witness.cjs'),{worlds,conditional}=require('./hybrid-c-witness.cjs');
 const {clone,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=require('./hybrid-c2-project.json');
-const key=JSON.stringify,abs=n=>n<0n?-n:n;
-function gcd(a,b){a=abs(a);b=abs(b);while(b){[a,b]=[b,a%b]}return a}
-function rat(n,d=1n){if(d===0n)return null;if(d<0n){n=-n;d=-d}const g=gcd(n,d);return {n:n/g,d:d/g}}
-const zero=rat(0n);
-function binary(v){
- if(v===null)return null;if(!Number.isFinite(v))fail('NUMBER');
- const b=new DataView(new ArrayBuffer(8));b.setFloat64(0,v);const bits=b.getBigUint64(0),e=Number((bits>>52n)&2047n),m=(bits&((1n<<52n)-1n))+(e?1n<<52n:0n),power=(e||1)-1023-52,n=(bits>>63n)?-m:m;
- return power>=0?rat(n<<BigInt(power)):rat(n,1n<<BigInt(-power))
-}
-const neg=a=>rat(-a.n,a.d),add=(a,b)=>rat(a.n*b.d+b.n*a.d,a.d*b.d),sub=(a,b)=>add(a,neg(b)),mul=(a,b)=>rat(a.n*b.n,a.d*b.d),div=(a,b)=>rat(a.n*b.d,a.d*b.n),cmp=(a,b)=>a.n*b.d-b.n*a.d;
-const serial=a=>a===null?null:{n:String(a.n),d:String(a.d)};
+const key=JSON.stringify;
+const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,relation}=require('./hybrid-arithmetic.cjs');
 function voltageEvidence(s){
  const adj=new Map(),components=new Map(),potentials=new Map(),bad=new Set();
  function link(a,b,v){if(!adj.has(a))adj.set(a,[]);adj.get(a).push([b,v])}
@@ -35,14 +26,6 @@ function boundary(evidence,path,terminal,positive){
   if(sign){count++;if(e.ma===null)return null;sum+=sign*BigInt(e.ma)}
  }
  return count? (positive==='into'?sum:-sum):null
-}
-function evalExpr(e,env){
- const [op,a,b]=e;if(op==='ref')return own(env,a)?env[a]:null;if(op==='num')return binary(a);if(op==='d')return null;
- const x=evalExpr(a,env),y=evalExpr(b,env);if(x===null||y===null)return null;
- return ({add,sub,mul,div})[op](x,y)
-}
-function relation(e,env){
- const [op,a,b]=e,x=evalExpr(a,env),y=evalExpr(b,env);if(x===null||y===null)return 'UNKNOWN';const d=cmp(x,y);return (op==='eq'?d===0n:op==='ge'?d>=0n:op==='le'?d<=0n:d>0n)?'PASS':'FAIL'
 }
 const hasDerivative=e=>Array.isArray(e)&&(e[0]==='d'||e.slice(1).some(hasDerivative));
 const conjunct=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';

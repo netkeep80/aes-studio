@@ -89,7 +89,8 @@ const A=['A','K'],B=['B','K'],R=(n,d=1)=>({n:String(n),d:String(d)}),mut=fn=>{co
 const behavior=p=>p.moduleTypes.Thermostat.behavior;
 const runA=(p=F,end=15,start=0,limit)=>run(p,A,start,end,limit);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={run,trace};
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('D01 continuous flow and reset',()=>{const r=runA(p);assert.equal(r.status,'DONE');assert.deepEqual(r.events.map(e=>e.time),[R(5),R(10),R(15)]);assert.deepEqual(r.events.map(e=>e.transition),['hot','cold','hot']);assert.deepEqual(r.events[0].before.x,{T:R(80),Tprevious:R(55),Tsample:R(60)});assert.deepEqual(r.events[0].after.x,{T:R(80),Tprevious:R(60),Tsample:R(80)});assert.equal(r.state.q,'cool');assert.deepEqual(r.state.x.T,R(80));assert.deepEqual(r.state.x.Tprevious,R(80));assert.deepEqual(runA(p,12).state.x.T,R(74))});
  test('D02 exact non-dyadic event',()=>{const x=mut(x=>behavior(x).modes.heat.equations[0][2][1][1]=3),r=runA(x,4);assert.deepEqual(r.events[0].time,R(10,3));assert.deepEqual(r.events[0].before.x.T,R(80));assert.deepEqual(r.state.x.T,R(236,3));assert.equal(r.status,'DONE')});
