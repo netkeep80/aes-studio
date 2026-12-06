@@ -57,9 +57,10 @@ function geometry(p,scenario,choices=new Map()){
   rails.set(id,{address:['rail',id],origin,size,world:plus(f.world,origin),building:f.building,parent:f.address,bounds:bounds(origin,size,f.size)});
   delete qp.rails[id].originUm
  }
- function walk(path,id){
-  const t=get(p.moduleTypes,id);occ.set(key(path),{path,t});
-  for(const [k,v] of entries(t.parts))walk([...path,k],v.type)
+ function walk(path,id,ancestors=new Set()){
+  if(ancestors.has(id))fail('TYPE_CYCLE');if(occ.size>=512)fail('PROFILE_LIMIT');
+  const t=get(p.moduleTypes,id);occ.set(key(path),{path,t});const next=new Set([...ancestors,id]);
+  for(const [k,v] of entries(t.parts))walk([...path,k],v.type,next)
  }
  for(const [k,v] of dict(p.nodes))walk([k],v.type);
  for(const [id,x] of dict(ph.placements)){
