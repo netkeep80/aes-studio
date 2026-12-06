@@ -86,5 +86,15 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P:p}}),incoming=db.parseJson(key(db.readState(s,h,'/projects/P'))),before=db.snapshot(s);admitB(incoming);
  const [d,g]=await make({entry:null,settings:{other:true},library:{},projects:{P:require('./hybrid-c-project.json')}}),ops=[{op:'add',path:'/projects/P2',value:incoming}],stage=await db.preparePatch(d,g,ops,{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(d,stage.stage),reopened=db.adoptStore(db.snapshot(d));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C2-08 transfer',()=>{const x=db.readState(reopened,head,'/projects/P2');assert.deepEqual(x,p);assert.deepEqual(evaluateC2(x,'M2',sel('charge')),evaluateC2(p,'M2',sel('charge')));assert.deepEqual(db.snapshot(s),before);assert.deepEqual(db.readState(reopened,head,'/projects/P'),require('./hybrid-c-project.json'))});
- assert.equal(n,8);console.log('S3-C2 8/8 PASS')
+ test('C2-09 signed multi-edge cut and permutation',()=>{
+  const x=mut(x=>{x.nodes.PV2={type:'PV'};x.conductors.PV2P={type:'Cu4',ends:[['S','PV+'],['PV2','p']]};x.conductors.PV2N={type:'Cu4',ends:[['PV2','n'],['S','PV-']]};
+   const s=x.scenarios.M1.injectionsMa;s.PVp.value=80000;s.PVn.value=-80000;s.PV2p={terminal:['PV2','p'],value:-16000};s.PV2n={terminal:['PV2','n'],value:16000}
+  });
+  const a=run(x);assert.equal(a.balance,'PASS');assert.equal(a.instances[S].quantities.Iin.valueMa,'64000');assert.equal(a.instances[S].quantities.Iout.valueMa,'32000');assert.equal(a.instances[S].algebraic,'PASS');
+  const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
+  assert.deepEqual(run(rev(x)).instances,a.instances);
+  const y=clone(x);y.scenarios.M1.injectionsMa.PV2p.value=null;const b=run(y);assert.equal(b.instances[S].quantities.Iin.valueMa,null);assert.equal(b.instances[S].quantities.Iout.valueMa,'32000');
+  const z=mut(x=>{delete x.scenarios.M1.voltages.V2});assert.equal(run(z,'M1','protect').compatibility,'FAIL')
+ });
+ assert.equal(n,9);console.log('S3-C2 9/9 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
