@@ -42,8 +42,8 @@ function project(p,assignment){
  for(const [id,n] of dict(q.nodes))n.type=specialize([id],n.type);
  return {q,mapping,contacts}
 }
-function conditional(p,assignment,scenario){
- const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario),s=get(p.scenarios,scenario);
+function conditional(p,assignment,scenario,onEvidence=null){
+ const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario,onEvidence),s=get(p.scenarios,scenario);
  const translate=a=>mapping.get(key(a))||a;
  const checks=Object.fromEntries(Object.entries(r.checks).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
  const active=Object.fromEntries([...contacts].map(([k,c])=>{
@@ -78,7 +78,8 @@ function evaluate(p,scenario,choices=new Map()){
 const A=key(['A','K']),B=key(['B','K']),CA=key(['contact','A','K','K']),CB=key(['contact','B','K','K']),F0=key(['fixed','P','M','F0']);
 const choices=(a,b)=>new Map([[A,a],[B,b]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={worlds,conditional,evaluate};
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('C1-01 passive composition',()=>{const r=evaluate(p,'M1',choices(['closed'],['closed']));assert.equal(r.worldCount,1);assert.equal(r.relations.Switch.verdict,'PASS');assert.equal(r.separation.Switch,'FAIL');assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CA));assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CB));assert.equal(r.checks[F0].current.valueMa,'32000');assert.equal(r.checks[F0].current.verdict,'FAIL');assert.equal(r.completeElectricalAssessment,false);const base=run(require('./characteristics-project.json'));for(const [k,v] of Object.entries(base.checks))assert.deepEqual(r.worlds[0].checks[k],v)});
  test('C1-02 local uncertainty',()=>{for(const a of [['open'],['closed'],['open','closed']])for(const b of [['open'],['closed'],['open','closed']]){
