@@ -24,7 +24,7 @@ function overlap(a,b){
  if(a.origin!==null&&b.origin!==null&&a.origin.some((x,i)=>a.size!==null&&x+a.size[i]<=b.origin[i]||b.size!==null&&b.origin[i]+b.size[i]<=x))return 'PASS';
  return 'UNKNOWN'
 }
-function geometry(p,scenario,choices=new Map()){
+function geometry(p,scenario,choices=new Map(),onEvidence=null){
  if(p.format!=='AES/research-s4-d')fail('FORMAT');
  const q=clone(p);q.format='AES/research-s4-c';const ph=p.physical,qp=q.physical;
  delete qp.internalRoutes;
@@ -107,7 +107,7 @@ function geometry(p,scenario,choices=new Map()){
   const id=key([...o.path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
  }
  for(const group of ['cableRoutes','conductorRoutes'])for(const [id,x] of entries(ph[group]))qp[group][id].frame=place(x.frame).building;
- const base=reportC(q,scenario,choices);
+ const base=reportC(q,scenario,choices,onEvidence);
  // Accumulate only known translations up to each common frame, not beyond it.
  function localChain(f,v){
   const chain=new Map();while(f!==null&&v!==null){

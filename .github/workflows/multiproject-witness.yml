@@ -52,3 +52,4 @@ jobs:
           node research/multiproject/s4-final-audit.cjs platform
           node research/multiproject/inventory-test.cjs platform
           node research/multiproject/power-test.cjs
+          node research/multiproject/electrical-test.cjs platform

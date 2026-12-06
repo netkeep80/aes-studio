@@ -1,0 +1,71 @@
+'use strict';
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const {analyze}=require('./electrical-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
+const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),z=r(0),eq=(a,b)=>assert.deepEqual(a,b);
+const pair=(a,b)=>[r(a),r(b)],W=(v,...a)=>v.edges[key(a)],B=(v,...a)=>v.boundaries[key(a)],one=(p,s='AC',m=new Map())=>analyze(p,s,m).worlds[0];
+function fixture(){
+ const p={format:'AES/research-s5-b2',name:'Синтетический DC/AC1 источник, реле и две нагрузки',sources:clone(F.sources),profiles:{...clone(F.profiles),ac:{currentKind:'AC1',description:'Синусоидальный контроль',source:'synthetic',frequencyHz:50}},
+  moduleTypes:{Load:clone(F.moduleTypes.Load),Relay:clone(F.moduleTypes.Relay),Cross:clone(F.moduleTypes.Cross)},conductorTypes:{Cu4:clone(F.conductorTypes.Cu4)},cableTypes:{},nodes:{S:{type:'Load'},R:{type:'Relay'},J:{type:'Cross'},L1:{type:'Load'},L2:{type:'Load'}},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},initial:{R:{state:{q:'closed',x:{}}}}};
+ const wire=(id,a,b)=>p.conductors[id]={type:'Cu4',ends:[a,b]};
+ wire('S',['S','p'],['R','a']);wire('R',['R','b'],['J','a']);wire('L1',['J','b'],['L1','p']);wire('L2',['J','c'],['L2','p']);wire('N1',['L1','n'],['S','n']);wire('N2',['L2','n'],['S','n']);
+ const vals={SP:[['S','p'],[6,-8]],SN:[['S','n'],[-6,8]],L1P:[['L1','p'],[-3,4]],L1N:[['L1','n'],[3,-4]],L2P:[['L2','p'],[-3,4]],L2N:[['L2','n'],[3,-4]]};
+ // Voltage is V(first)-V(second); no equality inferred from mere conductivity.
+ const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[k,{ends:[[k,'p'],[k,'n']],value:[120,0]}]));
+ p.scenarios.AC={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(Object.entries(vals).map(([k,[terminal,value]])=>[k,{terminal,value}])),voltages};
+ p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.entries(vals).map(([k,[terminal,value]])=>[k,{terminal,value:value[0]*1000}])),voltages:Object.fromEntries(Object.entries(voltages).map(([k,v])=>[k,{ends:v.ends,valueV:48}]))};
+ return p
+}
+const p=fixture(),mut=f=>{const x=clone(p);f(x);return x},bad=(f,re)=>assert.throws(f,re);
+let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
+(async()=>{
+ const x=db.parseJson(key(p)),a=one(x),d=one(x,'DC');
+ test('S5B2A-01 same physical graph DC and AC1',()=>{
+  eq(Object.keys(a.edges),Object.keys(d.edges));eq(W(a,'external','S').currentA,pair(6,-8));eq(W(a,'fixed','J','F0').currentA,pair(6,-8));eq(W(a,'contact','R','K').currentA,pair(6,-8));eq(W(a,'external','S').rmsA2,r(100));eq(W(d,'external','S').currentA,pair(6,0));
+  assert.equal(a.compatibility,'UNKNOWN');assert.equal(a.existenceProven,false)
+ });
+ test('S5B2A-02 source and loads passive sign',()=>{
+  eq(B(a,'S').power.activeW,r(-720));eq(B(a,'S').power.reactiveVar,r(-960));eq(B(a,'L1').power.activeW,r(360));eq(B(a,'L1').power.reactiveVar,r(480));eq(B(a,'L2').power,B(a,'L1').power);
+  eq(B(d,'S').power.activeW,r(-288));eq(B(d,'L1').power.activeW,r(144));assert.equal(B(a,'R'),undefined);assert.equal(B(a,'J'),undefined)
+ });
+ test('S5B2A-03 mode and cyclic ambiguity',()=>{
+  const open=one(p,'AC',new Map([[key(['R']),['open']]]));assert.equal(W(open,'contact','R','K'),undefined);assert.equal(open.compatibility,'FAIL');
+  const both=analyze(p,'AC',new Map([[key(['R']),['open','closed']]]));assert.equal(both.worlds.length,2);assert.equal(both.compatibility,'UNKNOWN');
+  const cy=one(mut(q=>q.conductors.parallel=clone(q.conductors.L1)));eq(W(cy,'external','L1').currentA,[null,null]);eq(W(cy,'external','S').currentA,pair(6,-8))
+ });
+ test('S5B2A-04 unknown component and independent axis',()=>{
+  const t=one(mut(q=>q.scenarios.AC.injectionsA.L1P.value[1]=null));
+  eq(W(t,'external','S').currentA,[r(6),null]);eq(W(t,'external','N1').currentA,pair(3,-4));eq(B(t,'L2').power.activeW,r(360));
+  const inc=one(mut(q=>q.scenarios.AC.topologyComplete=false));eq(W(inc,'external','S').currentA,[null,null]);assert.equal(inc.compatibility,'UNKNOWN')
+ });
+ test('S5B2A-05 voltage paths and contradictions',()=>{
+  const y=mut(q=>{const s=q.scenarios.AC;delete s.voltages.L1;s.voltages.M={ends:[['L1','p'],['S','p']],value:[10,0]};s.voltages.N={ends:[['S','n'],['L1','n']],value:[-10,0]}});
+  eq(B(one(y),'L1').power.activeW,r(360));
+  y.scenarios.AC.voltages.Bad={ends:[['L1','p'],['L1','n']],value:[119,0]};
+  const f=one(y);assert.equal(f.compatibility,'FAIL');eq(B(f,'L1').voltageV,[null,z]);eq(B(f,'L2').power.activeW,r(360));
+  const b=one(mut(q=>q.scenarios.AC.injectionsA.L1N.value=[1,-4]));assert.equal(B(b,'L1').balance,'FAIL');assert.equal(B(b,'L1').power,null)
+ });
+ test('S5B2A-06 admission all scenarios and order',()=>{
+  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.L1P.terminal=['missing','p'])),/ELECTRICAL_TERMINAL/);
+  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.dup=clone(q.scenarios.AC.injectionsA.SP)),'DC'),/DUPLICATE_INJECTION/);
+  bad(()=>one(mut(q=>q.scenarios.AC.voltages.L1.value=[1])),/AC_PHASOR/);
+  bad(()=>one(mut(q=>q.profiles.ac.frequencyHz=0)),/AC_PROFILE/);
+  const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
+  const before=key(x);eq(one(rev(x)),a);assert.equal(key(x),before)
+ });
+ test('S5B2A-07 finite independent KCL oracle',()=>{
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++)for(let l=-2;l<=2;l++){
+   const q=mut(q=>{const v=q.scenarios.AC.injectionsA;
+    v.SP.value=[i+k,j+l];v.SN.value=[-i-k,-j-l];v.L1P.value=[-i,-j];v.L1N.value=[i,j];v.L2P.value=[-k,-l];v.L2N.value=[k,l]});
+   const t=one(q);eq(W(t,'external','S').currentA,pair(i+k,j+l));eq(W(t,'external','S').rmsA2,r((i+k)**2+(j+l)**2));eq(W(t,'external','L1').currentA,pair(i,j));eq(B(t,'L2').power.activeW,r(120*k));eq(B(t,'L2').power.reactiveVar,r(-120*l));cases++
+  }assert.equal(cases,625)
+ });
+ const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
+ const [src,sh]=await make({entry:null,settings:{},library:{},projects:{P:x}}),before=db.snapshot(src),incoming=db.parseJson(key(db.readState(src,sh,'/projects/P')));
+ const [dst,dh]=await make({entry:null,settings:{},library:{},projects:{P:F}}),stage=await db.preparePatch(dst,dh,[{op:'add',path:'/projects/P2',value:incoming}],{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(dst,stage.stage),reopened=db.adoptStore(db.snapshot(dst));
+ assert.equal((await db.openDatabase(reopened,head)).status,'complete');
+ test('S5B2A-08 transfer with independent project',()=>{eq(one(db.readState(reopened,head,'/projects/P2')),a);eq(db.readState(reopened,head,'/projects/P'),F);eq(db.snapshot(src),before)});
+ const edit=await db.preparePatch(reopened,head,[{op:'replace',path:'/projects/P2/scenarios/AC/voltages/L1/value',value:[100,0]}],{timestamp:'2026-01-02T00:00:00.000Z'}),next=db.commit(reopened,edit.stage);
+ assert.equal((await db.openDatabase(reopened,next)).status,'complete');
+ test('S5B2A-09 revision and no derived persistence',()=>{const v=db.readState(reopened,next,'/projects/P2');eq(B(one(v),'L1').power.activeW,r(300));eq(v,mut(q=>q.scenarios.AC.voltages.L1.value=[100,0]));eq(one(db.readState(reopened,head,'/projects/P2')),a);eq(db.readState(reopened,next,'/projects/P'),F)});
+ assert.equal(n,9);console.log('S5-B2A finite KCL oracle '+cases+'/625 PASS');console.log('S5-B2A 9/9 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -14,15 +14,17 @@ const phases=m=>m==='AC1'?1:m==='AC3'?3:fail('AC_PROFILE');
 const sign=x=>x===null?null:cmp(x,zero)>0n?1:cmp(x,zero)<0n?-1:0;
 const rms=x=>{const a=val(x);if(a!==null&&cmp(a,zero)<0n)fail('RMS');return a};
 const report=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,serial(v)]));
-function dc(u,i){return report({activeW:product(val(u),val(i))})}
-function phasor(mode,u,i){
- const k=phases(mode),[a,b]=pair(u),[c,d]=pair(i);
+function dcExact(u,i){return report({activeW:product(u,i)})}
+function dc(u,i){return dcExact(val(u),val(i))}
+function phasorExact(mode,[a,b],[c,d]){
+ const k=phases(mode);
  const p=scale(k,plus(product(a,c),product(b,d)));
  const q=scale(k,minus(product(b,c),product(a,d)));
  const u2=plus(square(a),square(b)),i2=plus(square(c),square(d));
  return report({activeW:p,reactiveVar:q,apparentVA2:scale(k*k,product(u2,i2)),
   voltageRmsV2:scale(k,u2),currentRmsA2:i2});
 }
+function phasor(mode,u,i){return phasorExact(mode,pair(u),pair(i))}
 function magnitudes(mode,u,i,f){
  const k=phases(mode),v=rms(u),a=rms(i),pf=val(f),one=rat(1n);
  if(pf!==null&&(cmp(pf,one)>0n||cmp(pf,rat(-1n))<0n))fail('POWER_FACTOR');
@@ -32,4 +34,4 @@ function magnitudes(mode,u,i,f){
   activeSign:z(p2)?0:p2===null?null:sign(pf),
   reactiveSign:z(q2)?0:null};
 }
-module.exports={dc,phasor,magnitudes};
+module.exports={dc,phasor,magnitudes,dcExact,phasorExact};

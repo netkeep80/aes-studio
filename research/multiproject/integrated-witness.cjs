@@ -136,7 +136,7 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
 
  function check(value,limits,field,ma=null){const max=limits&&limits.profile===s.profile?limits[field]:null;return {value:value??null,max:max??null,verdict:value==null||max==null?'UNKNOWN':(ma===null?Math.abs(value)<=max:withinCurrent(ma,max))?'PASS':'FAIL'}}
  // Optional detached signed boundary evidence; old reports retain their exact shape.
- if(onEvidence)onEvidence({complete:closed,edges:[...edges.values()].map(e=>({ends:[JSON.parse(e.a),JSON.parse(e.b)],ma:currents.has(key(e.id))?String(currents.get(key(e.id))):null}))});
+ if(onEvidence)onEvidence({complete:closed,vertices:[...adj.keys()].sort().map(JSON.parse),edges:[...edges.values()].map(e=>({address:e.id,ends:[JSON.parse(e.a),JSON.parse(e.b)],ma:currents.has(key(e.id))?String(currents.get(key(e.id))):null}))});
  // Exact derived mA strings, not persisted project facts; ampere display is approximate.
  const currentMa=Object.fromEntries([...edges.keys(),...incompleteWires.keys()].map(k=>[k,currents.has(k)?String(absMa(currents.get(k))):null]));
  const amp=ma=>ma===null?null:Number(BigInt(ma))/1000;
