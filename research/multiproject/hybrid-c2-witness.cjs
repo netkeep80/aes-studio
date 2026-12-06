@@ -73,7 +73,8 @@ function evaluateC2(p,scenario,choices=new Map()){
 }
 const S=key(['S']),A=key(['A','K']),B=key(['B','K']),sel=(s,a='closed',b='closed')=>new Map([[S,[s]],[A,[a]],[B,[b]]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-(async()=>{
+module.exports={rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,relation};
+if(require.main===module)(async()=>{
  const p=db.parseJson(key(F)),run=(p=F,scenario='M1',q='charge')=>evaluateC2(p,scenario,sel(q)).worlds[0];
  test('C2-01 oriented voltage',()=>{const r=run();assert.deepEqual(r.instances[S].quantities.Uin.value,{n:'48',d:'1'});assert.deepEqual(r.instances[S].quantities.Uout.value,{n:'48',d:'1'});const x=mut(x=>{x.scenarios.M1.voltages.V1.ends.reverse();x.scenarios.M1.voltages.V1.valueV=-60});assert.deepEqual(run(x).instances[S],r.instances[S]);const z=mut(x=>delete x.scenarios.M1.voltages.V2);assert.equal(run(z).instances[S].quantities.Uin.value,null)});
  test('C2-02 signed boundary',()=>{const r=run();assert.equal(r.instances[S].quantities.Iin.valueMa,'64000');assert.equal(r.instances[S].quantities.Iout.valueMa,'32000');assert.equal(r.instances[S].quantities.IoutInto.valueMa,'-32000');const x=run(p,'M2');assert.equal(x.instances[A].quantities.I.valueMa,'32000');assert.equal(x.instances[B].quantities.I.valueMa,'32000');assert.equal(run(p).instances[A].quantities.I.valueMa,'0');const rev=mut(x=>x.conductors.PVP.ends.reverse());assert.deepEqual(run(rev).instances[S],r.instances[S])});
