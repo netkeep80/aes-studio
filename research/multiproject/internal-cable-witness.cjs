@@ -1,8 +1,7 @@
 'use strict';
 // Finite internal cable profile: same C6 limit algebra, no second electrical graph.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {admit:admitA,access,relative,externalAssessment}=require('./mounting-witness.cjs');
-const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs'),F=require('./internal-cable-project.json');
+const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}),sorted=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 const internal=v=>Array.isArray(v?.target)&&v.target[0]==='internalCable';
 function project(p){
@@ -58,7 +57,7 @@ function project(p){
 function report(p,scenario,choices=new Map()){
  const {q,addresses,cables,a}=project(p),network=evaluate(q,scenario,choices),translate=x=>addresses.get(key(x))||x;
  const remap=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
- const paths=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([f,x])=>[f,['relations','commonRelations','possibleRelations'].includes(f)?x.map(translate).sort((a,b)=>key(a).localeCompare(key(b))):x]))]));
+ const paths=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([f,x])=>[f,['relations','wires','commonRelations','possibleRelations'].includes(f)?x.map(translate).sort((a,b)=>key(a).localeCompare(key(b))):x]))]));
  network.checks=remap(network.checks);network.relations=paths(network.relations);network.portConnectivity=paths(network.portConnectivity);
  for(const w of network.worlds){w.checks=remap(w.checks);w.reverse=remap(w.reverse);w.relations=paths(w.relations);w.portConnectivity=paths(w.portConnectivity)}
  const within=(a,owner)=>{if(a===null)return {verdict:'UNKNOWN',boundaries:[]};const boundaries=access(p,a).boundaries.filter(b=>b.owner.length>owner.length);return {verdict:conj(boundaries.map(b=>b.verdict)),boundaries}};
