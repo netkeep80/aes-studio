@@ -24,6 +24,7 @@ function relation(e,env){
 function rational(v){
  if(v===null)return null;
  if(typeof v==='number')return binary(v);
+ if(v&&typeof v==='object'&&typeof v.n==='bigint'&&typeof v.d==='bigint'&&v.d>0n)return rat(v.n,v.d);
  if(v&&typeof v==='object'&&typeof v.n==='string'&&typeof v.d==='string'&&/^-?\d+$/.test(v.n)&&/^[1-9]\d*$/.test(v.d))return rat(BigInt(v.n),BigInt(v.d));
  fail('NUMBER')
 }

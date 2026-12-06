@@ -55,8 +55,10 @@ function conditional(p,assignment,scenario,onEvidence=null){
   if(c.status==='OPEN')put(checks,k,{current:check(c.limits,'current',s.profile,environments.get(k)||{}, {kind:'exact',value:0,ma:'0'})});
   return [k,c.status]
  }));
+ const values=Object.values(checks).flatMap(q=>Object.values(q).map(v=>v.verdict));
+ const checked=values.includes('FAIL')?'FAIL':values.length&&values.every(v=>v==='PASS')&&r.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  const paths=x=>({...x,relations:x.relations.map(translate).sort((a,b)=>key(a).localeCompare(key(b)))});
- return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked:r.checked,completeElectricalAssessment:false}
+ return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked,completeElectricalAssessment:false}
 }
 function evaluate(p,scenario,choices=new Map()){
  const occ=admitB(p);get(p.scenarios,scenario);

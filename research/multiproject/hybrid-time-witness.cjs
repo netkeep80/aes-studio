@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {admitB}=require('./hybrid-b-witness.cjs');
 const {clone,dict,get,own,fail}=require('./hybrid-witness.cjs');
-const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr}=require('./hybrid-c2-witness.cjs');
+const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,rational}=require('./hybrid-arithmetic.cjs');
 const F=require('./hybrid-time-project.json'),key=JSON.stringify,one=rat(1n);
 const sorted=o=>Object.keys(o).sort(),map=(o,fn)=>Object.fromEntries(sorted(o).map(k=>[k,fn(o[k],k)]));
 function constant(e,m){
@@ -55,7 +55,7 @@ function snapshot(s){return {q:s.q,x:map(s.x,serial)}}
 function trace(m,initial,t,end,maxEvents=64){
  profile(m);
  if(t===null||end===null||cmp(t,end)>0n||!Number.isSafeInteger(maxEvents)||maxEvents<0||maxEvents>64)fail('TIME_WINDOW');
- const params=map(m.params,binary),events=[],segments=[],seen=new Set();let s={q:initial.q,x:map(initial.x,v=>v===null||typeof v==='object'?v:binary(v))};
+ const params=map(m.params,binary),events=[],segments=[],seen=new Set();let s={q:initial.q,x:map(initial.x,rational)};
  const finish=status=>({status,time:serial(t),state:snapshot(s),events,segments});
  for(;;){
   const e=env(params,s.x,t),candidates=dict(m.b.transitions).filter(([,tr])=>tr.from===s.q).map(([id,tr])=>({id,tr,d:difference(tr.guard,e)}));
