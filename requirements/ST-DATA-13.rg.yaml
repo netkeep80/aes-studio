@@ -110,3 +110,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/connection-limits-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C1A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/characteristic-evidence.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/characteristic-evidence-test.cjs"
