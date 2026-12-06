@@ -41,3 +41,4 @@ jobs:
           node research/multiproject/s2-final-witness.cjs platform
           node research/multiproject/hybrid-witness.cjs platform
           node research/multiproject/hybrid-b-witness.cjs platform
+          node research/multiproject/hybrid-c-witness.cjs platform
