@@ -79,7 +79,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const graph=(vertices,edges,values,max=25)=>{
   const x=blank();x.sources=clone(F.sources);x.profiles=clone(F.profiles);x.conductorTypes=clone(F.conductorTypes);x.conductorTypes.Cu4.limits.L1.max=max;
   x.moduleTypes.T={ports:Object.fromEntries(vertices.map(v=>[v,[v]])),terminals:Object.fromEntries(vertices.map(v=>[v,{limits:{L1:clone(x.conductorTypes.Cu4.limits.L1)}}]))};x.nodes={X:{type:'T'}};
-  x.conductors=Object.fromEntries(edges.map(([id,a,b])=>[id,{type:'Cu4',ends:[['X',a],['X',b']]}]));
+  x.conductors=Object.fromEntries(edges.map(([id,a,b])=>[id,{type:'Cu4',ends:[['X',a],['X',b]]}]));
   x.scenarios={M1:{profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vertices.map((v,i)=>[v,{terminal:['X',v],value:values[i]}])),voltages:{}}};return x
  };
  const edge=(r,id)=>r.checks[ref('external',id)].current;
