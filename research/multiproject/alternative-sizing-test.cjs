@@ -97,5 +97,18 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2A-07 portable deterministic alternative ranking',()=>{
   const q=db.readState(reopened,gen.head,'/projects/P'),before=key(q);eq(run(q),run(p));eq(run(q,Object.fromEntries(Object.entries(candidates).reverse())),run(p));assert.equal(key(q),before)
  });
- assert.equal(n,7);console.log('S5-C2B2A 7/7 PASS')
+ test('S5C2B2A-08 no positive path coverage for unrelated replacement',()=>{
+  const q=mut(p,p=>{
+   p.nodes.X={type:'T'};p.nodes.Y={type:'T'};
+   p.conductors.W={type:'Cu4',ends:[['X','p'],['Y','p']],lengthM:1};
+   p.scenarios.D.conductorVoltages.W={target:['external','W'],kind:'exact',maxAbsV:48,basis:'DC_ABS'}
+  });
+  const cs={x:{wires:{P:'Cu4',N:'Cu4',W:'Cu4'},cables:{},device:protection}};
+  const x=run(q,cs),v=at(x,'x');
+  assert.equal(v.path.conditionalVerdict,'PASS');assert.equal(v.checks.voltageCoverage,'UNKNOWN');eq(v.uncovered,[['external','W']]);
+  assert.equal(v.conditionalVerdict,'UNKNOWN');assert.equal(x.conditionalSelection.selected,null);
+  assert.equal(at(run(),'medium').checks.voltageCoverage,'PASS');
+  bad(()=>run(mut(p,p=>p.conductors.P.type='missing'),{x:c('Cu4')}),/REFERENCE/)
+ });
+ assert.equal(n,8);console.log('S5-C2B2A 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

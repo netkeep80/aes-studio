@@ -17,7 +17,7 @@ function replace(p,c){
  };
  for(const [id,type] of dict(c.wires)){
   const w=get(q.conductors,id);if(own(w,'core')||!own(w,'type'))fail('ALTERNATIVE_WIRE');
-  w.type=type;add(['external',id],type,w.ends)
+  get(p.conductorTypes,w.type);w.type=type;add(['external',id],type,w.ends)
  }
  for(const [id,type] of dict(c.cables)){
   const cable=get(q.cables,id),old=get(p.cableTypes,cable.type),next=get(p.cableTypes,type);
@@ -25,6 +25,7 @@ function replace(p,c){
   cable.type=type;
   for(const core of sorted(next.cores)){
    const relation=Object.values(q.conductors).find(w=>own(w,'core')&&key(w.core)===key([id,core]));
+   get(p.conductorTypes,get(old.cores,core).type);
    add(['core',id,core],get(next.cores,core).type,relation?.ends??null);
    subjects.push(['cableCore',id,core])
   }
@@ -48,7 +49,7 @@ function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices
   positive(c.device.nominalA);
   const x=replace(p,c),worlds=[];
   const device={nominalA:c.device.nominalA,conventionalTripA:c.device.conventionalTripA,breakingCapacityA:c.device.breakingCapacityA,faultMax:conditions.faultMax};
-  const evaluation=evaluatePath(x.project,scenario,req,model,choices,admittedRows,({ctx,result,report})=>{
+  const evaluation=evaluatePath(x.project,scenario,req,model,choices,admittedRows,({ctx,index,result,report})=>{
    const coordination=Object.fromEntries(x.subjects.map(a=>{
     const row=get(result.checks,key(a)),load=get(row.quantities,'current');
     return [key(a),coordinate(x.project,row.definition,profile,row.environment,load.evidence,device,conditions.tripFactor,admittedRows)]
@@ -58,11 +59,15 @@ function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices
    const attachments=Object.fromEntries(x.touched.map(k=>[k,get(all,k)]));
    const attachmentVerdict=limitConjunction(Object.values(attachments).map(a=>a.verdict));
    const knownAttachmentFailure=Object.values(all).some(a=>a.verdict==='FAIL');
-   const checks={path:report.conditionalVerdict,ratings:result.verdict,attachments:knownAttachmentFailure?'FAIL':attachmentVerdict,
+   const covered=new Set(Object.values(report.paths).flatMap(rows=>rows.filter(v=>v.availability==='PRESENT'&&v.relation!==null).map(v=>key(v.relation))));
+   const uncovered=x.subjects.filter(a=>a[0]!=='cableCore').filter(a=>{
+    const ref=a[0]==='external'?a:index.resolve(a).relation;return ref===null||!covered.has(key(ref))
+   });
+   const checks={path:report.conditionalVerdict,voltageCoverage:uncovered.length?'UNKNOWN':'PASS',ratings:result.verdict,attachments:knownAttachmentFailure?'FAIL':attachmentVerdict,
     coordination:limitConjunction(Object.values(coordination).map(v=>v.verdict))};
    // The conditional result is not proof of mode existence. A known contradiction still vetoes it.
    const conditionalVerdict=report.checks.mode==='FAIL'?'FAIL':limitConjunction(Object.values(checks));
-   worlds.push({modes:result.modes,checks,coordination,attachments,path:report,physicalRatings:result.checks,conditionalVerdict,
+   worlds.push({modes:result.modes,checks,uncovered,coordination,attachments,path:report,physicalRatings:result.checks,conditionalVerdict,
     verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',protectionPlacement:'UNKNOWN',faultClearance:'UNKNOWN',thermalWithstand:'UNKNOWN',existenceProven:false})
   });
   const vs=worlds.map(v=>v.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
