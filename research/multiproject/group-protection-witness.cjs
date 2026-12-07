@@ -33,12 +33,12 @@ function evaluateGroup(p,scenario,req,choices=new Map(),admittedRows=new Map()){
   const cutIsolation=g.bypass?'FAIL':g.complete&&poles.every(v=>g.fed.has(v.upstream))?'PASS':'UNKNOWN';
   const placement=groupMode==='PASS'?cutIsolation:'UNKNOWN';
   worlds.push({modes:result.modes,groupMode,cutIsolation,placement,zone:sorted(g.down).map(JSON.parse),poles:poles.map(({behavior,upstream,...v})=>({...v,upstream:JSON.parse(upstream)})),physicalRatingVerdict:result.verdict,
-   conditionalVerdict:limitConjunction([placement,...poles.map(v=>v.rating)]),existenceProven:false})
+   conditionalVerdict:result.compatibility==='FAIL'?'FAIL':limitConjunction([placement,...poles.map(v=>v.rating)]),existenceProven:false})
  });
  return {worlds,physicalRatingVerdict:physical.verdict,completeProtectionAssessment:false,scope:'conditional-common-mode-cut'}
 }
 function coords(mode,v,impedance=false){
- if(!Array.isArray(v)||v.length!==2)fail('FAULT_COORDINATES');
+ if(!['DC','AC1','AC3'].includes(mode)||!Array.isArray(v)||v.length!==2)fail('FAULT_COORDINATES');
  const [a,b]=v.map(rational);
  if(mode==='DC'&&(b===null||cmp(b,zero)!==0n))fail('DC_COORDINATE');
  const re=mode==='AC3'?(a===null||b===null?null:sub(a,div(b,rat(2n)))):a;
@@ -69,7 +69,7 @@ function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admit
   for(const row of rows){
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
-   impedances.push(z.map(x=>serial(x===null||len===null?null:mul(x,len))))
+   impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))))
   }
   const square=topology==='PASS'?seriesSquare(mode,source.openCircuitV,impedances):null;
   const evidence={basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
