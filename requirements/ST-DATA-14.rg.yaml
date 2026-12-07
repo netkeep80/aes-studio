@@ -170,3 +170,7 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/bridge-currents.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-FINAL.md"
