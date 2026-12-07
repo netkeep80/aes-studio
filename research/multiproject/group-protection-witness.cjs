@@ -414,7 +414,7 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
    const attachments=Object.fromEntries(x.touched.map(k=>[k,get(all,k)]));
    const attachmentVerdict=Object.values(all).some(v=>v.verdict==='FAIL')?'FAIL':limitConjunction(Object.values(attachments).map(v=>v.verdict));
    const normalPaths=Object.fromEntries([...voltage].map(([k,map])=>{const w=map.get(id);if(!w)fail('FAULT_WORLD_IDENTITY');return [k,w]}));
-   const checks={ratings:result.verdict,attachments:attachmentVerdict,coordination:limitConjunction(Object.values(coordination).map(v=>v.verdict)),voltage:limitConjunction(Object.values(normalPaths).map(v=>v.verdict)),protection:guard.conditionalVerdict};
+   const checks={ratings:result.verdict,attachments:attachmentVerdict,coordination:limitConjunction(Object.values(coordination).map(v=>v.verdict)),voltage:limitConjunction(Object.values(normalPaths).map(v=>v.checks.mode==='FAIL'?'FAIL':v.conditionalVerdict)),protection:guard.conditionalVerdict};
    const conditionalVerdict=result.compatibility==='FAIL'?'FAIL':limitConjunction(Object.values(checks));
    worlds.push({modes:result.modes,checks,coordination,attachments,normalPaths,protection:guard,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false})
   });

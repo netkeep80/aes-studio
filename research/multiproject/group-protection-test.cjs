@@ -299,7 +299,8 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-29 joint conditional ranking and independent normal and fault models',()=>{
   const before=key(jointP),x=joint(),a=x.alternatives;
   eq(a.small.worlds[0].checks.coordination,'FAIL');
-  eq(a.medium.conditionalVerdict,'PASS');eq(a.large.conditionalVerdict,'PASS');eq(a.oversize.worlds[0].checks.attachments,'FAIL');
+  eq(a.medium.worlds[0].checks,{ratings:'PASS',attachments:'PASS',coordination:'PASS',voltage:'PASS',protection:'PASS'});
+  eq(a.medium.worlds[0].normalPaths.A.verdict,'UNKNOWN');eq(a.medium.worlds[0].normalPaths.A.conditionalVerdict,'PASS');eq(a.medium.conditionalVerdict,'PASS');eq(a.large.conditionalVerdict,'PASS');eq(a.oversize.worlds[0].checks.attachments,'FAIL');
   eq(x.conditionalSelection.selected,'medium');eq(x.conditionalSelection.minimality,'PASS');
   eq(a.medium.worlds[0].normalPaths.A.drop.differenceV,[r(3,2),r(0)]);
   eq(a.medium.worlds[0].protection.cases.ABC.checks.breakingCapacity,'PASS');eq(x.selected,null);eq(x.applied,false);eq(x.verdict,'UNKNOWN');eq(key(jointP),before)
