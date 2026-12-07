@@ -112,15 +112,15 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
  const claims=new Map([['impedance-point',dn.model.impedances[wireKey]],['impedance-range',dm.impedances[wireKey]]].map(([kind,row])=>[parameterClaimKey(kind,profile,wireDef),parameterClaimDigest(docP,kind,profile,wireDef,row)]));
  const store=db.newStore(),gen=await db.genesis(store,{entry:null,settings:{},library:{},projects:{P:docP,Q:mut(p,q=>q.conductors.S.lengthM=8)}},{publish:true});db.commit(store,gen.stage);
  const old=db.snapshot(store),stage=await db.preparePatch(store,gen.head,[{op:'replace',path:'/projects/P/conductors/L/lengthM',value:7}],{timestamp:'2026-01-03T00:00:00.000Z'}),head=db.commit(store,stage.stage);
- const reopened=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(reopened,head)).status,'complete');assert.equal((await db.openDatabase(reopened,gen.head)).status,'complete');
+ const reopened=db.adoptStore(db.snapshot(store)),historical=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(reopened,head)).status,'complete');assert.equal((await db.openDatabase(historical,gen.head)).status,'complete');
  test('S5FINAL-06 historical revision isolation and derived recomputation',()=>{
-  const before=db.snapshot(reopened),oldP=db.readState(reopened,gen.head,'/projects/P'),newP=db.readState(reopened,head,'/projects/P'),peer=db.readState(reopened,head,'/projects/Q');
+  const before=db.snapshot(reopened),oldP=db.readState(historical,gen.head,'/projects/P'),newP=db.readState(reopened,head,'/projects/P'),peer=db.readState(reopened,head,'/projects/Q');
   eq(census(oldP)[0].inventory.totals.wires.totalLengthM,r(4));eq(census(newP)[0].inventory.totals.wires.totalLengthM,r(10));eq(census(peer)[0].inventory.totals.wires.totalLengthM,r(11));
   eq(fault(oldP,request,dm,claims).prospectiveFault.minSquare,r(6400));eq(fault(newP,request,dm,claims).prospectiveFault.minSquare,r(1600));
   eq(one(newP,request,dn.model,claims).drop.differenceV,[r(33,4),r(0)]);eq(one(newP,request,dn.model,claims).checks.agreement,'FAIL');
-  eq(db.readState(reopened,gen.head,'/projects/Q'),peer);eq(db.snapshot(reopened),before)
+  eq(db.readState(historical,gen.head,'/projects/Q'),peer);eq(db.snapshot(reopened),before)
  });
- const exported=db.parseJson(key({projects:{P:db.readState(reopened,gen.head,'/projects/P')}}));
+ const exported=db.parseJson(key({projects:{P:db.readState(historical,gen.head,'/projects/P')}}));
  const other=db.newStore(),g=await db.genesis(other,{entry:null,settings:{independent:true},library:{},projects:{X:exported.projects.P}},{publish:true});db.commit(other,g.stage);
  const imported=db.adoptStore(db.snapshot(other));assert.equal((await db.openDatabase(imported,g.head)).status,'complete');
  test('S5FINAL-07 independent carrier does not create admission authority',()=>{
