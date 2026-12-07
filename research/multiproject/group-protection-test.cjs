@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -178,5 +178,55 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const y=mut(x3.p,p=>{p.conductors.Bypass={type:'Cu4',ends:[['R','inC'],['R','outC']],lengthM:1};p.scenarios.T.injectionsComplete=false});
   eq(one3(y,balancedReq).balanced.placement,'FAIL');eq(one3(y,balancedReq).balanced.calculation,'UNKNOWN')
  });
- assert.equal(n,18);console.log('S5-C2B2B2 preliminary 18/18 PASS')
+ const altP=mut(x3.p,p=>{
+  p.moduleTypes.Slow=clone(p.moduleTypes.Relay);
+  p.moduleTypes.Weak=clone(p.moduleTypes.Relay);
+  for(const x of Object.values(p.moduleTypes.Weak.behavior.contacts.KA.limits))x.max=5;
+  p.moduleTypes.NoData=clone(p.moduleTypes.Relay);
+ });
+ const altM=mut(x3.model,m=>{
+  for(const k of ['A','B','C','N'])for(const [type,z] of [['Slow',r(3,20)],['Weak',r(1,20)]]){
+   const def=['moduleTypes',type,'behavior','contacts','K'+k];
+   m.impedances[key(def)]={definition:def,kind:'lumped',value:v(z),when:{},source:'SYN'}
+  }
+ });
+ const candidates={old:{type:'Relay'},slow:{type:'Slow'},weak:{type:'Weak'},unknown:{type:'NoData'}};
+ const alts=(p=altP,m=altM,cs=candidates,q=balancedReq)=>evaluateDeviceAlternatives(p,'T',q,m,cs);
+ test('S5C2B2B2-19 detached device replacement recalculates physical fault',()=>{
+  const before=key(altP),modelBefore=key(altM),x=alts(),a=x.alternatives;
+  eq(a.old.worlds[0].cases.AN.prospectiveFault.minSquare,r(40000));
+  eq(a.slow.worlds[0].cases.AN.prospectiveFault.minSquare,r(22500));
+  eq(a.slow.worlds[0].balanced.prospectiveFault.minSquare,r(90000));
+  eq(a.slow.worlds[0].group.poles[0].definition,['moduleTypes','Slow','behavior','contacts','KA']);
+  eq(a.slow.worlds[0].group.poles[0].current.square,r(36));
+  eq(a.slow.worlds[0].group.placement,'PASS');
+  eq(x.selected,null);eq(x.applied,false);eq(x.completeProtectionAssessment,false);eq(key(altP),before);eq(key(altM),modelBefore)
+ });
+ test('S5C2B2B2-20 independent violation and absent new evidence',()=>{
+  const a=alts().alternatives;
+  eq(a.weak.worlds[0].group.poles[0].rating,'FAIL');eq(a.weak.verdict,'FAIL');
+  eq(a.unknown.worlds[0].cases.AN.prospectiveFault.maxSquare,null);eq(a.unknown.worlds[0].balanced.calculation,'UNKNOWN');eq(a.unknown.verdict,'UNKNOWN');
+  eq(a.old.worlds[0].group.poles[0].rating,'PASS')
+ });
+ test('S5C2B2B2-21 reject changed interface and invalid original',()=>{
+  const z=mut(altP,p=>p.moduleTypes.Slow.behavior.contacts.KA.ends.reverse());
+  assert.throws(()=>alts(z,altM,{one:{type:'Slow'}}),/DEVICE_REPLACEMENT_INTERFACE/);
+  const x=mut(altP,p=>delete p.moduleTypes.Relay);
+  assert.throws(()=>alts(x,altM,{one:{type:'Slow'}}),/REFERENCE/);
+  assert.throws(()=>alts(altP,altM,{one:{type:'missing'}}),/REFERENCE/);
+  assert.throws(()=>alts(altP,altM,{}),/DEVICE_ALTERNATIVE_COUNT/);
+  const m=mut(altM,m=>m.impedances[key(['moduleTypes','Slow','behavior','contacts','KA'])].definition[1]='Relay');
+  assert.throws(()=>alts(altP,m,{one:{type:'Slow'}}),/IMPEDANCE_KEY/)
+ });
+ test('S5C2B2B2-22 independent peer and deterministic portable alternatives',()=>{
+  const p=mut(altP,p=>{p.nodes.Peer={type:'Relay'};p.initial.Peer={state:{q:'closed',x:{}}}});
+  const before=key(p),x=alts(p,altM,{slow:{type:'Slow'}});
+  eq(x.alternatives.slow.worlds[0].group.poles[0].definition[1],'Slow');eq(p.nodes.Peer.type,'Relay');eq(key(p),before);
+  eq(alts(altP,altM,Object.fromEntries(Object.entries(candidates).reverse())),alts())
+ });
+ const altStore=db.newStore(),altGen=await db.genesis(altStore,{entry:null,settings:{},library:{},projects:{P:altP}},{publish:true});db.commit(altStore,altGen.stage);
+ test('S5C2B2B2-23 alternatives after independent /5 reopen',()=>{
+  const reopened=db.adoptStore(db.snapshot(altStore)),p=db.readState(reopened,altGen.head,'/projects/P');eq(alts(p),alts())
+ });
+ assert.equal(n,23);console.log('S5-C2B2B2 preliminary 23/23 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
