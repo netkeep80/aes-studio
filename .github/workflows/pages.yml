@@ -45,6 +45,7 @@ jobs:
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           node designer/physical.test.cjs
           node designer/studio5-test.cjs platform
+          node designer/studio5-gate-test.cjs platform
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
           cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"

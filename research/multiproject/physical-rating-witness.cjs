@@ -3,7 +3,7 @@
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
 const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
-const {analyze}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
+const {analyze,validateElectrical}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
 const {magnitudeEvidence,assess,profile,provenance}=require('./characteristic-evidence.cjs');
 const {limitConjunction}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),sorted=xs=>[...xs].sort();
@@ -100,6 +100,23 @@ function terminalEvidence(ctx,address,old,incident){
  const nonzero=currents.filter(x=>!x.every(isZero));
  return nonzero.length===0?magnitudeEvidence(mode,[0,0]):nonzero.length===2?magnitudeEvidence(mode,nonzero[0]):unknown(mode)
 }
+function terminalSection(p,physical,index,a,env){
+ const attach=get(physical.base.attachments,key(a.slice(1)));
+ // Physical section comes from a single unambiguous attached conductor.
+ const relation=attach.minEnds===1&&attach.maxEnds===1?index.relations.get(key(attach.known[0])):null;
+ const section=relation?get(p.conductorTypes,relation.type).sectionMm2:null;
+ if(env.sectionMm2!=null&&section!==null&&env.sectionMm2!==section)fail('SECTION_CONFLICT');
+ return section
+}
+// Structural validity is not electrical acceptability. Validate the complete
+// carrier (including unused definitions and observations in every scenario)
+// without claiming any actual mode, certificate or selected equipment.
+function validateProject(p){
+ const q=project(p),physical=validateElectrical(q,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
+ for(const [,s] of dict(p.scenarios))for(const [,v] of entries(s.conditions))
+  if(v.target[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,v.target,v);
+ return true
+}
 function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  const q=project(p),s=get(p.scenarios,scenario),results=[];
  let inv,index;
@@ -127,16 +144,7 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
   const checks=Object.fromEntries(sorted(Object.keys(carrier.checks)).map(k=>{
    const a=JSON.parse(k),kind=a[0],old=carrier.checks[k],ref=index.resolve(a),env={...(conditions.get(key(ref.target))||{})};delete env.target;
    if(ref.cable)Object.assign(env,loaded.get(key(ref.cable.address)));
-   if(kind==='terminal'){
-    const attach=get(physical.base.attachments,key(a.slice(1)));
-    // A single unambiguous attached conductor supplies the sectional condition.
-    // A user value cannot override that physical fact; multiple or possible ends
-    // have no unique section even if one of them happens to match.
-    const relation=attach.minEnds===1&&attach.maxEnds===1?index.relations.get(key(attach.known[0])):null;
-    const section=relation?get(p.conductorTypes,relation.type).sectionMm2:null;
-    if(env.sectionMm2!=null&&section!==null&&env.sectionMm2!==section)fail('SECTION_CONFLICT');
-    env.sectionMm2=section
-   }
+   if(kind==='terminal')env.sectionMm2=terminalSection(p,physical,index,a,env);
    const quantities=Object.fromEntries(sorted(Object.keys(old)).map(quantity=>{
     let ev;
     if(quantity==='current'){
@@ -159,4 +167,4 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  const verdicts=results.map(w=>w.verdict);
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
 }
-module.exports={assessProject};
+module.exports={assessProject,validateProject};

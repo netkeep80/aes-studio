@@ -14,3 +14,11 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/SRS-S1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-test.cjs"
