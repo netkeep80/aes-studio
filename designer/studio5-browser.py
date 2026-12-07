@@ -1,0 +1,77 @@
+"""S6-A: exercise the exact released host, its sandbox RPC and trusted confirmation."""
+import os
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+source = Path(sys.argv[1]).resolve()
+version = sys.argv[2]
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
+    chrome = os.environ.get("AES_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+    browser = pw.chromium.launch(executable_path=chrome)
+    context = browser.new_context(accept_downloads=True, offline=True)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.goto(source.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    assert page.evaluate('HTML_DBMS.VERSION==="HTML_DBMS/5"')
+    initial = page.locator("#head").input_value()
+    page.once("dialog", lambda dialog: dialog.accept() if dialog.message.startswith("Запустить JavaScript приложения") else dialog.dismiss())
+    page.locator("#launch-entry").click()
+    frame = page.frame_locator("#entry-area iframe")
+    expect(frame.locator("h1")).to_have_text("AES Studio "+version, timeout=20000)
+    select = frame.locator("#studio-project")
+    expect(select.locator("option")).to_have_count(3)
+    expect(select.locator("option").filter(has_text="Контрольный проект")).to_have_count(2)
+    select.select_option("P/2~x")
+    expect(frame.locator("#studio-document")).to_contain_text('"lengthM": 3')
+    select.select_option("P1")
+    expect(frame.locator("#studio-document")).to_contain_text('"lengthM": 12')
+    assert page.locator("#head").input_value() == initial
+    name = frame.locator("#studio-name")
+    name.fill("Принятая правка")
+    select.select_option("__proto__")
+    expect(select).to_have_value("P1")
+    expect(name).to_have_value("Принятая правка")
+    frame.locator("#studio-rename").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    expect(name).to_have_value("Принятая правка")
+    assert page.locator("#head").input_value() == initial
+    frame.locator("#studio-rename").click()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    current = page.locator("#head").input_value()
+    assert current != initial
+    expect(select.locator("option:checked")).to_have_text("Принятая правка — P1")
+    saved = Path(tmp)/"saved.html"
+    with page.expect_download() as download:
+        page.locator("#save").click()
+    download.value.save_as(saved)
+    raw = re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>', saved.read_text(encoding="utf-8")).group(1)
+    result = page.evaluate("""async ({raw,initial,current})=>{
+      const db=HTML_DBMS,s=db.parseStore(raw),hist=db.adoptStore(db.snapshot(s));
+      const a=await db.openDatabase(s,current),b=await db.openDatabase(hist,initial);
+      return {statuses:[a.status,b.status],count:db.storeInfo(s).count,before:db.readState(hist,initial),after:db.readState(s,current)}
+    }""", {"raw":raw,"initial":initial,"current":current})
+    assert result["statuses"] == ["complete","complete"] and result["count"] == 2, result["statuses"]
+    before=result["before"];before["projects"]["P1"]["name"]="Принятая правка"
+    assert before == result["after"], "One transaction changed more than the selected name"
+    page.goto(saved.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    assert page.locator("#head").input_value() == current
+    page.once("dialog", lambda dialog: dialog.accept() if dialog.message.startswith("Запустить JavaScript приложения") else dialog.dismiss())
+    page.locator("#launch-entry").click()
+    frame = page.frame_locator("#entry-area iframe")
+    frame.locator("#studio-project").select_option("P1")
+    expect(frame.locator("#studio-name")).to_have_value("Принятая правка")
+    frame.locator("#studio-project").select_option("P/2~x")
+    expect(frame.locator("#studio-name")).to_have_value("Контрольный проект")
+    assert not errors, errors
+    print("S6-A browser /5: list, switch, dirty guard, cancel, commit, save, offline reopen, history PASS")
+    browser.close()

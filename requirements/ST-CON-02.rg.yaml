@@ -22,3 +22,15 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/MULTIPROJECT.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-build.cjs"
