@@ -14,3 +14,23 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/MULTIPROJECT.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/MPR-C.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-entry.mjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-project-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-project-browser.py"
