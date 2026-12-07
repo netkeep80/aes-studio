@@ -58,7 +58,7 @@ function validateRequest(req){
 function compareCoordinates(a,b){
  return limitConjunction(a.map((x,i)=>x===null||b[i]===null?'UNKNOWN':cmp(rational(x),rational(b[i]))===0n?'PASS':'FAIL'))
 }
-function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map()){
+function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  db.assertJson(req);db.assertJson(model);validateRequest(req);
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,params=definitions(p,model,profile,mode),reports=[];
  const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
@@ -107,8 +107,10 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
   const checks={path:pathStatus,mode:w.compatibility,agreement,phasorBudget:drop?.phasorBudget??'UNKNOWN',magnitudeBudget:drop?.magnitudeBudget??'UNKNOWN'};
   const budget=req.budgetKind==='magnitude'?checks.magnitudeBudget:checks.phasorBudget;
   const conditionalVerdict=limitConjunction([checks.path,checks.agreement,budget]);
-  reports.push({modes:w.modes,source,observed,paths:diagnostics,drop,checks,budgetKind:req.budgetKind,conditionalVerdict,
-   verdict:limitConjunction([conditionalVerdict,checks.mode]),existenceProven:false})
+  const report={modes:w.modes,source,observed,paths:diagnostics,drop,checks,budgetKind:req.budgetKind,conditionalVerdict,
+   verdict:limitConjunction([conditionalVerdict,checks.mode]),existenceProven:false};
+  if(onEvidence!==null)onEvidence({ctx,inventory,index,result,report});
+  reports.push(report)
  });
  const vs=reports.map(x=>x.verdict);
  return {profile,mode,worlds:reports,verdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',

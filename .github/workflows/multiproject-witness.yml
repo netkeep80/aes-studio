@@ -59,3 +59,4 @@ jobs:
           node research/multiproject/physical-rating-test.cjs platform
           node research/multiproject/sizing-test.cjs platform
           node research/multiproject/physical-sizing-test.cjs platform
+          node research/multiproject/alternative-sizing-test.cjs platform

@@ -190,3 +190,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/physical-sizing-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C2B2A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/alternative-sizing-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/alternative-sizing-test.cjs"
