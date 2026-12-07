@@ -44,7 +44,8 @@ function definitions(p,model,profile,mode){
  }return rows
 }
 function validateRequest(req){
- shape(req,['source','receiving','outgoing','returning','budgetV']);
+ shape(req,['source','receiving','outgoing','returning','budgetV','budgetKind']);
+ if(!['magnitude','phasor'].includes(req.budgetKind))fail('BUDGET_KIND');
  pair(req.source);pair(req.receiving);
  const b=rational(req.budgetV);if(b!==null&&cmp(b,zero)<0n)fail('NONNEGATIVE');
  const seen=new Set();
@@ -104,7 +105,10 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
   const agreement=drop===null?'UNKNOWN':compareCoordinates(drop.receivingV,observed.map(rational));
   // Known inconsistent mode or voltage does not become a successful design.
   const checks={path:pathStatus,mode:w.compatibility,agreement,phasorBudget:drop?.phasorBudget??'UNKNOWN',magnitudeBudget:drop?.magnitudeBudget??'UNKNOWN'};
-  reports.push({modes:w.modes,source,observed,paths:diagnostics,drop,checks,verdict:limitConjunction(Object.values(checks)),existenceProven:false})
+  const budget=req.budgetKind==='magnitude'?checks.magnitudeBudget:checks.phasorBudget;
+  const conditionalVerdict=limitConjunction([checks.path,checks.agreement,budget]);
+  reports.push({modes:w.modes,source,observed,paths:diagnostics,drop,checks,budgetKind:req.budgetKind,conditionalVerdict,
+   verdict:limitConjunction([conditionalVerdict,checks.mode]),existenceProven:false})
  });
  const vs=reports.map(x=>x.verdict);
  return {profile,mode,worlds:reports,verdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',

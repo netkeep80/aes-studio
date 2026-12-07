@@ -52,7 +52,7 @@ function simple(){
 }
 const def=['conductorTypes','Cu4'],entry=(definition,kind,value,when={})=>({definition,kind,value,when,source:'SYN'});
 const model=(profile,value)=>({profile,impedances:{[key(def)]:entry(def,'perM',value)}});
-const request=(S,L,a,b,budgetV)=>({source:S,receiving:L,outgoing:a,returning:b,budgetV});
+const request=(S,L,a,b,budgetV,budgetKind='magnitude')=>({source:S,receiving:L,outgoing:a,returning:b,budgetV,budgetKind});
 const req=request([['S','p'],['S','n']],[['L','p'],['L','n']],[['external','P']],[['external','N']],3),d= simple(),m=model('dc-test',[r(1,100),0]);
 const mut=(p,f)=>{const x=clone(p);f(x);return x};
 const one=(p,s,q,m,c=new Map())=>evaluatePath(p,s,q,m,c).worlds[0];
@@ -103,5 +103,16 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B1-07 portable immutable calculation',()=>{
   const p=db.readState(reopened,gen.head,'/projects/P'),before=key(p);eq(one(p,'D',req,m),one(d,'D',req,m));assert.equal(key(p),before);assert.equal(evaluatePath(p,'D',req,m).completeElectricalAssessment,false)
  });
- assert.equal(n,7);console.log('S5-C2B1 7/7 PASS')
+ test('S5C2B1-08 chosen budget metric and conditional status',()=>{
+  const p=mut(d,p=>{p.conductors.P.lengthM=1;p.conductors.N.lengthM=1;
+   p.scenarios.A={profile:'ac',topologyComplete:true,injectionsComplete:true,
+    injectionsA:Object.fromEntries(Object.entries(p.scenarios.D.injectionsMa).map(([k,v])=>[k,{terminal:v.terminal,value:[v.value>0?5:-5,0]}])),
+    voltages:{S:{ends:[['S','p'],['S','n']],value:[100,0]},L:{ends:[['L','p'],['L','n']],value:[100,-10]}}}});
+  const z=model('ac',[0,1]),q=mut(req,q=>q.budgetV=1);
+  const x=one(p,'A',q,z);eq(x.drop.differenceV,[r(0),r(10)]);assert.equal(x.checks.agreement,'PASS');
+  assert.equal(x.checks.magnitudeBudget,'PASS');assert.equal(x.checks.phasorBudget,'FAIL');assert.equal(x.conditionalVerdict,'PASS');assert.equal(x.verdict,'UNKNOWN');
+  const y=one(p,'A',mut(q,q=>q.budgetKind='phasor'),z);assert.equal(y.conditionalVerdict,'FAIL');assert.equal(y.verdict,'FAIL');
+  bad(()=>one(p,'A',mut(q,q=>q.budgetKind='both'),z),/BUDGET_KIND/)
+ });
+ assert.equal(n,8);console.log('S5-C2B1 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
