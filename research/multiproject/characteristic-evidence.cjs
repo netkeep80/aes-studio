@@ -1,6 +1,6 @@
 'use strict';
 // Finite C1A: conditional exact rating evidence, not an electrical safety certificate.
-const {createHash}=require('node:crypto'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const db=require('./subject-runtime.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {obliqueNorm}=require('./multipole-witness.cjs');
@@ -71,7 +71,7 @@ function claimDigest(p,address,id){
 function digest(claim){
  db.assertJson(claim);
  const canonical=JSON.stringify(claim,(_,v)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
- return createHash('sha256').update(canonical,'utf8').digest('hex')
+ return db.digestSha256(canonical)
 }
 // Independent admission domains; never trust a digest from the project itself.
 function parameterClaimKey(kind,profileId,address){

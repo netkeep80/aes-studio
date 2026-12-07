@@ -84,11 +84,25 @@ function boundaries(p){
  for(const [k,n] of dict(p.nodes))walk([k],n.type);
  return m
 }
-function analyze(p,scenario,choices=new Map(),onEvidence=null,carrierMetadata=false){
- const q=project(p,carrierMetadata),s=get(p.scenarios,scenario),graphs=[];
+// Common structural/observation preparation. Structural admission has no selected
+// electrical scenario: use a fresh, detached null-profile probe only to obtain
+// the existing physical carrier and all terminal identities. Never persist it.
+function prepare(p,scenario,choices,carrierMetadata,structural=false){
+ const q=project(p,carrierMetadata),graphs=[];
+ if(structural){
+  scenario='@structural';while(own(q.scenarios,scenario))scenario+='~';
+  Object.defineProperty(q.scenarios,scenario,{value:{profile:null,topologyComplete:false,injectionsComplete:false,injectionsMa:{},voltages:{}},enumerable:true,writable:true,configurable:true})
+ }else get(p.scenarios,scenario);
  const physical=geometry(q,scenario,choices,(assignment,g)=>graphs.push({assignment,g}));
  if(!graphs.length)fail('GRAPH');
- const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)])),e=ev.get(scenario);
+ const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)]));
+ return {physical,graphs,vertices,ev}
+}
+function validateElectrical(p,carrierMetadata=false){
+ return prepare(p,null,new Map(),carrierMetadata,true).physical
+}
+function analyze(p,scenario,choices=new Map(),onEvidence=null,carrierMetadata=false){
+ const {physical,graphs,vertices,ev}=prepare(p,scenario,choices,carrierMetadata),s=get(p.scenarios,scenario),e=ev.get(scenario);
  if(e===null)fail('ELECTRICAL_PROFILE');
  const dc=e.mode==='DC',ac3=e.mode==='AC3',b=boundaries(p),vs=[0,1].map(i=>voltageAxis(e,vertices,i));
  const worlds=graphs.map(({assignment,g},index)=>{
@@ -113,4 +127,4 @@ function analyze(p,scenario,choices=new Map(),onEvidence=null,carrierMetadata=fa
  const x=worlds.map(w=>w.compatibility);
  return {profile:s.profile,mode:e.mode,...(ac3?{basis:'1,omega; omega=(-1+j*sqrt(3))/2'}:{}),frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
 }
-module.exports={analyze};
+module.exports={analyze,validateElectrical};

@@ -1,0 +1,70 @@
+'use strict';
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const {fixture}=require('./studio5-fixture.cjs'),{clone}=require('../research/multiproject/hybrid-witness.cjs');
+const {assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
+const {admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject}=require('./studio5-gate.cjs');
+const key=JSON.stringify,eq=assert.deepEqual,mut=(p,fn)=>{const q=clone(p);fn(q);return q};
+const p=fixture(),before=key(p),choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
+const empty={format:p.format,name:'Пустой проект',profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},cableTypes:{},sources:{},initial:{}};
+let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
+(async()=>{
+ test('S6B-01 structural admission is not a physical PASS',()=>{
+  eq(admitProject(p),true);eq(assessProject(p,'M2',choices).verdict,'FAIL');
+  eq(admitProject(mut(p,q=>q.cables.C0.lengthM=null)),true);eq(key(p),before)
+ });
+ test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
+  eq(admitProject(empty),true);eq(admitCollection({}),true);
+  const x=mut(p,q=>q.scenarios={}),snap=key(x);eq(admitProject(x),true);eq(key(x),snap);
+  const z=mut(p,q=>q.scenarios['@structural']=clone(q.scenarios.M1)),saved=key(z);eq(admitProject(z),true);eq(key(z),saved)
+ });
+ test('S6B-03 full structural links, unused types and cable ownership',()=>{
+  assert.throws(()=>admitProject(mut(p,q=>q.conductors.WP0.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
+  assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Unused={ports:{},terminals:{},parts:{x:{type:'Unused'}}})),/TYPE_CYCLE/);
+  assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate=clone(q.conductors.WP0))),/CORE_COLLISION/);
+  assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes.XC.target=['internalCable','X','H','absent'])),/REFERENCE|ROUTE_TARGET/);
+  assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Cross.fixed.F0.limits.L1.profile='Missing')),/REFERENCE/)
+ });
+ test('S6B-04 every scenario including AC observations and sectional conditions',()=>{
+  const q=mut(p,x=>{
+   x.profiles.ac={currentKind:'AC1',description:'Контрольный AC1',source:'synthetic',frequencyHz:50};
+   x.profiles.three={currentKind:'AC3',description:'Контрольный AC3',source:'synthetic',frequencyHz:50};
+   for(const [id,profile] of [['AC','ac'],['T','three']])x.scenarios[id]={profile,topologyComplete:false,injectionsComplete:false,injectionsA:{S:{terminal:['S','BAT+'],value:[1,null]}},voltages:{}}
+  });
+  eq(admitProject(q),true);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA.S.terminal=['S','missing'])),/ELECTRICAL_TERMINAL/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA.S.value=[1])),/AC_PHASOR/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.C0.target=['cable','missing'])),/CONDITION_TARGET|REFERENCE/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.section={target:['terminal','S','BAT+'],sectionMm2:999})),/SECTION_CONFLICT/)
+ });
+ test('S6B-05 strict JSON and project-local identity',()=>{
+  const valid=key({projects:Object.fromEntries([['__proto__',p]])}),x=parseProject(valid);eq(x.id,'__proto__');eq(x.project,p);
+  for(const raw of ['{"projects":{"A":{},"A":{}}}','{"projects":{"A":{},"\\u0041":{}}}'])assert.throws(()=>parseProject(raw),/duplicate/i);
+  assert.throws(()=>parseProject(key({projects:{P:p,Q:p}})),/PROJECT_ENVELOPE/);
+  assert.throws(()=>parseProject(key({projects:{P:{...p,format:'AES/2'}}})),/FORMAT/);
+  assert.throws(()=>admitCollection({'':p}),/DICT/);
+  assert.throws(()=>admitProject({...p,name:undefined}),/JSON|undefined/i)
+ });
+ const peer=mut(p,q=>q.cables.C0.lengthM=7),root={entry:null,settings:{display:'synthetic'},library:{},projects:Object.fromEntries([['P/1~x',p],['__proto__',peer]])},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
+ let head=g.head,calls=0;
+ const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
+ const view=await readView(api),oldSnapshot=db.snapshot(store),oldRev=db.revision(store),bad=mut(p,q=>{q.name='Не сохранять';q.conductors.WP0.ends[0]=['Missing','x']});
+ await assert.rejects(replaceProject(api,view,'P/1~x',bad),/REFERENCE|SCOPE/);
+ test('S6B-06 invalid detached replacement rejected before any transaction',()=>{
+  eq(calls,0);eq(head,g.head);eq(db.revision(store),oldRev);eq(db.snapshot(store),oldSnapshot);eq(db.readState(store,head),root)
+ });
+ const good=mut(p,q=>{q.name='Принятая правка';q.cables.C0.lengthM=3}),ops=planReplacement(view,'P/1~x',good);
+ test('S6B-07 guard and detached values',()=>{
+  eq(ops.map(v=>[v.op,v.path]),[['test','/projects/P~11~0x'],['replace','/projects/P~11~0x']]);
+  const x=mut(good,q=>q.name='Другой снимок'),copy=planReplacement(view,'P/1~x',x);x.name='Изменено позже';eq(copy[1].value.name,'Другой снимок')
+ });
+ const result=await replaceProject(api,view,'P/1~x',good),saved=db.snapshot(store),expected=db.patch(root,ops);
+ await assert.rejects(replaceProject(api,view,'P/1~x',p),/STALE_PROJECT_VIEW/);
+ await assert.rejects(db.preparePatch(store,head,ops));
+ const historical=db.adoptStore(saved);assert.equal((await db.openDatabase(historical,g.head)).status,'complete');
+ test('S6B-08 one native commit, peer and history preserved',()=>{
+  eq(calls,1);eq(result.head,head);assert.notEqual(head,g.head);eq(db.storeInfo(store).count,2);
+  eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
+  eq(db.readState(historical,g.head),root);eq(key(p),before)
+ });
+ assert.equal(n,8);console.log('S6-B native subject gate 8/8 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});

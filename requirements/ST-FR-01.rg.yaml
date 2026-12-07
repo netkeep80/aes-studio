@@ -22,3 +22,27 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s2-final-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-entry.mjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-bundle.cjs"

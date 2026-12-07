@@ -1,10 +1,10 @@
 'use strict';
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
-const assert=require('node:assert/strict');
-const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const assert=require.main===module?require('node:assert/strict'):null;
+const db=require('./subject-runtime.cjs');
 const {report}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
-const F=require('./characteristics-project.json'), old=require('./port-project.json');
+const F=(require.main===module?require('./characteristics-project.json'):null), old=(require.main===module?require('./port-project.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -157,7 +157,7 @@ function references(kind,v){
  }
  return out
 }
-function equal(a,b,kind){const norm=v=>{const x=clone(v);if(kind==='moduleTypes')for(const p of Object.values(x.ports))p.sort();return x};try{assert.deepEqual(norm(a),norm(b));return true}catch{return false}}
+function equal(a,b,kind){const norm=v=>{const x=clone(v);if(kind==='moduleTypes')for(const p of Object.values(x.ports))p.sort();return x};const aStrict=require('node:assert/strict');try{aStrict.deepEqual(norm(a),norm(b));return true}catch{return false}}
 function include(local,source,kind,root){return planDefinitions(local,source,kind,root,{kinds,blank,validate:p=>run(p,null),refs:references,equal})}
 function apply(m,p,id){
  const x=clone(m);if(own(x.cables,id))fail('INSTANCE_OCCUPIED');

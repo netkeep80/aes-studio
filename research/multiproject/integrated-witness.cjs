@@ -1,8 +1,8 @@
 'use strict';
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
-const assert=require('node:assert/strict'), db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
-const F=require('./integrated-project.json'), key=JSON.stringify, clone=x=>JSON.parse(key(x)), own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
+const F=(require.main===module?require('./integrated-project.json'):null), key=JSON.stringify, clone=x=>JSON.parse(key(x)), own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
 const dict=x=>{if(!obj(x)||Object.keys(x).some(k=>!k.length))fail('DICT');return Object.entries(x)};

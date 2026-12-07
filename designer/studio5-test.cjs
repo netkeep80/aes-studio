@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 (async()=>{
  const {readProjects,renameOperations,renameProject}=await import('./studio5-entry.mjs');
- const projects=Object.fromEntries([['P/2~x',{format:'AES/research-s5-c1b',name:'Одинаковое',nodes:{X:1}}],['__proto__',{format:'AES/research-s5-c1b',name:'Одинаковое',nodes:{X:2}}]]);
+ const {fixture}=require('./studio5-fixture.cjs'),p=fixture(),q=fixture();p.name=q.name='Одинаковое';q.cables.C0.lengthM=7;
+ const projects=Object.fromEntries([['P/2~x',p],['__proto__',q]]);
  const root={entry:null,settings:{},library:{},projects},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
  let head=g.head,calls=0;
  const api={getHead:async()=>head,read:async pointer=>db.readState(store,head,pointer),patch:async ops=>{calls++;const r=await db.preparePatch(store,head,ops);head=db.commit(store,r.stage);return {head}}};
@@ -16,6 +17,6 @@ const assert=require('node:assert/strict'),db=require(require('node:path').resol
  const saved=db.snapshot(store);await assert.rejects(db.preparePatch(store,head,renameOperations(view,'P/2~x','Устарело')));assert.deepEqual(db.snapshot(store),saved);
  const historical=db.adoptStore(saved);assert.equal((await db.openDatabase(historical,g.head)).status,'complete');assert.deepEqual(db.readState(historical,g.head),root);
  assert.notDeepEqual(old,saved);assert.equal(db.storeInfo(store).count,2);
- await assert.rejects(readProjects({getHead:async()=>head,read:async()=>({P:{format:'AES/2',name:'старый'}})}),/Неподдерживаемый/);
+ await assert.rejects(readProjects({getHead:async()=>head,read:async()=>({P:{format:'AES/2',name:'старый'}})}),/FORMAT/);
  console.log('S6-A native guarded rename and historical identity PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

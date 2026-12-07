@@ -1,7 +1,7 @@
 'use strict';
 // Finite structural and observation witness, not a simulator or solver.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {run}=require('./characteristics-witness.cjs'),F=require('./hybrid-project.json');
+const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
+const {run}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-project.json'):null);
 const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}

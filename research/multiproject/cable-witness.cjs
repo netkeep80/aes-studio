@@ -1,7 +1,7 @@
 'use strict';
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {inspect,withinCurrent}=require('./integrated-witness.cjs'),F=require('./cable-project.json');
+const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
+const {inspect,withinCurrent}=require('./integrated-witness.cjs'),F=(require.main===module?require('./cable-project.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
