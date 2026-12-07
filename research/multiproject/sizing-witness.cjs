@@ -96,4 +96,4 @@ function choose(candidates){
   minimality:first<0?'UNKNOWN':xs.slice(0,first).every(x=>x.verdict==='FAIL')?'PASS':'UNKNOWN',
   verdict:first>=0?'PASS':xs.length&&xs.every(x=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,scope:'declared-candidate-set'}
 }
-module.exports={voltageDrop,coordinate,choose,magnitudeDifference};
+module.exports={voltageDrop,coordinate,choose,magnitudeDifference,checkMagnitude};

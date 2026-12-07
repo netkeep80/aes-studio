@@ -202,3 +202,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/alternative-sizing-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C2B2B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/protection-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/protection-test.cjs"
