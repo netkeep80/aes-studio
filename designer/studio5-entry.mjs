@@ -49,7 +49,7 @@ export async function main(db,mount){
  async function load(){
   busy=true;controls();
   try{const next=await readProjects(db);view=next;render();status.textContent='Ревизия: '+view.head}
-  catch(e){status.textContent=String(e.message||e)}
+  catch(e){view=null;id=null;select.replaceChildren();show();status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
  }
  select.onchange=()=>{

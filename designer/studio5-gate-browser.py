@@ -101,5 +101,69 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-name")).to_have_value("Контрольный проект")
     assert not errors,errors
     print("S6B-BROWSER-04 exact root, historical IDH and offline reopen PASS")
-    print("S6-B browser subject gate 4/4 PASS")
+    # Build two independent, authenticated /5 carriers through the released
+    # platform API. The subject gate is deliberately bypassed ONLY to prepare
+    # the negative opening fixture and to install the test entry probe.
+    def variant(name,operations):
+        info=page.evaluate("""async ({raw,current,operations})=>{
+          const db=HTML_DBMS,s=db.parseStore(raw);
+          if((await db.openDatabase(s,current)).status!=='complete')throw Error('fixture base');
+          const stage=await db.preparePatch(s,current,operations);
+          const head=db.commit(s,stage.stage);db.publish(s,head);
+          return {head,store:JSON.stringify(db.snapshot(s))}
+        }""",{"raw":store,"current":current,"operations":operations})
+        html=saved.read_text(encoding="utf-8")
+        data=info["store"].replace("<","\\u003c")
+        path=Path(tmp)/name
+        path.write_text(re.sub(r'(<script id="db-store" type="application/json">)[\s\S]*?(</script>)',lambda m:m.group(1)+data+m.group(2),html,count=1),encoding="utf-8")
+        return path,info["head"]
+    invalid,invalid_head=variant("invalid.html",[{"op":"replace","path":"/projects/P~12~0x/conductors/WP0/ends/0","value":["Missing","x"]}])
+    page.goto(invalid.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    assert page.locator("#head").input_value()==invalid_head
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    frame=page.frame_locator("#entry-area iframe")
+    expect(frame.locator("#studio-status")).to_contain_text(re.compile(r'PROJECT "P/2~x": .*?(REFERENCE|SCOPE)'),timeout=20000)
+    expect(frame.locator("#studio-project").locator("option")).to_have_count(0)
+    expect(frame.locator("#studio-rename")).to_be_disabled()
+    expect(frame.locator("#studio-apply-json")).to_be_disabled()
+    assert page.locator("#head").input_value()==invalid_head
+    print("S6B-BROWSER-05 reject authenticated carrier with invalid peer PASS")
+    # Same shared gate and real RPC: commit once, retain the previous view and
+    # attempt a second write from it. The probe is NOT in the production entry.
+    # Load saved good carrier to construct the independent fixture.
+    page.goto(saved.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    assert page.locator("#head").input_value()==current
+    probe="""
+export async function gateProbe(db,mount){
+ const status=document.createElement('p');status.id='probe-status';mount.append(status);
+ const view=await readProjects(db),q={...view.projects['P/2~x'],name:'Новая ревизия'};
+ await gate.replaceProject(db,view,'P/2~x',q);
+ const after=await db.getHead();
+ try{await gate.replaceText(db,view,'P1',JSON.stringify({...view.projects.P1,name:'Устаревшая правка'}));status.textContent='UNEXPECTED_WRITE'}
+ catch(e){status.textContent=e.message+' '+after+' '+await db.getHead()}
+}
+"""
+    probe_entry=dict(result["after"]["entry"])
+    probe_entry["source"]+=probe
+    probe_entry["export"]="gateProbe"
+    probe_file,probe_head=variant("probe.html",[{"op":"replace","path":"/entry","value":probe_entry}])
+    page.goto(probe_file.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    assert page.locator("#head").input_value()==probe_head
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+    page.locator("#tx-confirm").click()
+    new_head=page.locator("#head").input_value()
+    assert new_head!=probe_head
+    frame=page.frame_locator("#entry-area iframe")
+    expect(frame.locator("#probe-status")).to_have_text("STALE_PROJECT_VIEW "+new_head+" "+new_head,timeout=20000)
+    expect(page.locator("#tx-preview")).not_to_be_visible()
+    assert page.locator("#head").input_value()==new_head
+    assert not errors,errors
+    print("S6B-BROWSER-06 real RPC stale view after one commit PASS")
+    print("S6-B browser subject gate 6/6 PASS")
     browser.close()
