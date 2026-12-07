@@ -225,8 +225,9 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   eq(alts(altP,altM,Object.fromEntries(Object.entries(candidates).reverse())),alts())
  });
  const altStore=db.newStore(),altGen=await db.genesis(altStore,{entry:null,settings:{},library:{},projects:{P:altP}},{publish:true});db.commit(altStore,altGen.stage);
+ const altReopened=db.adoptStore(db.snapshot(altStore));assert.equal((await db.openDatabase(altReopened,altGen.head)).status,'complete');
  test('S5C2B2B2-23 alternatives after independent /5 reopen',()=>{
-  const reopened=db.adoptStore(db.snapshot(altStore)),p=db.readState(reopened,altGen.head,'/projects/P');eq(alts(p),alts())
+  const p=db.readState(altReopened,altGen.head,'/projects/P');eq(alts(p),alts())
  });
  assert.equal(n,23);console.log('S5-C2B2B2 preliminary 23/23 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
