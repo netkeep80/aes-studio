@@ -30,3 +30,11 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/physical-rating-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/subject-runtime.cjs"

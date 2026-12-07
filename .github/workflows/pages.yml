@@ -58,6 +58,7 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
           "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/studio5.html" "$(python3 designer/build.py --version)"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/studio5.html"
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

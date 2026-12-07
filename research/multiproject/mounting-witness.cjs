@@ -1,7 +1,7 @@
 'use strict';
 // Separate mountability and observed endpoint evidence from the design graph.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs'),F=require('./mounting-project.json');
+const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
+const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./mounting-project.json'):null);
 const key=JSON.stringify,sort=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 function path(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('MOUNT_ADDRESS');return a}
 function relative(p,t,a){path(a);for(const k of a.slice(0,-1))t=get(p.moduleTypes,get(t.parts||{},k).type);get(t.terminals,a.at(-1))}

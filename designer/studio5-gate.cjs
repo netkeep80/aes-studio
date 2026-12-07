@@ -1,7 +1,6 @@
 'use strict';
-// Native subject boundary for the target Studio. The browser port must reuse
-// these same rules, not invent a second JSON schema or a patch interpreter.
-const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+// Shared subject boundary: native and browser use this exact implementation.
+const db=require('../research/multiproject/subject-runtime.cjs');
 const {validateProject}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const pointer=id=>'/projects/'+id.replace(/~/g,'~0').replace(/\//g,'~1');
@@ -43,4 +42,8 @@ async function replaceProject(api,view,id,candidate){
  if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
  return api.patch(ops)
 }
-module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject};
+async function replaceText(api,view,id,raw){
+ if(typeof raw!=='string')fail('PROJECT_TEXT');
+ return replaceProject(api,view,id,db.parseJson(raw))
+}
+module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText};

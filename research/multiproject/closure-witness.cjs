@@ -1,7 +1,7 @@
 'use strict';
 // B2c.2: bounded dictionary closure and native admission witness.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {inspect}=require('./integrated-witness.cjs'), F=require('./integrated-project.json'), L=require('./integrated-library.json');
+const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
+const {inspect}=require('./integrated-witness.cjs'), F=(require.main===module?require('./integrated-project.json'):null), L=(require.main===module?require('./integrated-library.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const get=(o,k)=>{if(typeof k!=='string'||!own(o,k))fail('REFERENCE '+String(k));return o[k]};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -27,7 +27,7 @@ function refs(kind,value){
  }
  return out
 }
-function equivalent(a,b){try{assert.deepEqual(a,b);return true}catch{return false}}
+function equivalent(a,b){const aStrict=require('node:assert/strict');try{aStrict.deepEqual(a,b);return true}catch{return false}}
 function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs,equal=equivalent}){
  // Explicit profile-specific references and admission, one collision planner.
  validate(local);

@@ -9,12 +9,12 @@ assert.match(version,/^2\.2\.\d+$/);
 const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
 assert.equal(createHash('sha256').update(base).digest('hex'),'c95a54b65263cf2f6127b17eab629c07b1b52d25b692c0a631088c66fcb0fd2a');
 const {clone}=require('../research/multiproject/hybrid-witness.cjs'),{assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
-const {fixture}=require('./studio5-fixture.cjs'),{admitCollection}=require('./studio5-gate.cjs');
+const {fixture}=require('./studio5-fixture.cjs'),{admitCollection}=require('./studio5-gate.cjs'),{bundle}=require('./studio5-bundle.cjs');
 async function main(){
  const p=fixture(),q=clone(p),z=clone(p);q.cables.C0.lengthM=3;z.name='Третий проект';z.cables.C0.lengthM=7;
  const choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
  for(const x of [p,q,z])assessProject(x,'M2',choices);
- const source=fs.readFileSync(path.join(__dirname,'studio5-entry.mjs'),'utf8').replace('/*{{VERSION}}*/',version);
+ const source=bundle(platform,version);
  const S={entry:{type:'application/javascript',export:'main',source},settings:{display:'synthetic'},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)}},projects:Object.fromEntries([['P1',p],['P/2~x',q],['__proto__',z]])};
  admitCollection(S.projects);
  const store=db.newStore(),g=await db.genesis(store,S,{publish:true,timestamp:'2026-01-01T00:00:00.000Z'});db.commit(store,g.stage);

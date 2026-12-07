@@ -46,3 +46,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-gate-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-bundle.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/subject-runtime.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-browser.py"

@@ -1,9 +1,9 @@
 'use strict';
 // Finite witness: local parameter substitution, simultaneous reset, contact evidence.
 // Does not solve or certify the electrical network.
-const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {admit,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv}=require('./hybrid-witness.cjs');
-const {run}=require('./characteristics-witness.cjs'),F=require('./hybrid-b-project.json');
+const {run}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-b-project.json'):null);
 const key=JSON.stringify;
 const {serial,rational}=require('./hybrid-arithmetic.cjs');
 function getType(p,path){let t=get(p.moduleTypes,get(p.nodes,path[0]).type);for(const k of path.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);return t}
