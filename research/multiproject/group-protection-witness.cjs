@@ -6,8 +6,9 @@ const {rat,rational,serial,zero,add,sub,mul,div,cmp}=require('./hybrid-arithmeti
 const {assessProject}=require('./physical-rating-witness.cjs');
 const {evaluatePath}=require('./physical-sizing-witness.cjs');
 const {magnitudeEvidence}=require('./characteristic-evidence.cjs');
-const {limitConjunction}=require('./characteristics-witness.cjs');
-const {cutReach}=require('./protection-witness.cjs');
+const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
+const {cutReach,number,interval,cap,within}=require('./protection-witness.cjs');
+const {checkMagnitude}=require('./sizing-witness.cjs');
 const {isDeepStrictEqual}=require('node:util');
 const key=JSON.stringify,sorted=xs=>[...xs].sort();
 function address(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('GROUP_ADDRESS');return key(a)}
@@ -229,6 +230,98 @@ function evaluateAC3Faults(p,scenario,req,model,choices=new Map(),admittedRows=n
  });
  return {profile,worlds,rolePoles:Object.fromEntries(roles.map(k=>[k,rolePoles[k]===null?null:JSON.parse(rolePoles[k])])),physicalRatingVerdict:groupResult.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-ac3-two-terminal-fault-cases'}
 }
+// Parameter-only guarantees: a manufacturer-style upper bound is not a
+// measured outcome, and a prospective RMS current is not let-through energy.
+const sq=x=>x===null?null:mul(x,x);
+const sqInterval=v=>interval(v).map(sq);
+const faultNames=[...pairs,'ABC'];
+function guaranteeWhen(w,installation=false){
+ shape(w,[],installation?['ambientC','installation']:['ambientC']);
+ if(Object.hasOwn(w,'ambientC')&&(!Array.isArray(w.ambientC)||w.ambientC.length!==2||w.ambientC.some(x=>!Number.isFinite(x))||w.ambientC[0]>w.ambientC[1]))fail('GUARANTEE_CONDITION');
+ if(Object.hasOwn(w,'installation')&&(typeof w.installation!=='string'||!w.installation.length))fail('GUARANTEE_CONDITION')
+}
+function validateGroupProtection(p,profile,m){
+ db.assertJson(m);shape(m,['profile','devices','thermal','conditions']);
+ if(m.profile!==profile)fail('GUARANTEE_PROFILE');
+ const synthetic=id=>{if(get(p.sources,id).kind!=='synthetic')fail('GUARANTEE_SOURCE')};
+ for(const [type,dev] of dict(m.devices)){
+  get(p.moduleTypes,type);shape(dev,['source','nominalA','cases']);synthetic(dev.source);number(dev.nominalA,true);
+  for(const [id,c] of dict(dev.cases)){
+   if(!faultNames.includes(id))fail('GUARANTEE_CASE');
+   shape(c,['breakingCapacityA','maxVoltageV','bandA','maxClearS','energyUpperA2s','when']);
+   number(c.breakingCapacityA,true);number(c.maxVoltageV,true);interval(c.bandA);number(c.maxClearS,true);number(c.energyUpperA2s);guaranteeWhen(c.when)
+  }
+ }
+ for(const [id,row] of dict(m.thermal)){
+  shape(row,['definition','source','k','maxDurationS','when']);synthetic(row.source);
+  if(address(row.definition)!==id||row.definition.length!==2||row.definition[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
+  get(p.conductorTypes,row.definition[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
+  if(duration!==null&&cmp(duration,rat(5n))>0n)fail('ADIABATIC_DURATION');
+  guaranteeWhen(row.when,true)
+ }
+ for(const [id,c] of dict(m.conditions)){
+  if(!faultNames.includes(id))fail('GUARANTEE_CASE');
+  shape(c,['requiredClearS','recoveryVoltageV']);number(c.requiredClearS,true);interval(c.recoveryVoltageV)
+ }
+}
+function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
+ const profile=evaluation.profile;
+ validateGroupProtection(p,profile,m);
+ const physical=new Map();
+ assessProject(p,scenario,choices,admittedRows,({result})=>physical.set(key(Object.entries(result.modes).sort()),result));
+ const worlds=evaluation.worlds.map(w=>{
+  const result=physical.get(key(Object.entries(w.modes).sort()));if(!result)fail('FAULT_WORLD_IDENTITY');
+  const type=w.group.poles[0].definition[1],dev=Object.hasOwn(m.devices,type)?m.devices[type]:null;
+  const loads=Object.fromEntries(w.group.poles.map(v=>[key(v.contact),dev===null?'UNKNOWN':checkMagnitude('AC3',v.current,dev.nominalA)]));
+  const cases={...w.cases,...(w.balanced?{ABC:w.balanced}:{})};
+  const rows=Object.fromEntries(Object.entries(cases).map(([id,f])=>{
+   const c=dev!==null&&Object.hasOwn(dev.cases,id)?dev.cases[id]:null,conditions=Object.hasOwn(m.conditions,id)?m.conditions[id]:null;
+   const applicable=c!==null&&f.contacts.every(a=>applicability({profile,when:c.when},profile,get(result.checks,key(a)).environment)===true);
+   const vMax=applicable?number(c.maxVoltageV,true):null;
+   // The device voltage rating must cover both the declared nominal source
+   // voltage of this fault kind and an independent recovery-stress envelope.
+   const amplitude=interval(req.phaseV);
+   const voltage2=amplitude.map(x=>x===null?null:mul(sq(x),rat(id.includes('N')?1n:3n)));
+   const voltage=limitConjunction([cap(voltage2,sq(vMax)),cap(conditions===null?[null,null]:interval(conditions.recoveryVoltageV),vMax)]);
+   const e=f.prospectiveFault,range=[number(e.minSquare),number(e.maxSquare)];
+   const eligible=applicable&&voltage==='PASS';
+   const capacity=eligible?cap(range,sq(number(c.breakingCapacityA,true))):'UNKNOWN';
+   const band=eligible&&e.definedThroughout?within(range,sqInterval(c.bandA)):'UNKNOWN';
+   const guaranteed=f.calculation==='PASS'&&f.placement==='PASS'&&capacity==='PASS'&&band==='PASS';
+   const time=guaranteed?number(c.maxClearS,true):null,energy=guaranteed?number(c.energyUpperA2s):null;
+   const clearing=cap([null,time],conditions===null?null:number(conditions.requiredClearS,true));
+   const paths=[...id].flatMap(role=>get(req.paths,role)),targets=[];
+   for(const a of paths){
+    // Selected group contacts are covered by the group interruption claim.
+    if(f.contacts.some(k=>key(k)===key(a)))continue;
+    let limit=null,verdict='UNKNOWN';
+    const row=Object.hasOwn(result.checks,key(a))?result.checks[key(a)]:null;
+    const def=row?.definition,th=def&&Object.hasOwn(m.thermal,key(def))?m.thermal[key(def)]:null;
+    // R8 admits only individually defined external wires, not cable assemblies
+    // or other conductive device sections with no short-circuit witness.
+    if(guaranteed&&a[0]==='external'&&def?.[0]==='conductorTypes'&&th&&applicability({profile,when:th.when},profile,row.environment)===true){
+     const duration=number(th.maxDurationS,true),k=number(th.k,true),section=number(get(p.conductorTypes,def[1]).sectionMm2,true);
+     if(time!==null&&duration!==null&&cmp(time,duration)<=0n&&k!==null&&section!==null){
+      limit=sq(mul(k,section));verdict=cap([null,energy],limit)
+     }
+    }
+    targets.push([key(a),{address:a,definition:def??null,energyLimitA2s:serial(limit),verdict}])
+   }
+   const thermal=limitConjunction(targets.map(([,v])=>v.verdict));
+   const checks={placement:f.placement,calculation:f.calculation,voltage,breakingCapacity:capacity,faultBand:band,clearing,thermal};
+   return [id,{checks,clearTimeUpperS:serial(time),energyUpperA2s:serial(energy),targets:Object.fromEntries(targets),conditionalVerdict:limitConjunction(Object.values(checks))}]
+  }));
+  const missing=faultNames.filter(k=>!Object.hasOwn(rows,k));
+  const coverage=missing.length?'UNKNOWN':'PASS';
+  const conditionalVerdict=limitConjunction([w.conditionalVerdict,coverage,...Object.values(loads),...Object.values(rows).map(x=>x.conditionalVerdict)]);
+  return {modes:w.modes,deviceType:type,loads,cases:rows,missing,coverage,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
+ });
+ const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
+ return {worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,scope:'conditional-ac3-parameter-guarantees'}
+}
+function evaluateAC3Protection(p,scenario,req,model,protection,choices=new Map(),admittedRows=new Map()){
+ return applyGroupProtection(p,scenario,req,evaluateAC3Faults(p,scenario,req,model,choices,admittedRows),protection,choices,admittedRows)
+}
 // Deliberately narrow replacement: a leaf with exactly the same structural
 // interface, behavior, mounting and terminal-admission rules. Only limit rows
 // and separately bound impedance evidence may differ.
@@ -238,7 +331,7 @@ function replacementSkeleton(t){
  for(const rows of [q.terminals,q.insulation,q.behavior?.contacts])for(const v of Object.values(rows||{}))delete v.limits;
  return q
 }
-function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new Map(),admittedRows=new Map()){
+function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new Map(),admittedRows=new Map(),protection=null){
  db.assertJson(p);db.assertJson(candidates);
  const entries=dict(candidates).sort(([a],[b])=>a<b?-1:a>b?1:0);
  if(!entries.length||entries.length>64)fail('DEVICE_ALTERNATIVE_COUNT');
@@ -255,14 +348,17 @@ function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new 
   const q=clone(p);q.nodes[node].type=c.type;
   // Do not copy impedance rows or use a cached electrical report.
   const evaluation=c.type===original?baseline:evaluateAC3Faults(q,scenario,req,model,choices,admittedRows);
+  const protectedResult=protection===null?null:applyGroupProtection(q,scenario,req,evaluation,protection,choices,admittedRows);
+  const byMode=new Map((protectedResult?.worlds||[]).map(w=>[key(Object.entries(w.modes).sort()),w]));
   const worlds=evaluation.worlds.map(w=>{
-   const checks={faults:w.conditionalVerdict,attachments:w.group.attachmentVerdict,ratings:w.group.physicalRatingVerdict};
+   const pr=byMode.get(key(Object.entries(w.modes).sort()));
+   const checks={faults:w.conditionalVerdict,attachments:w.group.attachmentVerdict,ratings:w.group.physicalRatingVerdict,...(pr?{protection:pr.conditionalVerdict}:{})};
    const conditionalVerdict=limitConjunction(Object.values(checks));
-   return {...w,checks,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}
+   return {...w,checks,...(pr?{protection:pr}:{}),conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}
   });
   const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
   alternatives.push([id,{type:c.type,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}])
  }
  return {node:path,originalType:original,baseline,alternatives:Object.fromEntries(alternatives),selected:null,applied:false,verdict:alternatives.every(([,v])=>v.verdict==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-leaf-device-replacements-ac3'}
 }
-module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives};
+module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection};

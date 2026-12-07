@@ -122,4 +122,4 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
  return {profile,mode,worlds:reports,physicalRatingVerdict:physical.verdict,conditionalVerdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   verdict:vs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-pole-fixed-fault-topology'}
 }
-module.exports={evaluateProtection,sourceSet,cutReach};
+module.exports={evaluateProtection,sourceSet,cutReach,number,interval,cap,within};

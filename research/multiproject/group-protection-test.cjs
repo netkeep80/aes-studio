@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -229,5 +229,45 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-23 alternatives after independent /5 reopen',()=>{
   const p=db.readState(altReopened,altGen.head,'/projects/P');eq(alts(p),alts())
  });
- assert.equal(n,23);console.log('S5-C2B2B2 preliminary 23/23 PASS')
+ const caseIds=['AB','AC','AN','BC','BN','CN','ABC'];
+ const guarantee={breakingCapacityA:500,maxVoltageV:250,bandA:i(100,500),maxClearS:r(1,10),energyUpperA2s:10000,when:{}};
+ const protection={profile:'three',devices:Object.fromEntries(['Relay','Slow','Weak'].map(type=>[type,{source:'SYN',nominalA:10,cases:Object.fromEntries(caseIds.map(id=>[id,clone(guarantee)]))}])),
+  thermal:{[key(['conductorTypes','Cu4'])]:{definition:['conductorTypes','Cu4'],source:'SYN',k:100,maxDurationS:5,when:{}}},
+  conditions:Object.fromEntries(caseIds.map(id=>[id,{requiredClearS:r(1,5),recoveryVoltageV:i(120,240)}]))};
+ const prot=(p=altP,m=altM,pr=protection,q=balancedReq)=>evaluateAC3Protection(p,'T',q,m,pr).worlds[0];
+ test('S5C2B2B2-24 group guarantees, independent energy and physical wire limits',()=>{
+  const x=prot();eq(x.conditionalVerdict,'PASS');eq(x.verdict,'UNKNOWN');eq(x.missing,[]);
+  for(const c of Object.values(x.cases)){eq(c.checks,{placement:'PASS',calculation:'PASS',voltage:'PASS',breakingCapacity:'PASS',faultBand:'PASS',clearing:'PASS',thermal:'PASS'});eq(c.clearTimeUpperS,r(1,10));eq(c.energyUpperA2s,r(10000));for(const row of Object.values(c.targets))eq(row.energyLimitA2s,r(160000))}
+  eq(Object.keys(x.cases.ABC.targets).length,6);eq(Object.keys(x.cases.AN.targets).length,4);
+  eq(x.loads[key(['contact','R','KA'])],'PASS')
+ });
+ test('S5C2B2B2-25 guaranteed band, capacity, recovery voltage and no false FAIL',()=>{
+  const z=mut(protection,m=>{m.devices.Relay.cases.ABC.breakingCapacityA=350;m.devices.Relay.cases.AN.bandA=i(201,500);m.conditions.BN.recoveryVoltageV=i(260,270)});
+  const x=prot(altP,altM,z);eq(x.cases.ABC.checks.breakingCapacity,'FAIL');eq(x.cases.ABC.clearTimeUpperS,null);eq(x.cases.AN.checks.faultBand,'UNKNOWN');eq(x.cases.AN.checks.clearing,'UNKNOWN');eq(x.cases.BN.checks.voltage,'FAIL');eq(x.cases.BN.checks.breakingCapacity,'UNKNOWN');eq(x.verdict,'FAIL');
+  const q=mut(balancedReq,q=>q.phaseV=i(90,120)),m=mut(protection,m=>m.devices.Relay.cases.ABC.breakingCapacityA=350);
+  eq(prot(altP,altM,m,q).cases.ABC.checks.breakingCapacity,'UNKNOWN')
+ });
+ test('S5C2B2B2-26 time and energy upper bounds, thermal applicability',()=>{
+  const z=mut(protection,m=>{m.devices.Relay.cases.AN.energyUpperA2s=160001;m.devices.Relay.cases.BN.maxClearS=1;m.devices.Relay.cases.CN.energyUpperA2s=null});
+  const x=prot(altP,altM,z);eq(x.cases.AN.checks.thermal,'UNKNOWN');eq(x.cases.BN.checks.clearing,'UNKNOWN');eq(x.cases.CN.checks.thermal,'UNKNOWN');
+  const m=mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].when={ambientC:[0,40]});
+  eq(prot(altP,altM,m).cases.AN.checks.thermal,'UNKNOWN');
+  const w=mut(protection,m=>m.devices.Relay.cases.AN.when={ambientC:[0,40]});eq(prot(altP,altM,w).cases.AN.checks.voltage,'UNKNOWN');
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].maxDurationS=6)),/ADIABATIC_DURATION/)
+ });
+ test('S5C2B2B2-27 replacement binds guarantees to actual type and current',()=>{
+  const z=mut(protection,m=>{m.devices.Relay.cases.ABC.breakingCapacityA=350;m.devices.Slow.cases.ABC.breakingCapacityA=350;m.devices.Weak.nominalA=5});
+  const x=evaluateDeviceAlternatives(altP,'T',balancedReq,altM,candidates,new Map(),new Map(),z),a=x.alternatives;
+  eq(a.old.worlds[0].protection.cases.ABC.checks.breakingCapacity,'FAIL');eq(a.slow.worlds[0].protection.cases.ABC.checks.breakingCapacity,'PASS');eq(a.weak.worlds[0].protection.loads[key(['contact','R','KA'])],'FAIL');
+  eq(a.unknown.worlds[0].protection.cases.AN.checks.breakingCapacity,'UNKNOWN');eq(x.selected,null);eq(x.applied,false);
+  const m=mut(protection,m=>delete m.devices.Slow);eq(evaluateDeviceAlternatives(altP,'T',balancedReq,altM,{one:{type:'Slow'}},new Map(),new Map(),m).alternatives.one.worlds[0].protection.cases.AN.checks.thermal,'UNKNOWN')
+ });
+ test('S5C2B2B2-28 omissions, incomplete topology and strict parameters',()=>{
+  const q=mut(balancedReq,q=>delete q.balanced);eq(prot(altP,altM,protection,q).coverage,'UNKNOWN');
+  const w=mut(balancedReq,q=>q.complete=false);eq(prot(altP,altM,protection,w).cases.AN.energyUpperA2s,null);
+  const m=mut(protection,m=>delete m.conditions.AN);eq(prot(altP,altM,m).cases.AN.checks.voltage,'UNKNOWN');
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.devices.Relay.cases.AN.energyUpperA2s=-1)),/PROTECTION_NUMBER/);
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.profile='dc-test')),/GUARANTEE_PROFILE/)
+ });
+ assert.equal(n,28);console.log('S5-C2B2B2 preliminary 28/28 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
