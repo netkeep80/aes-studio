@@ -76,4 +76,29 @@ async function submit(api,head,ops){
 async function createProject(api,view,id,name){return submit(api,view.head,planAddition(view,id,emptyProject(name)))}
 async function copyProject(api,view,source,id){return submit(api,view.head,planCopy(view,source,id))}
 async function removeProject(api,view,id){return submit(api,view.head,planRemoval(view,id))}
-module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject};
+// The accepted exchange envelope contains exactly one complete local document.
+// The external project key may change; internal addresses and definitions do not.
+function encodeProject(id,project){
+ if(typeof id!=='string'||!id.length)fail('PROJECT_ID');
+ admitCollection(Object.fromEntries([[id,project]]));
+ return JSON.stringify({projects:Object.fromEntries([[id,project]])},null,2)
+}
+async function exportProject(api,view,id){
+ const head=view.head;
+ if(typeof id!=='string'||!own(view.projects,id))fail('PROJECT_REFERENCE '+String(id));
+ if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
+ const project=await api.read(pointer(id)),raw=encodeProject(id,project);
+ if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
+ return raw
+}
+function decodeImport(bytes){
+ if(!(bytes instanceof Uint8Array))fail('PROJECT_BYTES');
+ try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}
+ catch{fail('INVALID_UTF8')}
+}
+function planImport(view,raw,target){
+ const {id,project}=parseProject(raw);
+ return planAddition(view,target===undefined?id:target,project)
+}
+async function importProject(api,view,raw,target){return submit(api,view.head,planImport(view,raw,target))}
+module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
