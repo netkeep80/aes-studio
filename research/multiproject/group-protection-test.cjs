@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -55,5 +55,43 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-07 immutable portable witness',()=>{
   const x=db.readState(reopened,gen.head,'/projects/P'),before=key(x);eq(fault(x),fault(p));eq(group(x),group(p));eq(key(x),before)
  });
- assert.equal(n,7);console.log('S5-C2B2B2 preliminary 7/7 PASS')
+ const i=(min,max=min)=>({min,max}),v=(a,b=0)=>[i(a),i(b)],B=(a,b,c=0,d=c)=>[i(a,b),i(c,d)];
+ const rm={profile:m.profile,impedances:Object.fromEntries(Object.entries(m.impedances).map(([k,x])=>[k,{...x,value:x.value.map(a=>i(a))}]))};
+ const rs={...s,openCircuitV:B(42,54),sourceOhm:B(r(1,10),r(2,10)),faultOhm:v(0)};
+ const range=(project=p,model=rm,source=rs)=>evaluateSeriesFaultRange(project,'D',q,model,source).worlds[0];
+ test('S5C2B2B2-08 physical fault range and independent length',()=>{
+  const x=range();eq(x.prospectiveFault,{basis:'DC_ABS',minSquare:r(3600),maxSquare:r(8100),definedThroughout:true});eq(x.calculation,'PASS');
+  eq(x.contacts[key(a)],x.prospectiveFault);eq(x.contacts[key(b)],x.prospectiveFault);
+  const w=range(p,mut(rm,x=>x.impedances[key(definitions[0])].value=B(r(1,10),r(2,10))));eq(w.prospectiveFault.minSquare,r(176400,121));
+  eq(w.prospectiveFault.maxSquare,r(8100));
+  const exact=range(p,rm,{...rs,openCircuitV:v(48),sourceOhm:v(r(1,10))});eq(exact.prospectiveFault.minSquare,r(6400));eq(exact.prospectiveFault.maxSquare,r(6400))
+ });
+ test('S5C2B2B2-09 AC cancellation, oblique projection and singularity',()=>{
+  eq(seriesRange('AC1',v(100),[B(1,2,-4,-3),B(1,2,3,4)]),{basis:'AC_RMS',minSquare:r(10000,17),maxSquare:r(2500),definedThroughout:true});
+  const w=seriesRange('AC3',v(100),[B(3,4,0,4)]);eq(w.minSquare,r(625));eq(w.maxSquare,r(40000,27));
+  const singular=seriesRange('AC1',v(100),[B(0,1,-1,1)]);eq(singular.minSquare,r(5000));eq(singular.maxSquare,null);eq(singular.definedThroughout,false);
+  assert.throws(()=>seriesRange('AC3',v(100),[B(0,2,0,4)]),/NEGATIVE_RESISTANCE/);
+  assert.throws(()=>seriesRange('DC',v(100),[B(2,1)]),/FAULT_INTERVAL/)
+ });
+ test('S5C2B2B2-10 missing parameters, applicability and topology',()=>{
+  eq(range(mut(p,x=>x.conductors.L.lengthM=null)).prospectiveFault.maxSquare,null);
+  eq(range(p,mut(rm,x=>x.impedances[key(definitions[0])].when={ambientC:[0,40]})).calculation,'UNKNOWN');
+  eq(range(p,rm,{...rs,complete:false}).prospectiveFault.minSquare,null);
+  eq(range(p,rm,{...rs,sourceOhm:B(null,r(2,10))}).prospectiveFault.maxSquare,null);
+  eq(range(mut(p,x=>x.scenarios.D.topologyComplete=false)).calculation,'UNKNOWN')
+ });
+ test('S5C2B2B2-11 finite independent rational enclosure oracle',()=>{
+  // Independent integer lattice: compare exact norm ratio by cross products.
+  let cases=0;
+  for(const mode of ['AC1','AC3'])for(let a=1;a<=3;a++)for(let b=-2;b<=0;b++)for(let c=1;c<=2;c++){
+   const z=B(a,a+1,b,b+2),u=B(c,c+1,-1,1),e=seriesRange(mode,u,[z]);
+   const f=(x,y)=>x*x+y*y-(mode==='AC3'?x*y:0);
+   for(let x=2*a;x<=2*(a+1);x++)for(let y=2*b;y<=2*(b+2);y++)for(let m=2*c;m<=2*(c+1);m++)for(let n=-2;n<=2;n++){
+    const A=BigInt(f(m,n)),D=BigInt(f(x,y));if(D===0n)continue;
+    assert.ok(BigInt(e.minSquare.n)*D<=A*BigInt(e.minSquare.d));
+    assert.ok(BigInt(e.maxSquare.n)*D>=A*BigInt(e.maxSquare.d));cases++
+   }
+  }eq(cases,8100);console.log('S5-C2B2B2 interval lattice '+cases+'/'+cases+' PASS')
+ });
+ assert.equal(n,11);console.log('S5-C2B2B2 preliminary 11/11 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

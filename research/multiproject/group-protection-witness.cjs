@@ -52,7 +52,59 @@ function seriesSquare(mode,voltage,impedances){
  const sum=zs.reduce((a,z)=>a.map((x,i)=>add(x,z[i])),[zero,zero]),den=squared(mode,sum);
  return den===null||cmp(den,zero)===0n?null:serial(div(squared(mode,u),den))
 }
-function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map()){
+// Closed coordinate intervals; null endpoint is missing evidence, not infinity.
+const exactBox=v=>v.map(x=>({min:x,max:x}));
+const min=(a,b)=>cmp(a,b)<=0n?a:b,max=(a,b)=>cmp(a,b)>=0n?a:b;
+const clamp=(x,[a,b])=>max(a,min(x,b));
+function box(mode,value,impedance=false){
+ if(!Array.isArray(value)||value.length!==2)fail('FAULT_BOX');
+ const z=value.map(v=>{shape(v,['min','max']);const a=rational(v.min),b=rational(v.max);if(a!==null&&b!==null&&cmp(a,b)>0n)fail('FAULT_INTERVAL');return [a,b]});
+ if(mode==='DC'&&z[1].some(v=>v===null||cmp(v,zero)!==0n))fail('DC_COORDINATE');
+ if(!['DC','AC1','AC3'].includes(mode))fail('FAULT_COORDINATES');
+ const re=mode==='AC3'?(z[0][0]===null||z[1][1]===null?null:sub(z[0][0],div(z[1][1],rat(2n)))):z[0][0];
+ if(impedance&&re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE');
+ return z
+}
+const serializeBox=z=>z.map(([a,b])=>({min:serial(a),max:serial(b)}));
+const plusBound=(a,b)=>a===null||b===null?null:add(a,b);
+function scaleBox(mode,z,l){
+ return z.map((v,i)=>v.map(x=>mode==='DC'&&i===1?zero:l===null||x===null?null:mul(x,l)))
+}
+// Convex quadratic: maximum at vertices, minimum at origin or edge projection.
+function normRange(mode,z){
+ const [x,y]=z;
+ if(z.flat().some(v=>v===null))return [null,null];
+ const vertices=x.flatMap(a=>y.map(b=>[a,b])),v=vertices.map(p=>squared(mode,p));
+ let lo=v.reduce(min),hi=v.reduce(max);
+ const f=mode==='AC3'?a=>div(a,rat(2n)):()=>zero;
+ for(const a of x)lo=min(lo,squared(mode,[a,clamp(f(a),y)]));
+ for(const b of y)lo=min(lo,squared(mode,[clamp(f(b),x),b]));
+ if(x.every(v=>v!==null)&&cmp(x[0],zero)<=0n&&cmp(x[1],zero)>=0n&&cmp(y[0],zero)<=0n&&cmp(y[1],zero)>=0n)lo=zero;
+ return [lo,hi]
+}
+function seriesRange(mode,voltage,impedances){
+ const u=box(mode,voltage),zs=impedances.map(z=>box(mode,z,true));
+ const z=zs.reduce((a,b)=>a.map((v,i)=>v.map((x,j)=>plusBound(x,b[i][j]))),[[zero,zero],[zero,zero]]);
+ const [ul,uh]=normRange(mode,u),[zl,zh]=normRange(mode,z);
+ const positive=x=>x!==null&&cmp(x,zero)>0n;
+ const lower=ul!==null&&positive(zh)?div(ul,zh):null,upper=uh!==null&&positive(zl)?div(uh,zl):null;
+ return {basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:serial(lower),maxSquare:serial(upper),definedThroughout:positive(zl)}
+}
+function unknownBox(mode){return [{min:null,max:null},mode==='DC'?{min:0,max:0}:{min:null,max:null}]}
+function pointProjection(mode,z){
+ return box(mode,z,true).map(([a,b])=>serial(a!==null&&b!==null&&cmp(a,b)===0n?a:null))
+}
+function evaluateSeriesFaultRange(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map()){
+ db.assertJson(model);db.assertJson(source);shape(model,['profile','impedances']);shape(source,['source','complete','openCircuitV','sourceOhm','faultOhm']);
+ const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind;
+ box(mode,source.openCircuitV);box(mode,source.sourceOhm,true);box(mode,source.faultOhm,true);
+ const projected={profile:model.profile,impedances:Object.fromEntries(dict(model.impedances).map(([k,row])=>{
+  shape(row,['definition','kind','value','when','source']);
+  return [k,{...row,value:pointProjection(mode,row.value)}]
+ }))};
+ return evaluateSeriesFault(p,scenario,req,projected,{...source,openCircuitV:mode==='DC'?[null,0]:[null,null],sourceOhm:pointProjection(mode,source.sourceOhm),faultOhm:pointProjection(mode,source.faultOhm)},choices,admittedRows,{model,source})
+}
+function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map(),ranges=null){
  db.assertJson(source);shape(source,['source','complete','openCircuitV','sourceOhm','faultOhm']);
  if(get(p.sources,source.source).kind!=='synthetic'||typeof source.complete!=='boolean')fail('FAULT_SOURCE');
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,worlds=[];
@@ -65,16 +117,17 @@ function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admit
   const separated=![...sets[0]].some(v=>sets[1].has(v));
   const extra=ctx.g.edges.filter(e=>e.ends.some(a=>vertices.has(key(a)))&&!used.has(key(e.address))).map(e=>e.address);
   const topology=ctx.g.complete&&source.complete&&report.checks.path==='PASS'&&separated&&!extra.length?'PASS':'UNKNOWN';
-  const impedances=[source.sourceOhm,source.faultOhm];
+  const impedances=[source.sourceOhm,source.faultOhm],boxes=ranges?[ranges.source.sourceOhm,ranges.source.faultOhm]:null;
   for(const row of rows){
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
-   impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))))
+   impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))));
+   if(boxes){const bounds=row.impedanceApplicability===true?get(ranges.model.impedances,key(row.definition)).value:unknownBox(mode);boxes.push(serializeBox(scaleBox(mode,box(mode,bounds,true),len)))}
   }
-  const square=topology==='PASS'?seriesSquare(mode,source.openCircuitV,impedances):null;
-  const evidence={basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
-  worlds.push({modes:report.modes,topology,extra,prospectiveFault:evidence,contacts:Object.fromEntries(rows.filter(v=>v.address[0]==='contact').map(v=>[key(v.address),evidence])),calculation:square===null?'UNKNOWN':'PASS',existenceProven:false})
+  const square=topology==='PASS'&&!ranges?seriesSquare(mode,source.openCircuitV,impedances):null;
+  const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.source.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
+  worlds.push({modes:report.modes,topology,extra,prospectiveFault:evidence,contacts:Object.fromEntries(rows.filter(v=>v.address[0]==='contact').map(v=>[key(v.address),evidence])),calculation:(ranges?evidence.definedThroughout&&evidence.minSquare!==null&&evidence.maxSquare!==null:square!==null)?'PASS':'UNKNOWN',existenceProven:false})
  });
  return {profile,mode,worlds,physicalRatingVerdict:report.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-source-series-fault'}
 }
-module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare};
+module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange};
