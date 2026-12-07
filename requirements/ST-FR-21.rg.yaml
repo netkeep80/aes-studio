@@ -214,3 +214,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/protection-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C2B2B2.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/group-protection-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/group-protection-test.cjs"

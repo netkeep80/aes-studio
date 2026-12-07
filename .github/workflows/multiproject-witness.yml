@@ -61,3 +61,4 @@ jobs:
           node research/multiproject/physical-sizing-test.cjs platform
           node research/multiproject/alternative-sizing-test.cjs platform
           node research/multiproject/protection-test.cjs platform
+          node research/multiproject/group-protection-test.cjs platform
