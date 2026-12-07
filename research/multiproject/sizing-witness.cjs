@@ -64,19 +64,25 @@ function voltageDrop(mode,source,paths,budget){
   phasorBudget:checkMagnitude(mode,E,budget),magnitudeBudget:magnitudeDifference(A,B,max),details,completeElectricalAssessment:false}
 }
 // Conditions are caller-declared hypotheses. No fault-time/thermal/selectivity proof.
-function coordinate(p,address,profileId,env,load,device,k,admittedRows=new Map()){
+function coordinateLoad(p,address,profileId,env,load,nominal,conventionalTrip,k,admittedRows=new Map()){
  const mode=get(p.profiles,profileId).currentKind;
- shape(device,['nominalA','conventionalTripA','breakingCapacityA','faultMax']);
- const n=nonnegative(device.nominalA,true),t=nonnegative(device.conventionalTripA,true),cap=nonnegative(device.breakingCapacityA,true),factor=nonnegative(k,true);
+ const n=nonnegative(nominal,true),t=nonnegative(conventionalTrip,true),factor=nonnegative(k,true);
  const ev=x=>({basis:basis(mode),kind:'exact',square:serial(x===null?null:sq(x))});
- const result={
+ const checks={
   loadToNominal:checkMagnitude(mode,load,serial(n)),
   loadToConductor:assess(p,address,'current',profileId,env,load,admittedRows).verdict,
   nominalToConductor:assess(p,address,'current',profileId,env,ev(n),admittedRows).verdict,
   tripToConductor:assess(p,address,'current',profileId,env,ev(t===null||factor===null?null:div(t,factor)),admittedRows).verdict,
-  breakingCapacity:checkMagnitude(mode,device.faultMax,serial(cap)),
   tripNotBelowNominal:n===null||t===null?'UNKNOWN':cmp(t,n)>=0n?'PASS':'FAIL'
  };
+ return {checks,verdict:limitConjunction(Object.values(checks))}
+}
+function coordinate(p,address,profileId,env,load,device,k,admittedRows=new Map()){
+ const mode=get(p.profiles,profileId).currentKind;
+ shape(device,['nominalA','conventionalTripA','breakingCapacityA','faultMax']);
+ const cap=nonnegative(device.breakingCapacityA,true);
+ const overload=coordinateLoad(p,address,profileId,env,load,device.nominalA,device.conventionalTripA,k,admittedRows);
+ const result={...overload.checks,breakingCapacity:checkMagnitude(mode,device.faultMax,serial(cap))};
  return {checks:result,verdict:limitConjunction(Object.values(result)),faultClearance:'UNKNOWN',thermalWithstand:'UNKNOWN',completeProtectionAssessment:false}
 }
 // Finite alternatives already evaluated by the same conditional contract.
@@ -96,4 +102,4 @@ function choose(candidates){
   minimality:first<0?'UNKNOWN':xs.slice(0,first).every(x=>x.verdict==='FAIL')?'PASS':'UNKNOWN',
   verdict:first>=0?'PASS':xs.length&&xs.every(x=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,scope:'declared-candidate-set'}
 }
-module.exports={voltageDrop,coordinate,choose,magnitudeDifference,checkMagnitude};
+module.exports={voltageDrop,coordinate,coordinateLoad,choose,magnitudeDifference,checkMagnitude};

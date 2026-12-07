@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -269,5 +269,58 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>prot(altP,altM,mut(protection,m=>m.devices.Relay.cases.AN.energyUpperA2s=-1)),/PROTECTION_NUMBER/);
   assert.throws(()=>prot(altP,altM,mut(protection,m=>m.profile='dc-test')),/GUARANTEE_PROFILE/)
  });
- assert.equal(n,28);console.log('S5-C2B2B2 preliminary 28/28 PASS')
+ const jointP=mut(altP,p=>{
+  for(const [type,section,limit] of [['Cu2',2.5,8],['Cu6',6,60],['Cu10',10,80],['CuUnknown',2.5,null]]){
+   const z=clone(p.conductorTypes.Cu4);z.sectionMm2=section;z.limits.L1.max=limit;p.conductorTypes[type]=z
+  }
+  for(const z of Object.values(p.conductorTypes))z.limits.U1.max=250;
+  for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
+   v.limits={I:{quantity:'current',unit:'A',max:100,profile:'three',source:'SYN',when:{},basis:'AC_RMS'}};
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
+  }
+  p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
+  for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[id].value=val
+ });
+ const jointM=mut(altM,m=>{
+  for(const [type,z] of [['Cu2',r(1,5)],['Cu6',r(1,20)],['Cu10',r(1,20)],['CuUnknown',r(1,5)]]){
+   const definition=['conductorTypes',type];m.impedances[key(definition)]={definition,kind:'perM',value:v(z),when:{},source:'SYN'}
+  }
+ });
+ const jointG=mut(protection,m=>{
+  for(const z of Object.values(m.devices))z.conventionalTripA=14;
+  for(const type of ['Cu2','Cu6','Cu10','CuUnknown']){
+   const definition=['conductorTypes',type];m.thermal[key(definition)]={definition,source:'SYN',k:100,maxDurationS:5,when:{}}
+  }
+ });
+ const normal={model:{profile:'three',impedances:Object.fromEntries(Object.entries(jointM.impedances).map(([k,z])=>[k,{...z,value:[z.kind==='perM'?r(1,10):r(1,20),0]}]))},budgetsV:{A:2,B:2,C:2},tripFactor:r(29,20)};
+ const jc=(type,wire)=>({type,wires:Object.fromEntries(Object.keys(jointP.conductors).map(id=>[id,wire]))});
+ const jointCandidates={small:jc('Relay','Cu2'),medium:jc('Relay','Cu4'),large:jc('Slow','Cu6'),oversize:jc('Slow','Cu10')};
+ const joint=(p=jointP,m=jointM,g=jointG,n=normal,cs=jointCandidates,q=balancedReq)=>evaluateJointAlternatives(p,'T',q,m,g,n,cs);
+ test('S5C2B2B2-29 joint conditional ranking and independent normal and fault models',()=>{
+  const before=key(jointP),x=joint(),a=x.alternatives;
+  eq(a.small.worlds[0].checks.coordination,'FAIL');
+  eq(a.medium.conditionalVerdict,'PASS');eq(a.large.conditionalVerdict,'PASS');eq(a.oversize.worlds[0].checks.attachments,'FAIL');
+  eq(x.conditionalSelection.selected,'medium');eq(x.conditionalSelection.minimality,'PASS');
+  eq(a.medium.worlds[0].normalPaths.A.drop.differenceV,[r(3,2),r(0)]);
+  eq(a.medium.worlds[0].protection.cases.ABC.checks.breakingCapacity,'PASS');eq(x.selected,null);eq(x.applied,false);eq(x.verdict,'UNKNOWN');eq(key(jointP),before)
+ });
+ test('S5C2B2B2-30 joint missing cheaper evidence blocks proof of optimality',()=>{
+  const x=joint(jointP,jointM,jointG,normal,{unknown:jc('Relay','CuUnknown'),medium:jc('Relay','Cu4')});
+  eq(x.alternatives.unknown.conditionalVerdict,'UNKNOWN');eq(x.conditionalSelection.selected,'medium');eq(x.conditionalSelection.minimality,'UNKNOWN');
+  const g=mut(jointG,m=>delete m.devices.Relay.conventionalTripA);
+  const y=joint(jointP,jointM,g,normal,{medium:jc('Relay','Cu4')});eq(y.alternatives.medium.worlds[0].checks.coordination,'UNKNOWN');eq(y.conditionalSelection.selected,null)
+ });
+ test('S5C2B2B2-31 independent faults and normal observations survive replacement',()=>{
+  const x=joint(jointP,jointM,jointG,normal,{large:jc('Relay','Cu6')});eq(x.alternatives.large.worlds[0].protection.cases.ABC.checks.breakingCapacity,'FAIL');
+  const n=mut(normal,n=>n.model.impedances[key(['conductorTypes','Cu6'])].value=[r(1,20),0]);
+  const y=joint(jointP,jointM,jointG,n,{large:jc('Slow','Cu6')});eq(y.alternatives.large.worlds[0].normalPaths.A.checks.agreement,'FAIL');eq(y.alternatives.large.conditionalVerdict,'FAIL');
+  eq(jointP.scenarios.T.voltages.LA.value,[118.5,0])
+ });
+ test('S5C2B2B2-32 strict scope, known rating objective and deterministic selection',()=>{
+  assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:mut(jc('Relay','Cu4'),c=>delete c.wires.SA)}),/ALTERNATIVE_SCOPE/);
+  assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:mut(jc('Relay','Cu4'),c=>c.wires.SA='Cu6')}),/ALTERNATIVE_MIXED_SECTION/);
+  assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:jc('NoData','Cu4')}),/JOINT_RANK_NOMINAL/);
+  eq(joint(jointP,jointM,jointG,normal,Object.fromEntries(Object.entries(jointCandidates).reverse())),joint())
+ });
+ assert.equal(n,32);console.log('S5-C2B2B2 preliminary 32/32 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

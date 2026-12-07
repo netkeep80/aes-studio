@@ -78,4 +78,4 @@ function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices
  return {profile,targets,alternatives:Object.fromEntries(reports),conditionalSelection:selection,selected:null,
   verdict:reports.every(([,x])=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-uniform-external-replacements'}
 }
-module.exports={evaluateAlternatives};
+module.exports={evaluateAlternatives,replace};
