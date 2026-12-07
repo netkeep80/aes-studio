@@ -16,7 +16,7 @@ function address(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='strin
 function unique(xs){if(new Set(xs).size!==xs.length)fail('GROUP_DUPLICATE');return xs}
 function evaluateGroup(p,scenario,req,choices=new Map(),admittedRows=new Map()){
  db.assertJson(req);shape(req,['poles','sources','sourcesComplete','openMode']);
- if(!Array.isArray(req.poles)||req.poles.length<2||!Array.isArray(req.sources)||!req.sources.length||typeof req.sourcesComplete!=='boolean'||typeof req.openMode!=='string')fail('GROUP_REQUEST');
+ if(!Array.isArray(req.poles)||req.poles.length<(get(p.profiles,get(p.scenarios,scenario).profile).currentKind==='AC3'?2:1)||!Array.isArray(req.sources)||!req.sources.length||typeof req.sourcesComplete!=='boolean'||typeof req.openMode!=='string')fail('GROUP_REQUEST');
  const cuts=unique(req.poles.map(v=>{shape(v,['contact','downstream']);if(v.contact[0]!=='contact'||v.contact.length<3)fail('GROUP_CONTACT');return address(v.contact)}));
  const downstream=unique(req.poles.map(v=>address(v.downstream))),sources=unique(req.sources.map(address)),path=req.poles[0].contact.slice(1,-1);
  if(req.poles.some(v=>key(v.contact.slice(1,-1))!==key(path)))fail('GROUP_OCCURRENCE');
@@ -231,11 +231,49 @@ function evaluateAC3Faults(p,scenario,req,model,choices=new Map(),admittedRows=n
  });
  return {profile,worlds,rolePoles:Object.fromEntries(roles.map(k=>[k,rolePoles[k]===null?null:JSON.parse(rolePoles[k])])),physicalRatingVerdict:groupResult.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-ac3-two-terminal-fault-cases'}
 }
+// DC/AC1 adapter: A and N are ordered conductor roles, not an earthing claim.
+function evaluateTwoTerminalFaults(p,scenario,req,model,choices=new Map(),admittedRows=new Map()){
+ db.assertJson(req);shape(req,['source','receiving','paths','group','fault']);
+ const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind;
+ if(!['DC','AC1'].includes(mode))fail('FAULT_TWO_TERMINAL_PROFILE');
+ for(const pair of [req.source,req.receiving]){
+  if(!Array.isArray(pair)||pair.length!==2)fail('FAULT_TERMINAL_PAIR');
+  unique(pair.map(address))
+ }
+ if(new Set([...req.source,...req.receiving].map(key)).size!==4)fail('FAULT_BOUNDARY_IDENTITY');
+ shape(req.paths,['A','N']);
+ const group=evaluateGroup(p,scenario,req.group,choices,admittedRows);
+ if(key(sorted(req.group.sources.map(key)))!==key(sorted(req.source.map(key))))fail('FAULT_GROUP_SOURCES');
+ const contacts=new Set(req.group.poles.map(v=>key(v.contact))),rolePoles={};
+ for(const role of ['A','N']){
+  const path=req.paths[role];if(!Array.isArray(path)||!path.length)fail('FAULT_PHASE_PATH');
+  const poles=path.map(address).filter(id=>contacts.has(id));
+  if(poles.length>1||role==='A'&&poles.length!==1)fail('FAULT_PHASE_POLE');
+  rolePoles[role]=poles[0]??null
+ }
+ if(new Set(Object.values(rolePoles).filter(x=>x!==null)).size!==contacts.size)fail('FAULT_PHASE_POLE');
+ const f=evaluateSeriesFaultRange(p,scenario,{source:req.source,receiving:req.receiving,outgoing:req.paths.A,returning:req.paths.N,budgetV:null,budgetKind:'phasor'},model,req.fault,choices,admittedRows);
+ const worldId=w=>key(Object.entries(w.modes).sort()),reports=new Map(f.worlds.map(w=>[worldId(w),w]));
+ const worlds=group.worlds.map(g=>{
+  const w=reports.get(worldId(g));if(!w)fail('FAULT_WORLD_IDENTITY');
+  const zone=new Set(g.zone.map(key)),required=Object.values(rolePoles).filter(x=>x!==null);
+  const covered=['A','N'].every((role,i)=>rolePoles[role]===null||zone.has(key(req.receiving[i])));
+  const attached=w.topology==='PASS'&&required.every(k=>Object.hasOwn(w.contacts,k));
+  const placement=g.placement==='FAIL'?'FAIL':g.placement==='PASS'&&covered&&attached?'PASS':'UNKNOWN';
+  const fcase={kind:mode==='DC'?'DC-two-terminal':'AC1-two-terminal',source:req.source,target:req.receiving,voltage:req.fault.openCircuitV,prospectiveFault:w.prospectiveFault,placement,calculation:w.calculation,contacts:required.map(JSON.parse)};
+  return {modes:g.modes,group:g,cases:{AN:fcase},byPole:Object.fromEntries(required.map(k=>[k,{AN:attached?w.contacts[k]:null}])),missing:[],coverage:placement,balanced:null,conditionalVerdict:limitConjunction([g.conditionalVerdict,placement,w.calculation]),existenceProven:false}
+ });
+ return {profile,worlds,rolePoles:Object.fromEntries(['A','N'].map(k=>[k,rolePoles[k]===null?null:JSON.parse(rolePoles[k])])),physicalRatingVerdict:group.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-two-terminal-fault-case'}
+}
+function evaluateFaultCases(p,scenario,req,model,choices=new Map(),admittedRows=new Map()){
+ const mode=get(p.profiles,get(p.scenarios,scenario).profile).currentKind;
+ return (mode==='AC3'?evaluateAC3Faults:evaluateTwoTerminalFaults)(p,scenario,req,model,choices,admittedRows)
+}
 // Parameter-only guarantees: a manufacturer-style upper bound is not a
 // measured outcome, and a prospective RMS current is not let-through energy.
 const sq=x=>x===null?null:mul(x,x);
 const sqInterval=v=>interval(v).map(sq);
-const faultNames=[...pairs,'ABC'];
+const faultNames=mode=>mode==='AC3'?[...pairs,'ABC']:['AN'];
 function guaranteeWhen(w,installation=false){
  shape(w,[],installation?['ambientC','installation']:['ambientC']);
  if(Object.hasOwn(w,'ambientC')&&(!Array.isArray(w.ambientC)||w.ambientC.length!==2||w.ambientC.some(x=>!Number.isFinite(x))||w.ambientC[0]>w.ambientC[1]))fail('GUARANTEE_CONDITION');
@@ -244,11 +282,12 @@ function guaranteeWhen(w,installation=false){
 function validateGroupProtection(p,profile,m){
  db.assertJson(m);shape(m,['profile','devices','thermal','conditions']);
  if(m.profile!==profile)fail('GUARANTEE_PROFILE');
+ const names=faultNames(get(p.profiles,profile).currentKind);
  const synthetic=id=>{if(get(p.sources,id).kind!=='synthetic')fail('GUARANTEE_SOURCE')};
  for(const [type,dev] of dict(m.devices)){
   get(p.moduleTypes,type);shape(dev,['source','nominalA','cases'],['conventionalTripA']);synthetic(dev.source);number(dev.nominalA,true);if(Object.hasOwn(dev,'conventionalTripA'))number(dev.conventionalTripA,true);
   for(const [id,c] of dict(dev.cases)){
-   if(!faultNames.includes(id))fail('GUARANTEE_CASE');
+   if(!names.includes(id))fail('GUARANTEE_CASE');
    shape(c,['breakingCapacityA','maxVoltageV','bandA','maxClearS','energyUpperA2s','when']);
    number(c.breakingCapacityA,true);number(c.maxVoltageV,true);interval(c.bandA);number(c.maxClearS,true);number(c.energyUpperA2s);guaranteeWhen(c.when)
   }
@@ -261,19 +300,19 @@ function validateGroupProtection(p,profile,m){
   guaranteeWhen(row.when,true)
  }
  for(const [id,c] of dict(m.conditions)){
-  if(!faultNames.includes(id))fail('GUARANTEE_CASE');
+  if(!names.includes(id))fail('GUARANTEE_CASE');
   shape(c,['requiredClearS','recoveryVoltageV']);number(c.requiredClearS,true);interval(c.recoveryVoltageV)
  }
 }
 function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
- const profile=evaluation.profile;
+ const profile=evaluation.profile,mode=get(p.profiles,profile).currentKind;
  validateGroupProtection(p,profile,m);
  const physical=new Map();
  assessProject(p,scenario,choices,admittedRows,({result})=>physical.set(key(Object.entries(result.modes).sort()),result));
  const worlds=evaluation.worlds.map(w=>{
   const result=physical.get(key(Object.entries(w.modes).sort()));if(!result)fail('FAULT_WORLD_IDENTITY');
   const type=w.group.poles[0].definition[1],dev=Object.hasOwn(m.devices,type)?m.devices[type]:null;
-  const loads=Object.fromEntries(w.group.poles.map(v=>[key(v.contact),dev===null?'UNKNOWN':checkMagnitude('AC3',v.current,dev.nominalA)]));
+  const loads=Object.fromEntries(w.group.poles.map(v=>[key(v.contact),dev===null?'UNKNOWN':checkMagnitude(mode,v.current,dev.nominalA)]));
   const cases={...w.cases,...(w.balanced?{ABC:w.balanced}:{})};
   const rows=Object.fromEntries(Object.entries(cases).map(([id,f])=>{
    const c=dev!==null&&Object.hasOwn(dev.cases,id)?dev.cases[id]:null,conditions=Object.hasOwn(m.conditions,id)?m.conditions[id]:null;
@@ -281,8 +320,7 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
    const vMax=applicable?number(c.maxVoltageV,true):null;
    // The device voltage rating must cover both the declared nominal source
    // voltage of this fault kind and an independent recovery-stress envelope.
-   const amplitude=interval(req.phaseV);
-   const voltage2=amplitude.map(x=>x===null?null:mul(sq(x),rat(id.includes('N')?1n:3n)));
+   const voltage2=mode==='AC3'?interval(req.phaseV).map(x=>x===null?null:mul(sq(x),rat(id.includes('N')?1n:3n))):normRange(mode,box(mode,req.fault.openCircuitV));
    const voltage=limitConjunction([cap(voltage2,sq(vMax)),cap(conditions===null?[null,null]:interval(conditions.recoveryVoltageV),vMax)]);
    const e=f.prospectiveFault,range=[number(e.minSquare),number(e.maxSquare)];
    const eligible=applicable&&voltage==='PASS';
@@ -312,16 +350,19 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
    const checks={placement:f.placement,calculation:f.calculation,voltage,breakingCapacity:capacity,faultBand:band,clearing,thermal};
    return [id,{checks,clearTimeUpperS:serial(time),energyUpperA2s:serial(energy),targets:Object.fromEntries(targets),conditionalVerdict:limitConjunction(Object.values(checks))}]
   }));
-  const missing=faultNames.filter(k=>!Object.hasOwn(rows,k));
+  const missing=faultNames(mode).filter(k=>!Object.hasOwn(rows,k));
   const coverage=missing.length?'UNKNOWN':'PASS';
   const conditionalVerdict=limitConjunction([w.conditionalVerdict,coverage,...Object.values(loads),...Object.values(rows).map(x=>x.conditionalVerdict)]);
   return {modes:w.modes,deviceType:type,loads,cases:rows,missing,coverage,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
  });
  const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
- return {worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,scope:'conditional-ac3-parameter-guarantees'}
+ return {worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,scope:mode==='AC3'?'conditional-ac3-parameter-guarantees':'conditional-two-terminal-parameter-guarantees'}
 }
 function evaluateAC3Protection(p,scenario,req,model,protection,choices=new Map(),admittedRows=new Map()){
  return applyGroupProtection(p,scenario,req,evaluateAC3Faults(p,scenario,req,model,choices,admittedRows),protection,choices,admittedRows)
+}
+function evaluateProtectionCases(p,scenario,req,model,protection,choices=new Map(),admittedRows=new Map()){
+ return applyGroupProtection(p,scenario,req,evaluateFaultCases(p,scenario,req,model,choices,admittedRows),protection,choices,admittedRows)
 }
 // Deliberately narrow replacement: a leaf with exactly the same structural
 // interface, behavior, mounting and terminal-admission rules. Only limit rows
@@ -340,7 +381,7 @@ function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new 
  const entries=dict(candidates).sort(([a],[b])=>a<b?-1:a>b?1:0);
  if(!entries.length||entries.length>64)fail('DEVICE_ALTERNATIVE_COUNT');
  // Validate the original carrier before any detached replacement.
- const baseline=evaluateAC3Faults(p,scenario,req,model,choices,admittedRows);
+ const baseline=evaluateFaultCases(p,scenario,req,model,choices,admittedRows);
  const path=req.group.poles[0].contact.slice(1,-1);
  if(path.length!==1)fail('DEVICE_REPLACEMENT_OCCURRENCE');
  const node=path[0],original=get(p.nodes,node).type,old=get(p.moduleTypes,original),skeleton=replacementSkeleton(old);
@@ -350,7 +391,7 @@ function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new 
   assertDeviceReplacement(p,c.type,skeleton);
   const q=clone(p);q.nodes[node].type=c.type;
   // Do not copy impedance rows or use a cached electrical report.
-  const evaluation=c.type===original?baseline:evaluateAC3Faults(q,scenario,req,model,choices,admittedRows);
+  const evaluation=c.type===original?baseline:evaluateFaultCases(q,scenario,req,model,choices,admittedRows);
   const protectedResult=protection===null?null:applyGroupProtection(q,scenario,req,evaluation,protection,choices,admittedRows);
   const byMode=new Map((protectedResult?.worlds||[]).map(w=>[key(Object.entries(w.modes).sort()),w]));
   const worlds=evaluation.worlds.map(w=>{
@@ -362,17 +403,18 @@ function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new 
   const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
   alternatives.push([id,{type:c.type,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}])
  }
- return {node:path,originalType:original,baseline,alternatives:Object.fromEntries(alternatives),selected:null,applied:false,verdict:alternatives.every(([,v])=>v.verdict==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-leaf-device-replacements-ac3'}
+ return {node:path,originalType:original,baseline,alternatives:Object.fromEntries(alternatives),selected:null,applied:false,verdict:alternatives.every(([,v])=>v.verdict==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-leaf-device-replacements-'+get(p.profiles,baseline.profile).currentKind.toLowerCase()}
 }
-// Joint, finite AC3 alternatives over an identical set of individual wires.
+// Joint, finite DC/AC1/AC3 alternatives over an identical set of individual wires.
 // Normal-mode impedance observations are independent of the fault model.
 function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,candidates,choices=new Map(),admittedRows=new Map()){
  db.assertJson(p);db.assertJson(normal);db.assertJson(candidates);
- shape(normal,['model','budgetsV','tripFactor']);shape(normal.budgetsV,['A','B','C']);number(normal.tripFactor,true);
+ const mode=get(p.profiles,get(p.scenarios,scenario).profile).currentKind,activeRoles=mode==='AC3'?['A','B','C']:['A'];
+ shape(normal,['model','budgetsV','tripFactor']);shape(normal.budgetsV,activeRoles);number(normal.tripFactor,true);
  for(const v of Object.values(normal.budgetsV))number(v);
  const entries=dict(candidates).sort(([a],[b])=>a<b?-1:a>b?1:0);
  if(!entries.length||entries.length>64)fail('ALTERNATIVE_COUNT');
- const baseline=evaluateAC3Faults(p,scenario,req,faultModel,choices,admittedRows),profile=baseline.profile;
+ const baseline=evaluateFaultCases(p,scenario,req,faultModel,choices,admittedRows),profile=baseline.profile;
  validateGroupProtection(p,profile,protection);
  const path=req.group.poles[0].contact.slice(1,-1);
  if(path.length!==1)fail('DEVICE_REPLACEMENT_OCCURRENCE');
@@ -384,7 +426,7 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
  }
  if(!targets.length||new Set(targets).size!==targets.length)fail('JOINT_PATH_SCOPE');
  targets.sort();
- const source=phaseBoundary(p,req.sourceBoundary),target=phaseBoundary(p,req.targetBoundary);
+ const source=mode==='AC3'?phaseBoundary(p,req.sourceBoundary):{A:req.source[0],N:req.source[1]},target=mode==='AC3'?phaseBoundary(p,req.targetBoundary):{A:req.receiving[0],N:req.receiving[1]};
  const alternatives=[],ranking=[];
  for(const [id,c] of entries){
   shape(c,['type','wires']);dict(c.wires);
@@ -395,11 +437,11 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
   // ranking input, not a physical FAIL. Other unknown characteristics stay UNKNOWN.
   const nominal=dev===null?null:number(dev.nominalA,true);if(nominal===null)fail('JOINT_RANK_NOMINAL');
   const x=replace(p,{wires:c.wires,cables:{}}),q=x.project;q.nodes[node].type=c.type;
-  const fault=evaluateAC3Faults(q,scenario,req,faultModel,choices,admittedRows);
+  const fault=evaluateFaultCases(q,scenario,req,faultModel,choices,admittedRows);
   const guards=applyGroupProtection(q,scenario,req,fault,protection,choices,admittedRows);
   const worldId=w=>key(Object.entries(w.modes).sort());
   const byMode=new Map(guards.worlds.map(w=>[worldId(w),w])),voltage=new Map();
-  for(const role of ['A','B','C']){
+  for(const role of activeRoles){
    const ev=evaluatePath(q,scenario,{source:[source[role],source.N],receiving:[target[role],target.N],outgoing:req.paths[role],returning:req.paths.N,budgetV:normal.budgetsV[role],budgetKind:'phasor'},normal.model,choices,admittedRows);
    voltage.set(role,new Map(ev.worlds.map(w=>[worldId(w),w])))
   }
@@ -424,6 +466,6 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
   ranking.push([id,{sectionMm2:x.section,nominalA,verdict:conditionalVerdict}])
  }
  const conditionalSelection=choose(Object.fromEntries(ranking));
- return {profile,node:path,targets,alternatives:Object.fromEntries(alternatives),conditionalSelection,selected:null,applied:false,verdict:conditionalSelection.verdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-ac3-uniform-joint-replacements'}
+ return {profile,node:path,targets,alternatives:Object.fromEntries(alternatives),conditionalSelection,selected:null,applied:false,verdict:conditionalSelection.verdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-'+mode.toLowerCase()+'-uniform-joint-replacements'}
 }
-module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives};
+module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases};

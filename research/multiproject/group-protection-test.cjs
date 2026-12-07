@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -323,5 +323,67 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:jc('NoData','Cu4')}),/JOINT_RANK_NOMINAL/);
   eq(joint(jointP,jointM,jointG,normal,Object.fromEntries(Object.entries(jointCandidates).reverse())),joint())
  });
- assert.equal(n,32);console.log('S5-C2B2B2 preliminary 32/32 PASS')
+ function twoFixture(mode,single=false){
+  const p=fixture(),profile=mode==='DC'?'dc-test':'ac',basis=mode==='DC'?'DC_ABS':'AC_RMS';
+  if(mode==='AC1')p.profiles.ac={currentKind:'AC1',description:'Синтетический AC1',source:'synthetic',frequencyHz:50};
+  const g=clone(gp),request={source:clone(q.source),receiving:clone(q.receiving),paths:{A:clone(q.outgoing),N:clone(q.returning)},group:g,fault:{source:'SYN',complete:true,openCircuitV:v(48,mode==='DC'?0:36),sourceOhm:v(r(1,10)),faultOhm:v(0)}};
+  if(single){
+   const t=p.moduleTypes.Relay;delete t.behavior.contacts.K2;t.behavior.modes.closed.closedContacts=['K'];delete t.terminals.c;delete t.terminals.d;delete t.ports.left2;delete t.ports.right2;t.mountAccess=t.mountAccess.filter(a=>!['c','d'].includes(a[0]));
+   delete p.conductors.LN;p.conductors.SN.ends=[['S','n'],['L','n']];p.conductors.SN.lengthM=2;g.poles.pop();request.paths.N=[['external','SN']]
+  }
+  for(const [type,section,limit] of [['Cu2',2.5,8],['Cu6',6,60],['CuUnknown',2.5,null]]){
+   const z=clone(p.conductorTypes.Cu4);z.sectionMm2=section;z.limits.L1.max=limit;p.conductorTypes[type]=z
+  }
+  for(const z of Object.values(p.conductorTypes))for(const x of Object.values(z.limits)){x.profile=profile;x.basis=basis;if(x.quantity!=='current')x.max=250}
+  for(const c of Object.values(p.moduleTypes.Relay.behavior.contacts))for(const x of Object.values(c.limits)){x.profile=profile;x.basis=basis}
+  for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
+   v.limits={I:{quantity:'current',unit:'A',max:100,profile,source:'SYN',when:{},basis}};
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
+  }
+  p.moduleTypes.New=clone(p.moduleTypes.Relay);p.moduleTypes.Bad=clone(p.moduleTypes.Relay);p.moduleTypes.Bad.behavior.contacts.K.limits.L1.max=5;
+  const sc=p.scenarios.D;sc.profile=profile;
+  if(mode==='AC1'){
+   sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,{terminal:x.terminal,value:[x.value/1000,0]}]));delete sc.injectionsMa
+  }
+  const normalDrop=single?3.375:3.75;
+  sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([k,ends,val])=>[k,mode==='DC'?{ends,valueV:val}:{ends,value:[val,0]}]));
+  sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis}]));
+  const imp={},norm={};
+  function add(definition,kind,z,nz){const k=key(definition);imp[k]={definition,kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
+  for(const type of Object.keys(p.conductorTypes))add(['conductorTypes',type],'perM',type==='Cu6'?r(1,20):r(1,10),r(1,8));
+  for(const type of ['Relay','New','Bad'])for(const k of Object.keys(p.moduleTypes[type].behavior.contacts))add(['moduleTypes',type,'behavior','contacts',k],'lumped',type==='New'?r(3,20):r(1,20),r(1,16));
+  const model={profile,impedances:imp},normal={model:{profile,impedances:norm},budgetsV:{A:4},tripFactor:r(29,20)};
+  const protection={profile,devices:Object.fromEntries(['Relay','New','Bad'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:{...clone(guarantee),bandA:i(10,500)}}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [key(definition),{definition,source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
+  const c=(type,wire)=>({type,wires:Object.fromEntries(Object.keys(p.conductors).map(id=>[id,wire]))});
+  return {p,request,model,normal,protection,candidates:{small:c('Relay','Cu2'),medium:c('Relay','Cu4'),large:c('New','Cu6')},c}
+ }
+ const twoRun=(x,cs=x.candidates)=>evaluateJointAlternatives(x.p,'D',x.request,x.model,x.protection,x.normal,cs);
+ test('S5C2B2B2-33 unified DC physical joint alternatives',()=>{
+  const x=twoFixture('DC'),before=key(x.p),z=twoRun(x),a=z.alternatives;
+  eq(a.small.conditionalVerdict,'FAIL');eq(a.medium.conditionalVerdict,'PASS');eq(a.large.conditionalVerdict,'PASS');eq(z.conditionalSelection.selected,'medium');eq(z.conditionalSelection.minimality,'PASS');
+  const f=evaluateFaultCases(x.p,'D',x.request,x.model).worlds[0];eq(f.cases.AN.prospectiveFault.minSquare,r(6400));eq(f.cases.AN.contacts,[['contact','R','K'],['contact','R','K2']]);eq(key(x.p),before);eq(z.selected,null);eq(z.applied,false)
+ });
+ test('S5C2B2B2-34 AC1 complex fault and two-pole replacement',()=>{
+  const x=twoFixture('AC1'),f=evaluateFaultCases(x.p,'D',x.request,x.model).worlds[0];eq(f.cases.AN.prospectiveFault.maxSquare,r(10000));
+  const z=twoRun(x);eq(z.conditionalSelection.selected,'medium');eq(z.alternatives.large.conditionalVerdict,'PASS');
+  const a=evaluateDeviceAlternatives(x.p,'D',x.request,x.model,{a:{type:'Relay'},b:{type:'New'},bad:{type:'Bad'}},new Map(),new Map(),x.protection).alternatives;
+  eq(a.b.worlds[0].cases.AN.prospectiveFault.minSquare,r(5625));eq(a.bad.verdict,'FAIL');eq(a.b.worlds[0].protection.cases.AN.checks.thermal,'PASS')
+ });
+ test('S5C2B2B2-35 single-pole DC and AC1 only claimed conductor interrupted',()=>{
+  for(const mode of ['DC','AC1']){
+   const x=twoFixture(mode,true),f=evaluateFaultCases(x.p,'D',x.request,x.model);
+   eq(f.rolePoles.N,null);eq(f.worlds[0].cases.AN.contacts,[['contact','R','K']]);eq(f.worlds[0].cases.AN.placement,'PASS');assert.ok(!f.worlds[0].group.zone.some(a=>key(a)===key(['L','n'])));
+   const z=twoRun(x);eq(z.alternatives.medium.conditionalVerdict,'PASS');eq(z.conditionalSelection.selected,'medium');eq(z.completeProtectionAssessment,false)
+  }
+ });
+ test('S5C2B2B2-36 two-terminal independent unknown, voltage and scope',()=>{
+  const x=twoFixture('AC1'),z=mut(x.protection,g=>g.devices.Relay.cases.AN.maxVoltageV=55);
+  eq(evaluateProtectionCases(x.p,'D',x.request,x.model,z).worlds[0].cases.AN.checks.voltage,'FAIL');
+  const missing=mut(x.model,m=>delete m.impedances[key(['moduleTypes','New','behavior','contacts','K'])]);
+  eq(twoRun({...x,model:missing},{one:x.c('New','Cu6')}).alternatives.one.conditionalVerdict,'UNKNOWN');
+  const q=mut(x.request,q=>q.fault.complete=false);eq(evaluateProtectionCases(x.p,'D',q,x.model,x.protection).worlds[0].cases.AN.energyUpperA2s,null);
+  assert.throws(()=>evaluateFaultCases(x.p,'D',mut(x.request,q=>q.group.sources.pop()),x.model),/FAULT_GROUP_SOURCES/);
+  const y=twoRun(x,{unknown:x.c('Relay','CuUnknown'),medium:x.c('Relay','Cu4')});eq(y.conditionalSelection.selected,'medium');eq(y.conditionalSelection.minimality,'UNKNOWN')
+ });
+ assert.equal(n,36);console.log('S5-C2B2B2 preliminary 36/36 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
