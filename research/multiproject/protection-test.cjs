@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {evaluateProtection}=require('./protection-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
+const {evaluateProtection,sourceSet}=require('./protection-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
 function fixture(){
  const p={format:'AES/research-s5-b2',name:'Синтетический DC/AC1 источник, реле и две нагрузки',sources:clone(F.sources),profiles:{...clone(F.profiles),ac:{currentKind:'AC1',description:'Синусоидальный контроль',source:'synthetic',frequencyHz:50}},
@@ -35,7 +35,7 @@ function decorate(p){
 const p=decorate(fixture()),contact=['contact','R','K'],definition=['moduleTypes','Relay','behavior','contacts','K'];
 const row=(max,profile='dc-test')=>({quantity:'current',unit:'A',max,profile,source:'SYN',when:{},basis:profile==='ac'?'AC_RMS':'DC_ABS'});
 p.conductorTypes.Cu4.limits.A=row(40,'ac');p.moduleTypes.Relay.behavior.contacts.K.limits.A=row(25,'ac');
-const band=(min,max)=>({min,max}),fault=(target)=>({target,source:'SYN',deviceCurrentA:band(100,1000),clearTimeS:band(0, null),energyA2s:band(0,10000),requiredClearS:r(1,5)});
+const band=(min,max)=>({min,max}),fault=(target)=>({target,source:'SYN',prospectiveFaultA:band(100,1000),clearTimeS:band(0, null),energyA2s:band(0,10000),requiredClearS:r(1,5)});
 const zone=['R','L1','L2'].map(id=>['external',id]);
 const req={contact,downstream:['R','b'],sources:[['S','p']],sourcesComplete:true,faultsComplete:true,
  faults:Object.fromEntries(zone.map(a=>[key(a),fault(a)])),installationFaultA:band(100,1000),installationVoltageV:band(48,48),tripFactor:r(29,20)};
@@ -64,7 +64,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const a=mut(req,x=>x.faults[key(['external','R'])].energyA2s=band(160001,170000));
   assert.equal(target(one(p,'DC',a),'R').checks.thermal,'FAIL');
   const b=mut(req,x=>x.faults[key(['external','R'])].energyA2s=band(0,170000));assert.equal(target(one(p,'DC',b),'R').checks.thermal,'UNKNOWN');
-  const c=mut(req,x=>{const f=x.faults[key(['external','R'])];f.deviceCurrentA=band(20,100);f.clearTimeS=band(1,2)});
+  const c=mut(req,x=>{const f=x.faults[key(['external','R'])];f.prospectiveFaultA=band(20,100);f.clearTimeS=band(1,2)});
   const y=target(one(p,'DC',c),'R');assert.equal(y.checks.faultBand,'UNKNOWN');assert.equal(y.checks.clearing,'FAIL');
   const d=mut(req,x=>x.faults[key(['external','R'])].clearTimeS=band(1,2));assert.equal(target(one(p,'DC',d),'R').checks.consistency,'FAIL');
   const missing=mut(req,x=>x.faults[key(['external','R'])].energyA2s=band(null,null));
@@ -95,5 +95,22 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B1-07 portable deterministic conditional evidence',()=>{
   const q=db.readState(reopened,gen.head,'/projects/P'),before=key(q);eq(run(q),run(p));assert.equal(key(q),before)
  });
- assert.equal(n,7);console.log('S5-C2B2B1 7/7 PASS')
+ test('S5C2B2B1-08 exact cut oracle and bounded adiabatic applicability',()=>{
+  let cases=0;const pairs=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3],[0,1]],vertices=[0,1,2,3].map(x=>[String(x)]);
+  for(let mask=0;mask<128;mask++){
+   const edges=pairs.flatMap(([a,b],i)=>mask&(1<<i)?[{address:['e',String(i)],ends:[vertices[a],vertices[b]]}]:[]);
+   for(let source=0;source<4;source++){
+    const matrix=vertices.map((_,i)=>vertices.map((_,j)=>i===j));
+    for(const e of edges)if(e.address[1]!=='0'){const [a,b]=e.ends.map(v=>Number(v[0]));matrix[a][b]=matrix[b][a]=true}
+    for(let k=0;k<4;k++)for(let i=0;i<4;i++)for(let j=0;j<4;j++)matrix[i][j] ||= matrix[i][k]&&matrix[k][j];
+    const x=sourceSet({vertices,edges,complete:true},key(['e','0']),[key(vertices[source])],key(vertices[1]),true);
+    assert.equal(x.bypass,matrix[source][1]);eq([...x.down].sort(),vertices.filter((_,i)=>matrix[1][i]).map(key).sort());cases++
+   }
+  }
+  assert.equal(cases,512);console.log('S5-C2B2B1 cut oracle '+cases+'/512 PASS');
+  bad(()=>one(p,'DC',req,mut(model,m=>m.thermal[key(def)].maxDurationS=6)),/ADIABATIC_DURATION/);
+  const a=mut(req,x=>x.installationFaultA=band(6001,null));assert.equal(one(p,'DC',a).checks.breakingCapacity,'FAIL');
+  assert.equal(one().physicalRatingVerdict,run().physicalRatingVerdict)
+ });
+ assert.equal(n,8);console.log('S5-C2B2B1 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

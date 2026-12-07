@@ -2,7 +2,7 @@
 // A single physical pole, fixed fault topology and conditional evidence only.
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {rational,cmp,zero,mul,serial}=require('./hybrid-arithmetic.cjs');
+const {rational,cmp,zero,mul,serial,rat}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
 const {coordinate,checkMagnitude}=require('./sizing-witness.cjs');
 const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
@@ -54,6 +54,7 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
   shape(v,['definition','source','k','maxDurationS','when']);synthetic(p,v.source);
   const a=v.definition;if(address(a)!==id||a.length!==2||a[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
   get(p.conductorTypes,a[1]);const duration=number(v.maxDurationS,true),k=number(v.k,true);
+  if(duration!==null&&cmp(duration,rat(5n))>0n)fail('ADIABATIC_DURATION');
   shape(v.when,[],['ambientC','installation']);
   if(own(v.when,'ambientC')&&(!Array.isArray(v.when.ambientC)||v.when.ambientC.length!==2||v.when.ambientC.some(x=>!Number.isFinite(x))||v.when.ambientC[0]>v.when.ambientC[1]))fail('THERMAL_CONDITION');
   if(own(v.when,'installation')&&(typeof v.when.installation!=='string'||!v.when.installation.length))fail('THERMAL_CONDITION');
@@ -61,12 +62,12 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
  }
  const faults=new Map();
  for(const [id,v] of dict(request.faults)){
-  shape(v,['target','source','deviceCurrentA','clearTimeS','energyA2s','requiredClearS']);
+  shape(v,['target','source','prospectiveFaultA','clearTimeS','energyA2s','requiredClearS']);
   synthetic(p,v.source);if(address(v.target)!==id)fail('FAULT_KEY');
-  faults.set(id,{current:interval(v.deviceCurrentA),time:interval(v.clearTimeS),energy:interval(v.energyA2s),required:number(v.requiredClearS,true)})
+  faults.set(id,{current:interval(v.prospectiveFaultA),time:interval(v.clearTimeS),energy:interval(v.energyA2s),required:number(v.requiredClearS,true)})
  }
  const reports=[];
- assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
+ const physical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
   const vertices=new Set(ctx.g.vertices.map(key));if(!vertices.has(down)||sources.some(x=>!vertices.has(x)))fail('PROTECTION_TERMINAL');
   const contact=get(result.checks,cut),def=contact.definition;
   if(key(def)!==key(dev.definition))fail('PROTECTION_DEFINITION');
@@ -113,11 +114,11 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
    return [id,{address:a,definition:row.definition,checks:local,coordination,energyLimitA2s:serial(energyLimit),clearTimeUpperS:serial(timeMax),verdict:limitConjunction(Object.values(local))}]
   }));
   const conditionalVerdict=ctx.world.compatibility==='FAIL'?'FAIL':limitConjunction([...Object.values(checks),...Object.values(targets).map(x=>x.verdict)]);
-  reports.push({modes:result.modes,checks,zone,missing,outside:outside.map(JSON.parse),deviceCurrent:actualCurrent,targets,conditionalVerdict,
+  reports.push({modes:result.modes,checks,zone,missing,outside:outside.map(JSON.parse),deviceCurrent:actualCurrent,targets,physicalRatingVerdict:result.verdict,conditionalVerdict,
    verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false})
  });
  const vs=reports.map(x=>x.conditionalVerdict);
- return {profile,mode,worlds:reports,conditionalVerdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
+ return {profile,mode,worlds:reports,physicalRatingVerdict:physical.verdict,conditionalVerdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   verdict:vs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-pole-fixed-fault-topology'}
 }
-module.exports={evaluateProtection};
+module.exports={evaluateProtection,sourceSet};
