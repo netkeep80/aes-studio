@@ -166,3 +166,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/physical-rating-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S5-C2A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/sizing-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/sizing-test.cjs"
