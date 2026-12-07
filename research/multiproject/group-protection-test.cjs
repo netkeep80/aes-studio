@@ -400,7 +400,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  admit(admittedDoc,docX.p,'impedance-point',pf,wireDef,docX.normal.model.impedances[wireKey]);
  admit(admittedDoc,docX.p,'device-guarantee',pf,devDef,docX.protection.devices.Relay);
  admit(admittedDoc,docX.p,'thermal',pf,wireDef,docX.protection.thermal[wireKey]);
- const docRun=(x=docX,claims=new Map(),cs={medium:x.c('Relay','Cu4')})=>evaluateJointAlternatives(x.p,'D',x.request,x.model,x.protection,x.normal,cs,new Map(),claims);
+ const docRun=(x=docX,claims=new Map(),cs={medium:docX.c('Relay','Cu4')})=>evaluateJointAlternatives(x.p,'D',x.request,x.model,x.protection,x.normal,cs,new Map(),claims);
  test('S5C2B2B2-37 documented joint claims require independent admission',()=>{
   const u=docRun().alternatives.medium.worlds[0];eq(u.protection.sourceStatus,'UNVERIFIED');eq(u.normalPaths.A.paths.outgoing[0].impedanceSourceStatus,'UNVERIFIED');eq(u.protection.cases.AN.checks.thermal,'UNKNOWN');eq(u.conditionalVerdict,'UNKNOWN');
   const z=docRun(docX,admittedDoc),w=z.alternatives.medium.worlds[0];eq(w.protection.sourceStatus,'ADMITTED');eq(w.normalPaths.A.paths.outgoing[0].impedanceSourceStatus,'ADMITTED');eq(w.protection.cases.AN.checks.thermal,'PASS');eq(w.conditionalVerdict,'PASS');eq(z.selected,null);
@@ -428,7 +428,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const x=mut(docX,x=>{x.protection.devices.New=clone(x.protection.devices.Relay);x.model.impedances[key(['conductorTypes','Cu6'])].source='DOC'});
   const a=new Map(admittedDoc);a.set(parameterClaimKey('device-guarantee',pf,['moduleTypes','New']),a.get(parameterClaimKey('device-guarantee',pf,devDef)));
   a.set(parameterClaimKey('impedance-range',pf,['conductorTypes','Cu6']),a.get(parameterClaimKey('impedance-range',pf,wireDef)));
-  const w=docRun(x,a,{large:x.c('New','Cu6')}).alternatives.large.worlds[0];eq(w.protection.sourceStatus,'UNVERIFIED');eq(w.protection.cases.AN.checks.calculation,'UNKNOWN');
+  const w=docRun(x,a,{large:docX.c('New','Cu6')}).alternatives.large.worlds[0];eq(w.protection.sourceStatus,'UNVERIFIED');eq(w.protection.cases.AN.checks.calculation,'UNKNOWN');
   const ac=twoFixture('AC1');ac.p.sources.DOC=doc;ac.model.impedances[wireKey].source='DOC';
   const claims=new Map([[parameterClaimKey('impedance-range','ac',wireDef),admittedDoc.get(parameterClaimKey('impedance-range',pf,wireDef))]]);
   eq(evaluateFaultCases(ac.p,'D',ac.request,ac.model,new Map(),claims).worlds[0].cases.AN.calculation,'UNKNOWN')
