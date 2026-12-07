@@ -1,6 +1,6 @@
 'use strict';
 // Finite conditional sizing algebra. No catalogue admission or physical solver.
-const {dict,get,shape,fail}=require('./hybrid-witness.cjs');
+const {dict,get,shape,fail,own}=require('./hybrid-witness.cjs');
 const {rat,zero,rational,serial,neg,add,sub,mul,div,cmp}=require('./hybrid-arithmetic.cjs');
 const {magnitudeEvidence,assess}=require('./characteristic-evidence.cjs');
 const {limitConjunction,limitVerdict}=require('./characteristics-witness.cjs');
@@ -42,11 +42,12 @@ function voltageDrop(mode,source,paths,budget){
   let sum=[zero,zero];
   const rows=[];
   for(const s of paths[name]){
-   shape(s,['address','direction','lengthM','impedancePerM','currentA']);
+   const lumped=own(s,'impedanceOhm');
+   shape(s,lumped?['address','direction','impedanceOhm','currentA']:['address','direction','lengthM','impedancePerM','currentA']);
    if(!Array.isArray(s.address)||!s.address.length||s.address.some(k=>typeof k!=='string'||!k.length))fail('ADDRESS');
    const id=JSON.stringify(s.address);if(seen.has(id))fail('DUPLICATE_SEGMENT');seen.add(id);
    if(s.direction!==1&&s.direction!==-1)fail('DIRECTION');
-   const l=nonnegative(s.lengthM),z=pair(mode,s.impedancePerM),i=pair(mode,s.currentA);
+   const l=lumped?rat(1n):nonnegative(s.lengthM),z=pair(mode,lumped?s.impedanceOhm:s.impedancePerM),i=pair(mode,s.currentA);
    const re=mode==='AC3'?minus(z[0],times(rat(1n,2n),z[1])):z[0];
    if(re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE');
    const d=product(mode,z,i).map(x=>times(times(x,l),rat(BigInt(s.direction))));

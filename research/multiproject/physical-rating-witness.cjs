@@ -100,7 +100,7 @@ function terminalEvidence(ctx,address,old,incident){
  const nonzero=currents.filter(x=>!x.every(isZero));
  return nonzero.length===0?magnitudeEvidence(mode,[0,0]):nonzero.length===2?magnitudeEvidence(mode,nonzero[0]):unknown(mode)
 }
-function assessProject(p,scenario,choices=new Map(),admittedRows=new Map()){
+function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  const q=project(p),s=get(p.scenarios,scenario),results=[];
  let inv,index;
  const conditions=new Map(entries(s.conditions).map(([,v])=>[key(v.target),v]));
@@ -152,7 +152,9 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map()){
    return [k,{address:a,definition:ref.definition,environment:env,quantities,verdict:limitConjunction(Object.values(quantities).map(x=>x.verdict))}]
   }));
   const verdict=limitConjunction(Object.values(checks).map(x=>x.verdict));
-  results.push({modes:world.modes,compatibility:world.compatibility,checks,cables:Object.fromEntries([...loaded].sort()),verdict,existenceProven:false})
+  const result={modes:world.modes,compatibility:world.compatibility,checks,cables:Object.fromEntries([...loaded].sort()),verdict,existenceProven:false};
+  if(onEvidence!==null)onEvidence({ctx,inventory:inv,index,result,contacts:carrier.contacts});
+  results.push(result)
  },true);
  const verdicts=results.map(w=>w.verdict);
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
