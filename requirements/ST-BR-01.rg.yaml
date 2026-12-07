@@ -38,3 +38,7 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/S5-FINAL.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/s5-final-test.cjs"
