@@ -97,7 +97,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   bad(()=>one(d,'D',req,model('dc-test',[-1,0])),/NEGATIVE_RESISTANCE/);
   bad(()=>one(d,'D',req,mut(m,x=>x.impedances[key(def)].when={ambientC:[40,0]})),/AMBIENT_RANGE/);
   const p=mut(d,x=>x.sources.D={kind:'document',reference:'Синтетический',revision:'R1',locator:'1',sha256:'1'.repeat(64)});
-  bad(()=>one(p,'D',req,mut(m,x=>x.impedances[key(def)].source='D')),/IMPEDANCE_SOURCE/)
+  const unverified=one(p,'D',req,mut(m,x=>x.impedances[key(def)].source='D'));assert.equal(unverified.drop.magnitudeBudget,'UNKNOWN');assert.equal(unverified.paths.outgoing[0].impedanceSourceStatus,'UNVERIFIED')
  });
  const store=db.newStore(),gen=await db.genesis(store,{entry:null,settings:{},library:{},projects:{P:d}},{publish:true});db.commit(store,gen.stage);const reopened=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(reopened,gen.head)).status,'complete');
  test('S5C2B1-07 portable immutable calculation',()=>{

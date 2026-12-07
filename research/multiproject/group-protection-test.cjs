@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {parameterClaimKey,parameterClaimDigest}=require('./characteristic-evidence.cjs');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -385,5 +386,60 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>evaluateFaultCases(x.p,'D',mut(x.request,q=>q.group.sources.pop()),x.model),/FAULT_GROUP_SOURCES/);
   const y=twoRun(x,{unknown:x.c('Relay','CuUnknown'),medium:x.c('Relay','Cu4')});eq(y.conditionalSelection.selected,'medium');eq(y.conditionalSelection.minimality,'UNKNOWN')
  });
- assert.equal(n,36);console.log('S5-C2B2B2 preliminary 36/36 PASS')
+ const doc={kind:'document',reference:'Условный паспорт для испытания допуска, не реальное оборудование',revision:'R1',locator:'таблица 1',sha256:'1'.repeat(64)};
+ const docX=twoFixture('DC'),wireDef=['conductorTypes','Cu4'],wireKey=key(wireDef),devDef=['moduleTypes','Relay'];
+ docX.p.sources.DOC=doc;
+ docX.model.impedances[wireKey].source='DOC';
+ docX.normal.model.impedances[wireKey].source='DOC';
+ docX.protection.devices.Relay.source='DOC';
+ docX.protection.thermal[wireKey].source='DOC';
+ const admittedDoc=new Map();
+ function admit(map,p,kind,profile,def,row){map.set(parameterClaimKey(kind,profile,def),parameterClaimDigest(p,kind,profile,def,row));return map}
+ const pf=docX.model.profile;
+ admit(admittedDoc,docX.p,'impedance-range',pf,wireDef,docX.model.impedances[wireKey]);
+ admit(admittedDoc,docX.p,'impedance-point',pf,wireDef,docX.normal.model.impedances[wireKey]);
+ admit(admittedDoc,docX.p,'device-guarantee',pf,devDef,docX.protection.devices.Relay);
+ admit(admittedDoc,docX.p,'thermal',pf,wireDef,docX.protection.thermal[wireKey]);
+ const docRun=(x=docX,claims=new Map(),cs={medium:x.c('Relay','Cu4')})=>evaluateJointAlternatives(x.p,'D',x.request,x.model,x.protection,x.normal,cs,new Map(),claims);
+ test('S5C2B2B2-37 documented joint claims require independent admission',()=>{
+  const u=docRun().alternatives.medium.worlds[0];eq(u.protection.sourceStatus,'UNVERIFIED');eq(u.normalPaths.A.paths.outgoing[0].impedanceSourceStatus,'UNVERIFIED');eq(u.protection.cases.AN.checks.thermal,'UNKNOWN');eq(u.conditionalVerdict,'UNKNOWN');
+  const z=docRun(docX,admittedDoc),w=z.alternatives.medium.worlds[0];eq(w.protection.sourceStatus,'ADMITTED');eq(w.normalPaths.A.paths.outgoing[0].impedanceSourceStatus,'ADMITTED');eq(w.protection.cases.AN.checks.thermal,'PASS');eq(w.conditionalVerdict,'PASS');eq(z.selected,null);
+  eq(w.protection.cases.AN.targets[key(['external','S'])].sourceStatus,'ADMITTED')
+ });
+ test('S5C2B2B2-38 full range before projection and domain separation',()=>{
+  const x=mut(docX,x=>x.model.impedances[wireKey].value=B(r(1,10),r(2,10)));
+  const f=(x,claims)=>evaluateFaultCases(x.p,'D',x.request,x.model,new Map(),claims).worlds[0].cases.AN;
+  eq(f(x,admittedDoc).prospectiveFault.maxSquare,null);
+  const claims=admit(new Map(admittedDoc),x.p,'impedance-range',pf,wireDef,x.model.impedances[wireKey]);eq(f(x,claims).calculation,'PASS');
+  const onlyPoint=new Map([[parameterClaimKey('impedance-range',pf,wireDef),admittedDoc.get(parameterClaimKey('impedance-point',pf,wireDef))]]);
+  eq(f(docX,onlyPoint).calculation,'UNKNOWN');
+  const onlyRange=new Map(admittedDoc);onlyRange.delete(parameterClaimKey('impedance-point',pf,wireDef));
+  eq(docRun(docX,onlyRange).alternatives.medium.worlds[0].checks.voltage,'UNKNOWN')
+ });
+ test('S5C2B2B2-39 stale source definition and guarantee evidence',()=>{
+  const x=mut(docX,x=>x.p.sources.DOC.revision='R2');eq(docRun(x,admittedDoc).alternatives.medium.conditionalVerdict,'UNKNOWN');
+  const y=mut(docX,x=>x.p.conductorTypes.Cu4.sectionMm2=5);eq(docRun(y,admittedDoc).alternatives.medium.worlds[0].normalPaths.A.paths.outgoing[0].impedanceSourceStatus,'UNVERIFIED');
+  const z=mut(docX,x=>x.protection.devices.Relay.cases.AN.breakingCapacityA=10);
+  eq(docRun(z,admittedDoc).alternatives.medium.worlds[0].protection.cases.AN.checks.breakingCapacity,'UNKNOWN');
+  const a=admit(new Map(admittedDoc),z.p,'device-guarantee',pf,devDef,z.protection.devices.Relay);eq(docRun(z,a).alternatives.medium.verdict,'FAIL');
+  const th=mut(docX,x=>x.protection.thermal[wireKey].k=1);eq(docRun(th,admittedDoc).alternatives.medium.worlds[0].protection.cases.AN.targets[key(['external','S'])].sourceStatus,'UNVERIFIED')
+ });
+ test('S5C2B2B2-40 claims cannot transfer to another type or profile',()=>{
+  const x=mut(docX,x=>{x.protection.devices.New=clone(x.protection.devices.Relay);x.model.impedances[key(['conductorTypes','Cu6'])].source='DOC'});
+  const a=new Map(admittedDoc);a.set(parameterClaimKey('device-guarantee',pf,['moduleTypes','New']),a.get(parameterClaimKey('device-guarantee',pf,devDef)));
+  a.set(parameterClaimKey('impedance-range',pf,['conductorTypes','Cu6']),a.get(parameterClaimKey('impedance-range',pf,wireDef)));
+  const w=docRun(x,a,{large:x.c('New','Cu6')}).alternatives.large.worlds[0];eq(w.protection.sourceStatus,'UNVERIFIED');eq(w.protection.cases.AN.checks.calculation,'UNKNOWN');
+  const ac=twoFixture('AC1');ac.p.sources.DOC=doc;ac.model.impedances[wireKey].source='DOC';
+  const claims=new Map([[parameterClaimKey('impedance-range','ac',wireDef),admittedDoc.get(parameterClaimKey('impedance-range',pf,wireDef))]]);
+  eq(evaluateFaultCases(ac.p,'D',ac.request,ac.model,new Map(),claims).worlds[0].cases.AN.calculation,'UNKNOWN')
+ });
+ const docStore=db.newStore(),docGen=await db.genesis(docStore,{entry:null,settings:{},library:{},projects:{P:docX.p}},{publish:true});db.commit(docStore,docGen.stage);
+ const docReopened=db.adoptStore(db.snapshot(docStore));assert.equal((await db.openDatabase(docReopened,docGen.head)).status,'complete');
+ test('S5C2B2B2-41 portable project does not carry admission authority',()=>{
+  const x={...docX,p:db.readState(docReopened,docGen.head,'/projects/P')};
+  eq(docRun(x).alternatives.medium.conditionalVerdict,'UNKNOWN');eq(docRun(x,admittedDoc),docRun(docX,admittedDoc));
+  const q=mut(docX,x=>x.p.moduleTypes.Relay.behavior.contacts.K.limits.L1.max=5);
+  eq(docRun(q).alternatives.medium.verdict,'FAIL')
+ });
+ assert.equal(n,41);console.log('S5-C2B2B2 preliminary 41/41 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

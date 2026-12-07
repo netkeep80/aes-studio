@@ -66,10 +66,32 @@ function magnitudeEvidence(mode,coordinates){
 // It is not a signature, nor a substitute for checking the source document.
 function claimDigest(p,address,id){
  const d=definition(p,address),row=get(d.rows,id),claim={address,id,source:provenance(p,row.source),profile:profile(p,row.profile),definition:d.owner,row};
+ return digest(claim)
+}
+function digest(claim){
  db.assertJson(claim);
  const canonical=JSON.stringify(claim,(_,v)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  return createHash('sha256').update(canonical,'utf8').digest('hex')
 }
+// Independent admission domains; never trust a digest from the project itself.
+function parameterClaimKey(kind,profileId,address){
+ if(!['impedance-point','impedance-range','device-guarantee','thermal'].includes(kind))fail('PARAMETER_KIND');
+ return key([kind,profileId,...address])
+}
+function parameterClaimDigest(p,kind,profileId,address,row){
+ const id=parameterClaimKey(kind,profileId,address);
+ const owner=get(get(p,address[0]),address[1]);
+ return digest({id,address,profile:profile(p,profileId),definition:owner,source:provenance(p,row.source),row})
+}
+function parameterSourceStatus(p,kind,profileId,address,row,admittedRows){
+ if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
+ const src=provenance(p,row.source);
+ if(src===null)return 'MISSING';
+ if(src.kind==='synthetic')return 'SYNTHETIC';
+ const id=parameterClaimKey(kind,profileId,address);
+ return admittedRows.get(id)===parameterClaimDigest(p,kind,profileId,address,row)?'ADMITTED':'UNVERIFIED'
+}
+const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
 function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){
  const d=definition(p,address);environment(env);
  if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
@@ -109,4 +131,4 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  return {definition:address,quantity,profile:profileId,evidence:{...evidence,square:serial(x)},rows,
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
-module.exports={magnitudeEvidence,assess,claimDigest,profile,provenance};
+module.exports={magnitudeEvidence,assess,claimDigest,profile,provenance,parameterClaimKey,parameterClaimDigest,parameterSourceStatus,admitted};

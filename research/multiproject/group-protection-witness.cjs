@@ -4,8 +4,8 @@ const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs
 const {dict,get,shape,fail,clone}=require('./hybrid-witness.cjs');
 const {rat,rational,serial,zero,add,sub,mul,div,cmp}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
-const {evaluatePath}=require('./physical-sizing-witness.cjs');
-const {magnitudeEvidence}=require('./characteristic-evidence.cjs');
+const {evaluatePath,box,pointProjection}=require('./physical-sizing-witness.cjs');
+const {magnitudeEvidence,provenance,parameterSourceStatus,admitted}=require('./characteristic-evidence.cjs');
 const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
 const {cutReach,number,interval,cap,within}=require('./protection-witness.cjs');
 const {checkMagnitude,coordinateLoad,choose}=require('./sizing-witness.cjs');
@@ -61,15 +61,6 @@ function seriesSquare(mode,voltage,impedances){
 const exactBox=v=>v.map(x=>({min:x,max:x}));
 const min=(a,b)=>cmp(a,b)<=0n?a:b,max=(a,b)=>cmp(a,b)>=0n?a:b;
 const clamp=(x,[a,b])=>max(a,min(x,b));
-function box(mode,value,impedance=false){
- if(!Array.isArray(value)||value.length!==2)fail('FAULT_BOX');
- const z=value.map(v=>{shape(v,['min','max']);const a=rational(v.min),b=rational(v.max);if(a!==null&&b!==null&&cmp(a,b)>0n)fail('FAULT_INTERVAL');return [a,b]});
- if(mode==='DC'&&z[1].some(v=>v===null||cmp(v,zero)!==0n))fail('DC_COORDINATE');
- if(!['DC','AC1','AC3'].includes(mode))fail('FAULT_COORDINATES');
- const re=mode==='AC3'?(z[0][0]===null||z[1][1]===null?null:sub(z[0][0],div(z[1][1],rat(2n)))):z[0][0];
- if(impedance&&re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE');
- return z
-}
 const serializeBox=z=>z.map(([a,b])=>({min:serial(a),max:serial(b)}));
 const plusBound=(a,b)=>a===null||b===null?null:add(a,b);
 function scaleBox(mode,z,l){
@@ -96,20 +87,16 @@ function seriesRange(mode,voltage,impedances){
  return {basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:serial(lower),maxSquare:serial(upper),definedThroughout:positive(zl)}
 }
 function unknownBox(mode){return [{min:null,max:null},mode==='DC'?{min:0,max:0}:{min:null,max:null}]}
-function pointProjection(mode,z){
- return box(mode,z,true).map(([a,b])=>serial(a!==null&&b!==null&&cmp(a,b)===0n?a:null))
-}
 function evaluateSeriesFaultRange(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map()){
  db.assertJson(model);db.assertJson(source);shape(model,['profile','impedances']);shape(source,['source','complete','openCircuitV','sourceOhm','faultOhm']);
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind;
  box(mode,source.openCircuitV);box(mode,source.sourceOhm,true);box(mode,source.faultOhm,true);
- const projected={profile:model.profile,impedances:Object.fromEntries(dict(model.impedances).map(([k,row])=>{
-  shape(row,['definition','kind','value','when','source']);
-  return [k,{...row,value:pointProjection(mode,row.value)}]
- }))};
- return evaluateSeriesFault(p,scenario,req,projected,{...source,openCircuitV:mode==='DC'?[null,0]:[null,null],sourceOhm:pointProjection(mode,source.sourceOhm),faultOhm:pointProjection(mode,source.faultOhm)},choices,admittedRows,{model,source})
+ return evaluateSeriesFaultImpl(p,scenario,req,model,{...source,openCircuitV:mode==='DC'?[null,0]:[null,null],sourceOhm:pointProjection(mode,source.sourceOhm),faultOhm:pointProjection(mode,source.faultOhm)},choices,admittedRows,source)
 }
-function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map(),ranges=null){
+function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admittedRows=new Map()){
+ return evaluateSeriesFaultImpl(p,scenario,req,model,source,choices,admittedRows,null)
+}
+function evaluateSeriesFaultImpl(p,scenario,req,model,source,choices,admittedRows,ranges){
  db.assertJson(source);shape(source,['source','complete','openCircuitV','sourceOhm','faultOhm']);
  if(get(p.sources,source.source).kind!=='synthetic'||typeof source.complete!=='boolean')fail('FAULT_SOURCE');
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,worlds=[];
@@ -122,17 +109,17 @@ function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admit
   const separated=![...sets[0]].some(v=>sets[1].has(v));
   const extra=ctx.g.edges.filter(e=>e.ends.some(a=>vertices.has(key(a)))&&!used.has(key(e.address))).map(e=>e.address);
   const topology=ctx.g.complete&&source.complete&&report.checks.path==='PASS'&&separated&&!extra.length?'PASS':'UNKNOWN';
-  const impedances=[source.sourceOhm,source.faultOhm],boxes=ranges?[ranges.source.sourceOhm,ranges.source.faultOhm]:null,pathBoxes=ranges?[[],[]]:null;
+  const impedances=[source.sourceOhm,source.faultOhm],boxes=ranges?[ranges.sourceOhm,ranges.faultOhm]:null,pathBoxes=ranges?[[],[]]:null;
   for(const row of rows){
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
    impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))));
-   if(boxes){const bounds=row.impedanceApplicability===true?get(ranges.model.impedances,key(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
+   if(boxes){const bounds=row.impedanceApplicability===true?get(model.impedances,key(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
   }
   const square=topology==='PASS'&&!ranges?seriesSquare(mode,source.openCircuitV,impedances):null;
-  const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.source.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
+  const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
   worlds.push({modes:report.modes,topology,extra,...(ranges?{pathBoxes:topology==='PASS'?pathBoxes:null}:{}),prospectiveFault:evidence,contacts:Object.fromEntries(rows.filter(v=>v.address[0]==='contact').map(v=>[key(v.address),evidence])),calculation:(ranges?evidence.definedThroughout&&evidence.minSquare!==null&&evidence.maxSquare!==null:square!==null)?'PASS':'UNKNOWN',existenceProven:false})
- });
+ },ranges!==null);
  return {profile,mode,worlds,physicalRatingVerdict:report.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-source-series-fault'}
 }
 // A named four-terminal AC3 boundary; phase order is the existing S5-B convention.
@@ -283,9 +270,9 @@ function validateGroupProtection(p,profile,m){
  db.assertJson(m);shape(m,['profile','devices','thermal','conditions']);
  if(m.profile!==profile)fail('GUARANTEE_PROFILE');
  const names=faultNames(get(p.profiles,profile).currentKind);
- const synthetic=id=>{if(get(p.sources,id).kind!=='synthetic')fail('GUARANTEE_SOURCE')};
+ const validateSource=id=>provenance(p,id);
  for(const [type,dev] of dict(m.devices)){
-  get(p.moduleTypes,type);shape(dev,['source','nominalA','cases'],['conventionalTripA']);synthetic(dev.source);number(dev.nominalA,true);if(Object.hasOwn(dev,'conventionalTripA'))number(dev.conventionalTripA,true);
+  get(p.moduleTypes,type);shape(dev,['source','nominalA','cases'],['conventionalTripA']);validateSource(dev.source);number(dev.nominalA,true);if(Object.hasOwn(dev,'conventionalTripA'))number(dev.conventionalTripA,true);
   for(const [id,c] of dict(dev.cases)){
    if(!names.includes(id))fail('GUARANTEE_CASE');
    shape(c,['breakingCapacityA','maxVoltageV','bandA','maxClearS','energyUpperA2s','when']);
@@ -293,7 +280,7 @@ function validateGroupProtection(p,profile,m){
   }
  }
  for(const [id,row] of dict(m.thermal)){
-  shape(row,['definition','source','k','maxDurationS','when']);synthetic(row.source);
+  shape(row,['definition','source','k','maxDurationS','when']);validateSource(row.source);
   if(address(row.definition)!==id||row.definition.length!==2||row.definition[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
   get(p.conductorTypes,row.definition[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
   if(duration!==null&&cmp(duration,rat(5n))>0n)fail('ADIABATIC_DURATION');
@@ -312,11 +299,12 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
  const worlds=evaluation.worlds.map(w=>{
   const result=physical.get(key(Object.entries(w.modes).sort()));if(!result)fail('FAULT_WORLD_IDENTITY');
   const type=w.group.poles[0].definition[1],dev=Object.hasOwn(m.devices,type)?m.devices[type]:null;
-  const loads=Object.fromEntries(w.group.poles.map(v=>[key(v.contact),dev===null?'UNKNOWN':checkMagnitude(mode,v.current,dev.nominalA)]));
+  const sourceStatus=dev===null?'MISSING':parameterSourceStatus(p,'device-guarantee',profile,['moduleTypes',type],dev,admittedRows);
+  const loads=Object.fromEntries(w.group.poles.map(v=>[key(v.contact),!admitted(sourceStatus)?'UNKNOWN':checkMagnitude(mode,v.current,dev.nominalA)]));
   const cases={...w.cases,...(w.balanced?{ABC:w.balanced}:{})};
   const rows=Object.fromEntries(Object.entries(cases).map(([id,f])=>{
    const c=dev!==null&&Object.hasOwn(dev.cases,id)?dev.cases[id]:null,conditions=Object.hasOwn(m.conditions,id)?m.conditions[id]:null;
-   const applicable=c!==null&&f.contacts.every(a=>applicability({profile,when:c.when},profile,get(result.checks,key(a)).environment)===true);
+   const applicable=admitted(sourceStatus)&&c!==null&&f.contacts.every(a=>applicability({profile,when:c.when},profile,get(result.checks,key(a)).environment)===true);
    const vMax=applicable?number(c.maxVoltageV,true):null;
    // The device voltage rating must cover both the declared nominal source
    // voltage of this fault kind and an independent recovery-stress envelope.
@@ -338,13 +326,14 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
     const def=row?.definition,th=def&&Object.hasOwn(m.thermal,key(def))?m.thermal[key(def)]:null;
     // R8 admits only individually defined external wires, not cable assemblies
     // or other conductive device sections with no short-circuit witness.
-    if(guaranteed&&a[0]==='external'&&def?.[0]==='conductorTypes'&&th&&applicability({profile,when:th.when},profile,row.environment)===true){
+    const thermalSourceStatus=th?parameterSourceStatus(p,'thermal',profile,def,th,admittedRows):'MISSING';
+    if(guaranteed&&a[0]==='external'&&def?.[0]==='conductorTypes'&&admitted(thermalSourceStatus)&&applicability({profile,when:th.when},profile,row.environment)===true){
      const duration=number(th.maxDurationS,true),k=number(th.k,true),section=number(get(p.conductorTypes,def[1]).sectionMm2,true);
      if(time!==null&&duration!==null&&cmp(time,duration)<=0n&&k!==null&&section!==null){
       limit=sq(mul(k,section));verdict=cap([null,energy],limit)
      }
     }
-    targets.push([key(a),{address:a,definition:def??null,energyLimitA2s:serial(limit),verdict}])
+    targets.push([key(a),{address:a,definition:def??null,energyLimitA2s:serial(limit),sourceStatus:thermalSourceStatus,verdict}])
    }
    const thermal=limitConjunction(targets.map(([,v])=>v.verdict));
    const checks={placement:f.placement,calculation:f.calculation,voltage,breakingCapacity:capacity,faultBand:band,clearing,thermal};
@@ -353,7 +342,7 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
   const missing=faultNames(mode).filter(k=>!Object.hasOwn(rows,k));
   const coverage=missing.length?'UNKNOWN':'PASS';
   const conditionalVerdict=limitConjunction([w.conditionalVerdict,coverage,...Object.values(loads),...Object.values(rows).map(x=>x.conditionalVerdict)]);
-  return {modes:w.modes,deviceType:type,loads,cases:rows,missing,coverage,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
+  return {modes:w.modes,deviceType:type,sourceStatus,loads,cases:rows,missing,coverage,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',existenceProven:false}
  });
  const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  return {worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,scope:mode==='AC3'?'conditional-ac3-parameter-guarantees':'conditional-two-terminal-parameter-guarantees'}
@@ -437,6 +426,7 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
   // ranking input, not a physical FAIL. Other unknown characteristics stay UNKNOWN.
   const nominal=dev===null?null:number(dev.nominalA,true);if(nominal===null)fail('JOINT_RANK_NOMINAL');
   const x=replace(p,{wires:c.wires,cables:{}}),q=x.project;q.nodes[node].type=c.type;
+  const sourceStatus=parameterSourceStatus(q,'device-guarantee',profile,['moduleTypes',c.type],dev,admittedRows);
   const fault=evaluateFaultCases(q,scenario,req,faultModel,choices,admittedRows);
   const guards=applyGroupProtection(q,scenario,req,fault,protection,choices,admittedRows);
   const worldId=w=>key(Object.entries(w.modes).sort());
@@ -450,7 +440,7 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
    const id=worldId(result),guard=byMode.get(id);if(!guard)fail('FAULT_WORLD_IDENTITY');
    const coordination=Object.fromEntries(x.subjects.map(a=>{
     const row=get(result.checks,key(a));
-    return [key(a),coordinateLoad(q,row.definition,profile,row.environment,row.quantities.current.evidence,dev.nominalA,dev.conventionalTripA??null,normal.tripFactor,admittedRows)]
+    return [key(a),coordinateLoad(q,row.definition,profile,row.environment,row.quantities.current.evidence,admitted(sourceStatus)?dev.nominalA:null,admitted(sourceStatus)?dev.conventionalTripA??null:null,normal.tripFactor,admittedRows)]
    }));
    const all=ctx.physical.base.attachments;
    const attachments=Object.fromEntries(x.touched.map(k=>[k,get(all,k)]));
@@ -462,10 +452,11 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
   });
   const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
   const nominalA=serial(nominal);
-  alternatives.push([id,{type:c.type,wires:c.wires,sectionMm2:x.section,nominalA,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}]);
+  alternatives.push([id,{type:c.type,wires:c.wires,sectionMm2:x.section,nominalA,nominalSourceStatus:sourceStatus,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}]);
   ranking.push([id,{sectionMm2:x.section,nominalA,verdict:conditionalVerdict}])
  }
  const conditionalSelection=choose(Object.fromEntries(ranking));
+ if(alternatives.some(([,v])=>v.conditionalVerdict!=='FAIL'&&!admitted(v.nominalSourceStatus)))conditionalSelection.minimality='UNKNOWN';
  return {profile,node:path,targets,alternatives:Object.fromEntries(alternatives),conditionalSelection,selected:null,applied:false,verdict:conditionalSelection.verdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-'+mode.toLowerCase()+'-uniform-joint-replacements'}
 }
 module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases};
