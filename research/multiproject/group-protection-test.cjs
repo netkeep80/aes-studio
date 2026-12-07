@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
+const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=assert.deepEqual,mut=(v,f)=>{const x=clone(v);f(x);return x};
 const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
@@ -93,5 +93,67 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    }
   }eq(cases,8100);console.log('S5-C2B2B2 interval lattice '+cases+'/'+cases+' PASS')
  });
- assert.equal(n,11);console.log('S5-C2B2B2 preliminary 11/11 PASS')
+ function ac3(){
+  const p=fixture(),ts=['u','v','w','zero'],role=['A','B','C','N'],t=p.moduleTypes.Relay;
+  p.profiles.three={currentKind:'AC3',description:'Синтетический AC3',source:'synthetic',frequencyHz:50};
+  p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:ts,phaseOrder:ts.slice(0,3)}}};
+  const template=clone(t.behavior.contacts.K);
+  t.terminals={};t.ports={};t.mountAccess=[];t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations=[];t.behavior.modes.closed.closedContacts=[];
+  p.conductors={};p.scenarios={};const inj={},volts={},paths={},poles=[],defs=[['conductorTypes','Cu4']];
+  for(let j=0;j<4;j++){
+   const k=role[j],term=ts[j],up='in'+k,down='out'+k,contact='K'+k;
+   t.terminals[up]={};t.terminals[down]={};t.ports[up]=[up];t.ports[down]=[down];t.mountAccess.push([up],[down]);
+   t.behavior.contacts[contact]={...clone(template),ends:[up,down]};t.behavior.modes.closed.closedContacts.push(contact);
+   for(const x of Object.values(t.behavior.contacts[contact].limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
+   const a=['contact','R',contact];poles.push({contact:a,downstream:['R',down]});defs.push(['moduleTypes','Relay','behavior','contacts',contact]);
+   p.conductors['S'+k]={type:'Cu4',ends:[['S',term],['R',up]],lengthM:1};
+   p.conductors['L'+k]={type:'Cu4',ends:[['R',down],['L',term]],lengthM:1};
+   paths[k]=[['external','S'+k],a,['external','L'+k]];
+   const value=[[6,0],[-6,-6],[0,6],[0,0]][j];
+   inj['S'+k]={terminal:['S',term],value};inj['L'+k]={terminal:['L',term],value:value.map(x=>x===0?0:-x)};
+   if(j<3)for(const x of ['S','L'])volts[x+k]={ends:[[x,term],[x,'zero']],value:[[120,0],[-120,-120],[0,120]][j]}
+  }
+  for(const x of Object.values(p.conductorTypes.Cu4.limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
+  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages:volts};
+  const request={sourceBoundary:{node:['S'],boundary:'grid'},targetBoundary:{node:['L'],boundary:'grid'},phaseV:i(120),source:'SYN',complete:true,paths,
+   cases:Object.fromEntries(['AB','AC','AN','BC','BN','CN'].map(k=>[k,{sourceOhm:v(r(1,10)),faultOhm:v(0)}])),
+   group:{poles,sources:ts.map(k=>['S',k]),sourcesComplete:true,openMode:'open'}};
+  const model={profile:'three',impedances:Object.fromEntries(defs.map((definition,j)=>[key(definition),{definition,kind:j?'lumped':'perM',value:v(j?r(1,20):r(1,10)),when:{},source:'SYN'}]))};
+  return {p,request,model}
+ }
+ const x3=ac3(),run3=(p=x3.p,q=x3.request,m=x3.model)=>evaluateAC3Faults(p,'T',q,m),one3=(...args)=>run3(...args).worlds[0];
+ test('S5C2B2B2-12 AC3 physical six cases and pole identities',()=>{
+  const x=one3();eq(x.coverage,'PASS');eq(x.group.placement,'PASS');eq(x.missing,[]);
+  for(const [k,c] of Object.entries(x.cases)){eq(c.calculation,'PASS');eq(c.placement,'PASS');eq(c.prospectiveFault.minSquare,r(k.includes('N')?40000:120000));eq(c.prospectiveFault.maxSquare,c.prospectiveFault.minSquare)}
+  eq(Object.keys(x.byPole[key(['contact','R','KA'])]),['AB','AC','AN']);
+  eq(Object.keys(x.byPole[key(['contact','R','KN'])]),['AN','BN','CN']);
+  eq(x.group.poles.map(v=>v.current.square),[r(36),r(36),r(36),r(0)]);
+  eq(run3().completeProtectionAssessment,false)
+ });
+ test('S5C2B2B2-13 AC3 omissions, binding and fault topology',()=>{
+  const missing=mut(x3.request,q=>delete q.cases.BC);eq(one3(x3.p,missing).coverage,'UNKNOWN');
+  const wrong=mut(x3.request,q=>q.paths.A=q.paths.B);assert.throws(()=>one3(x3.p,wrong),/FAULT_PHASE_PATH_OVERLAP/);
+  const rev=mut(x3.request,q=>q.group.sources.reverse());eq(one3(x3.p,rev).coverage,'PASS');
+  const incomplete=mut(x3.request,q=>q.complete=false);eq(one3(x3.p,incomplete).cases.AB.calculation,'UNKNOWN');
+  const bypass=mut(x3.p,p=>{p.conductors.Bypass={type:'Cu4',ends:[['R','inA'],['R','outA']],lengthM:1};p.scenarios.T.injectionsComplete=false});
+  eq(one3(bypass).group.placement,'FAIL');eq(one3(bypass).cases.AN.calculation,'UNKNOWN');
+  eq(one3(bypass).cases.BC.calculation,'PASS')
+ });
+ test('S5C2B2B2-14 AC3 phase convention and independent magnitude oracle',()=>{
+  const coeff={A:[1,0],B:[-1,-1],C:[0,1],N:[0,0]};
+  for(const k of ['AB','AC','AN','BC','BN','CN'])for(let u=1;u<=20;u++){
+   const z=phaseVoltage(k,i(u)),[a,b]=z.map(v=>Number(v.min.n)/Number(v.min.d));
+   eq([a,b],coeff[k[0]].map((x,j)=>u*(x-coeff[k[1]][j])));eq(a*a+b*b-a*b,k.includes('N')?u*u:3*u*u)
+  }
+  const box=phaseVoltage('BC',i(100,120));eq(box,[i(r(-120),r(-100)),i(r(-240),r(-200))]);
+  const x=one3(x3.p,mut(x3.request,q=>q.phaseV=i(100,120)));assert.ok(x.cases.BC.prospectiveFault.minSquare!==null);
+  assert.throws(()=>phaseVoltage('XX',i(1)),/FAULT_PHASE_PAIR/)
+ });
+ test('S5C2B2B2-15 AC3 three switched phases and unswitched neutral',()=>{
+  const z=mut(x3.p,p=>{const t=p.moduleTypes.Relay;delete t.behavior.contacts.KN;t.behavior.modes.closed.closedContacts=t.behavior.modes.closed.closedContacts.filter(k=>k!=='KN');t.fixed={neutral:{ends:['inN','outN'],limits:{}}}});
+  const q=mut(x3.request,q=>{q.group.poles=q.group.poles.filter(v=>v.contact[2]!=='KN');q.paths.N[1]=['fixed','R','neutral']});
+  const m=mut(x3.model,m=>{delete m.impedances[key(['moduleTypes','Relay','behavior','contacts','KN'])];const definition=['moduleTypes','Relay','fixed','neutral'];m.impedances[key(definition)]={definition,kind:'lumped',value:v(r(1,20)),when:{},source:'SYN'}});
+  const x=one3(z,q,m);eq(x.coverage,'PASS');eq(x.cases.AN.contacts,[['contact','R','KA']]);eq(x.cases.AN.prospectiveFault.minSquare,r(40000));eq(run3(z,q,m).rolePoles.N,null)
+ });
+ assert.equal(n,15);console.log('S5-C2B2B2 preliminary 15/15 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

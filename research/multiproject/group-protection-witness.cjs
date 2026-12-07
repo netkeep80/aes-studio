@@ -130,4 +130,69 @@ function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admit
  });
  return {profile,mode,worlds,physicalRatingVerdict:report.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-source-series-fault'}
 }
-module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange};
+// A named four-terminal AC3 boundary; phase order is the existing S5-B convention.
+const roles=['A','B','C','N'],pairs=['AB','AC','AN','BC','BN','CN'];
+const phase={A:[1,0],B:[-1,-1],C:[0,1],N:[0,0]};
+function phaseBoundary(p,ref){
+ shape(ref,['node','boundary']);address(ref.node);
+ let t=get(p.moduleTypes,get(p.nodes,ref.node[0]).type);
+ for(const k of ref.node.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);
+ const g=get(t.powerBoundaries,ref.boundary);
+ if(!Array.isArray(g.phaseOrder)||g.phaseOrder.length!==3||!Array.isArray(g.terminals)||g.terminals.length!==4||new Set(g.terminals).size!==4||new Set(g.phaseOrder).size!==3||g.phaseOrder.some(k=>!g.terminals.includes(k)))fail('FAULT_PHASE_BOUNDARY');
+ return Object.fromEntries([...g.phaseOrder,g.terminals.find(k=>!g.phaseOrder.includes(k))].map((k,i)=>{get(t.terminals,k);return [roles[i],[...ref.node,k]]}))
+}
+function phaseVoltage(pair,amplitude){
+ shape(amplitude,['min','max']);const lo=rational(amplitude.min),hi=rational(amplitude.max);
+ if([lo,hi].some(x=>x!==null&&cmp(x,zero)<0n)||lo!==null&&hi!==null&&cmp(lo,hi)>0n)fail('FAULT_PHASE_VOLTAGE');
+ if(!pairs.includes(pair))fail('FAULT_PHASE_PAIR');
+ return phase[pair[0]].map((a,i)=>{
+  const k=a-phase[pair[1]][i],scale=x=>k===0?zero:x===null?null:mul(x,rat(BigInt(k)));
+  return {min:serial(scale(k<0?hi:lo)),max:serial(scale(k<0?lo:hi))}
+ })
+}
+function evaluateAC3Faults(p,scenario,req,model,choices=new Map(),admittedRows=new Map()){
+ db.assertJson(req);shape(req,['sourceBoundary','targetBoundary','phaseV','source','complete','paths','cases','group']);
+ const profile=get(p.scenarios,scenario).profile;if(get(p.profiles,profile).currentKind!=='AC3')fail('FAULT_AC3_PROFILE');
+ if(typeof req.complete!=='boolean'||get(p.sources,req.source).kind!=='synthetic')fail('FAULT_SOURCE');
+ const source=phaseBoundary(p,req.sourceBoundary),target=phaseBoundary(p,req.targetBoundary);
+ if(key(req.sourceBoundary.node)===key(req.targetBoundary.node))fail('FAULT_BOUNDARY_IDENTITY');
+ shape(req.paths,roles);
+ const groupResult=evaluateGroup(p,scenario,req.group,choices,admittedRows);
+ if(key(sorted(req.group.sources.map(key)))!==key(sorted(Object.values(source).map(key))))fail('FAULT_GROUP_SOURCES');
+ const contacts=new Set(req.group.poles.map(v=>key(v.contact))),rolePoles={};
+ const allPaths=new Set();
+ for(const role of roles){
+  const path=req.paths[role];if(!Array.isArray(path)||!path.length)fail('FAULT_PHASE_PATH');
+  const ids=path.map(address);for(const id of ids){if(allPaths.has(id))fail('FAULT_PHASE_PATH_OVERLAP');allPaths.add(id)}
+  const poles=ids.filter(id=>contacts.has(id));
+  if(poles.length>1||role!=='N'&&poles.length!==1)fail('FAULT_PHASE_POLE');
+  rolePoles[role]=poles[0]??null
+ }
+ if(new Set(Object.values(rolePoles).filter(x=>x!==null)).size!==contacts.size)fail('FAULT_PHASE_POLE');
+ const reports=new Map(),cases=dict(req.cases);
+ if(!cases.length)fail('FAULT_CASES');
+ for(const [id,c] of cases){
+  if(!pairs.includes(id))fail('FAULT_PHASE_PAIR');
+  shape(c,['sourceOhm','faultOhm']);
+  const [a,b]=id,voltage=phaseVoltage(id,req.phaseV);
+  const x=evaluateSeriesFaultRange(p,scenario,{source:[source[a],source[b]],receiving:[target[a],target[b]],outgoing:req.paths[a],returning:req.paths[b],budgetV:null,budgetKind:'phasor'},model,{source:req.source,complete:req.complete,openCircuitV:voltage,sourceOhm:c.sourceOhm,faultOhm:c.faultOhm},choices,admittedRows);
+  reports.set(id,new Map(x.worlds.map(w=>[key(Object.entries(w.modes).sort()),{...w,voltage}])))
+ }
+ const worlds=groupResult.worlds.map(g=>{
+  const id=key(Object.entries(g.modes).sort()),zone=new Set(g.zone.map(key)),byPole=Object.fromEntries([...contacts].sort().map(k=>[k,{}]));
+  const cases=Object.fromEntries([...reports].sort(([a],[b])=>a<b?-1:1).map(([name,map])=>{
+   const w=map.get(id);if(!w)fail('FAULT_WORLD_IDENTITY');
+   const required=[...name].map(role=>rolePoles[role]).filter(x=>x!==null);
+   const covered=[...name].every(role=>rolePoles[role]===null||zone.has(key(target[role])));
+   const attached=w.topology==='PASS'&&required.every(k=>Object.hasOwn(w.contacts,k));
+   const placement=g.placement==='FAIL'?'FAIL':g.placement==='PASS'&&covered&&attached?'PASS':'UNKNOWN';
+   for(const k of required)byPole[k][name]=attached?w.contacts[k]:null;
+   return [name,{kind:name.includes('N')?'L-N':'L-L',source:name.split('').map(k=>source[k]),target:name.split('').map(k=>target[k]),voltage:w.voltage,prospectiveFault:w.prospectiveFault,placement,calculation:w.calculation,contacts:required.map(JSON.parse)}]
+  }));
+  const missing=pairs.filter(k=>!Object.hasOwn(cases,k));
+  const coverage=missing.length?'UNKNOWN':limitConjunction(Object.values(cases).map(c=>c.placement));
+  return {modes:g.modes,group:g,cases,byPole,missing,coverage,conditionalVerdict:limitConjunction([g.conditionalVerdict,coverage,...Object.values(cases).flatMap(c=>[c.placement,c.calculation])]),existenceProven:false}
+ });
+ return {profile,worlds,rolePoles:Object.fromEntries(roles.map(k=>[k,rolePoles[k]===null?null:JSON.parse(rolePoles[k])])),physicalRatingVerdict:groupResult.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-ac3-two-terminal-fault-cases'}
+}
+module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage};
