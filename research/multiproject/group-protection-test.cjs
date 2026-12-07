@@ -155,5 +155,28 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const m=mut(x3.model,m=>{delete m.impedances[key(['moduleTypes','Relay','behavior','contacts','KN'])];const definition=['moduleTypes','Relay','fixed','neutral'];m.impedances[key(definition)]={definition,kind:'lumped',value:v(r(1,20)),when:{},source:'SYN'}});
   const x=one3(z,q,m);eq(x.coverage,'PASS');eq(x.cases.AN.contacts,[['contact','R','KA']]);eq(x.cases.AN.prospectiveFault.minSquare,r(40000));eq(run3(z,q,m).rolePoles.N,null)
  });
- assert.equal(n,15);console.log('S5-C2B2B2 preliminary 15/15 PASS')
+ const balancedReq=mut(x3.request,q=>q.balanced={sourcePhaseOhm:v(r(1,20)),faultPhaseOhm:v(0)});
+ test('S5C2B2B2-16 balanced AC3 physical common-point fault',()=>{
+  const x=one3(x3.p,balancedReq),b=x.balanced;
+  eq(b.equalPhasePaths,'PASS');eq(b.calculation,'PASS');eq(b.placement,'PASS');eq(b.prospectiveFault.minSquare,r(160000));eq(b.prospectiveFault.maxSquare,r(160000));eq(b.neutralFaultCurrentZero,true);
+  for(const k of ['A','B','C'])eq(x.byPole[key(['contact','R','K'+k])].ABC,b.prospectiveFault);
+  assert.ok(!Object.hasOwn(x.byPole[key(['contact','R','KN'])],'ABC'));
+  const z=one3(x3.p,mut(balancedReq,q=>q.phaseV=i(90,120)));eq(z.balanced.prospectiveFault.minSquare,r(90000));eq(z.balanced.prospectiveFault.maxSquare,r(160000))
+ });
+ test('S5C2B2B2-17 balanced AC3 refuse asymmetry and mere equal intervals',()=>{
+  const z=mut(x3.p,p=>p.conductors.LC.lengthM=2),x=one3(z,balancedReq);
+  eq(x.balanced.calculation,'UNKNOWN');eq(x.balanced.prospectiveFault.maxSquare,null);eq(x.cases.AB.calculation,'PASS');
+  const m=mut(x3.model,m=>m.impedances[key(['conductorTypes','Cu4'])].value=B(r(1,10),r(2,10)));
+  eq(one3(x3.p,balancedReq,m).balanced.calculation,'UNKNOWN');
+  const q=mut(balancedReq,q=>delete q.cases.BC);eq(one3(x3.p,q).balanced.calculation,'UNKNOWN');
+  assert.throws(()=>one3(x3.p,mut(balancedReq,q=>q.balanced.sourcePhaseOhm=v(-1))),/NEGATIVE_RESISTANCE/)
+ });
+ test('S5C2B2B2-18 balanced AC3 portably invariant under conductor orientation',()=>{
+  const z=mut(x3.p,p=>{for(const x of Object.values(p.conductors))x.ends.reverse()});
+  eq(one3(z,balancedReq).balanced,one3(x3.p,balancedReq).balanced);
+  const x=one3(x3.p,mut(balancedReq,q=>q.complete=false));eq(x.balanced.neutralFaultCurrentZero,null);eq(x.balanced.calculation,'UNKNOWN');
+  const y=mut(x3.p,p=>{p.conductors.Bypass={type:'Cu4',ends:[['R','inC'],['R','outC']],lengthM:1};p.scenarios.T.injectionsComplete=false});
+  eq(one3(y,balancedReq).balanced.placement,'FAIL');eq(one3(y,balancedReq).balanced.calculation,'UNKNOWN')
+ });
+ assert.equal(n,18);console.log('S5-C2B2B2 preliminary 18/18 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -117,16 +117,16 @@ function evaluateSeriesFault(p,scenario,req,model,source,choices=new Map(),admit
   const separated=![...sets[0]].some(v=>sets[1].has(v));
   const extra=ctx.g.edges.filter(e=>e.ends.some(a=>vertices.has(key(a)))&&!used.has(key(e.address))).map(e=>e.address);
   const topology=ctx.g.complete&&source.complete&&report.checks.path==='PASS'&&separated&&!extra.length?'PASS':'UNKNOWN';
-  const impedances=[source.sourceOhm,source.faultOhm],boxes=ranges?[ranges.source.sourceOhm,ranges.source.faultOhm]:null;
+  const impedances=[source.sourceOhm,source.faultOhm],boxes=ranges?[ranges.source.sourceOhm,ranges.source.faultOhm]:null,pathBoxes=ranges?[[],[]]:null;
   for(const row of rows){
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
    impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))));
-   if(boxes){const bounds=row.impedanceApplicability===true?get(ranges.model.impedances,key(row.definition)).value:unknownBox(mode);boxes.push(serializeBox(scaleBox(mode,box(mode,bounds,true),len)))}
+   if(boxes){const bounds=row.impedanceApplicability===true?get(ranges.model.impedances,key(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
   }
   const square=topology==='PASS'&&!ranges?seriesSquare(mode,source.openCircuitV,impedances):null;
   const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.source.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
-  worlds.push({modes:report.modes,topology,extra,prospectiveFault:evidence,contacts:Object.fromEntries(rows.filter(v=>v.address[0]==='contact').map(v=>[key(v.address),evidence])),calculation:(ranges?evidence.definedThroughout&&evidence.minSquare!==null&&evidence.maxSquare!==null:square!==null)?'PASS':'UNKNOWN',existenceProven:false})
+  worlds.push({modes:report.modes,topology,extra,...(ranges?{pathBoxes:topology==='PASS'?pathBoxes:null}:{}),prospectiveFault:evidence,contacts:Object.fromEntries(rows.filter(v=>v.address[0]==='contact').map(v=>[key(v.address),evidence])),calculation:(ranges?evidence.definedThroughout&&evidence.minSquare!==null&&evidence.maxSquare!==null:square!==null)?'PASS':'UNKNOWN',existenceProven:false})
  });
  return {profile,mode,worlds,physicalRatingVerdict:report.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-source-series-fault'}
 }
@@ -150,8 +150,37 @@ function phaseVoltage(pair,amplitude){
   return {min:serial(scale(k<0?hi:lo)),max:serial(scale(k<0?lo:hi))}
  })
 }
+// A balanced three-phase common-point fault needs three identical, known phase-path
+// impedances. Equal *intervals* alone do not prove equality of their actual values.
+function exactPathBox(rows){
+ const sum=[zero,zero];
+ for(const row of rows){
+  const z=box('AC3',row,true);
+  if(z.some(([a,b])=>a===null||b===null||cmp(a,b)!==0n))return null;
+  for(let i=0;i<2;i++)sum[i]=add(sum[i],z[i][0])
+ }
+ return sum
+}
+function balancedCase(req,maps,id,g,rolePoles,zone,target){
+ const unknown={basis:'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false};
+ const phases=['A','B','C'],keys=phases.map(k=>rolePoles[k]),pairs=['AB','AC','BC'];
+ const source=req.balanced;
+ const ws=pairs.map(k=>maps.get(k)?.get(id));
+ let physical='UNKNOWN',evidence=unknown;
+ if(ws.every(w=>w?.topology==='PASS'&&w.pathBoxes!==null)){
+  const zs=ws.flatMap(w=>w.pathBoxes.map(exactPathBox));
+  if(zs.every(z=>z!==null)&&zs.every(z=>z.every((v,i)=>cmp(v,zs[0][i])===0n))){
+   physical='PASS';
+   evidence=seriesRange('AC3',phaseVoltage('AN',req.phaseV),[source.sourcePhaseOhm,serializeBox(zs[0].map(v=>[v,v])),source.faultPhaseOhm])
+  }
+ }
+ const calculation=physical==='PASS'&&evidence.definedThroughout&&evidence.minSquare!==null&&evidence.maxSquare!==null?'PASS':'UNKNOWN';
+ const placement=g.placement==='FAIL'?'FAIL':g.placement==='PASS'&&physical==='PASS'&&phases.every(k=>zone.has(key(target[k])))?'PASS':'UNKNOWN';
+ return {kind:'L-L-L-balanced',target:phases.map(k=>target[k]),contacts:keys.map(JSON.parse),equalPhasePaths:physical,prospectiveFault:evidence,placement,calculation,neutralFaultCurrentZero:calculation==='PASS'?true:null,existenceProven:false}
+}
 function evaluateAC3Faults(p,scenario,req,model,choices=new Map(),admittedRows=new Map()){
- db.assertJson(req);shape(req,['sourceBoundary','targetBoundary','phaseV','source','complete','paths','cases','group']);
+ db.assertJson(req);shape(req,['sourceBoundary','targetBoundary','phaseV','source','complete','paths','cases','group'],['balanced']);
+ if(Object.hasOwn(req,'balanced')){shape(req.balanced,['sourcePhaseOhm','faultPhaseOhm']);box('AC3',req.balanced.sourcePhaseOhm,true);box('AC3',req.balanced.faultPhaseOhm,true)}
  const profile=get(p.scenarios,scenario).profile;if(get(p.profiles,profile).currentKind!=='AC3')fail('FAULT_AC3_PROFILE');
  if(typeof req.complete!=='boolean'||get(p.sources,req.source).kind!=='synthetic')fail('FAULT_SOURCE');
  const source=phaseBoundary(p,req.sourceBoundary),target=phaseBoundary(p,req.targetBoundary);
@@ -190,8 +219,10 @@ function evaluateAC3Faults(p,scenario,req,model,choices=new Map(),admittedRows=n
    return [name,{kind:name.includes('N')?'L-N':'L-L',source:name.split('').map(k=>source[k]),target:name.split('').map(k=>target[k]),voltage:w.voltage,prospectiveFault:w.prospectiveFault,placement,calculation:w.calculation,contacts:required.map(JSON.parse)}]
   }));
   const missing=pairs.filter(k=>!Object.hasOwn(cases,k));
-  const coverage=missing.length?'UNKNOWN':limitConjunction(Object.values(cases).map(c=>c.placement));
-  return {modes:g.modes,group:g,cases,byPole,missing,coverage,conditionalVerdict:limitConjunction([g.conditionalVerdict,coverage,...Object.values(cases).flatMap(c=>[c.placement,c.calculation])]),existenceProven:false}
+  const coverage=limitConjunction([...Object.values(cases).map(c=>c.placement),...(missing.length?['UNKNOWN']:[])]);
+  const balanced=Object.hasOwn(req,'balanced')?balancedCase(req,reports,id,g,rolePoles,zone,target):null;
+  if(balanced)for(const contact of balanced.contacts)byPole[key(contact)].ABC=balanced.calculation==='PASS'?balanced.prospectiveFault:null;
+  return {modes:g.modes,group:g,cases,byPole,missing,coverage,balanced,conditionalVerdict:limitConjunction([g.conditionalVerdict,coverage,...Object.values(cases).flatMap(c=>[c.placement,c.calculation]),...(balanced?[balanced.placement,balanced.calculation]:[])]),existenceProven:false}
  });
  return {profile,worlds,rolePoles:Object.fromEntries(roles.map(k=>[k,rolePoles[k]===null?null:JSON.parse(rolePoles[k])])),physicalRatingVerdict:groupResult.physicalRatingVerdict,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-ac3-two-terminal-fault-cases'}
 }
