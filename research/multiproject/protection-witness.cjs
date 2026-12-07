@@ -25,13 +25,14 @@ function within([lo,hi],[min,max]){
  return cmp(lo,min)>=0n&&cmp(hi,max)<=0n?'PASS':'UNKNOWN'
 }
 function synthetic(p,id){if(provenance(p,id)?.kind!=='synthetic')fail('PROTECTION_SOURCE')}
-function sourceSet(g,cut,sources,downstream,complete){
+function cutReach(g,cuts,sources,downstream,complete){
  const adj=new Map(g.vertices.map(v=>[address(v),[]]));
- for(const e of g.edges)if(key(e.address)!==cut){const [a,b]=e.ends.map(address);adj.get(a).push(b);adj.get(b).push(a)}
+ for(const e of g.edges)if(!cuts.has(key(e.address))){const [a,b]=e.ends.map(address);adj.get(a).push(b);adj.get(b).push(a)}
  function reach(start){const todo=[...start],seen=new Set(todo);for(const u of todo)for(const v of adj.get(u))if(!seen.has(v)){seen.add(v);todo.push(v)}return seen}
- const down=reach([downstream]),fed=reach(sources),bypass=fed.has(downstream);
+ const down=reach(downstream),fed=reach(sources),bypass=downstream.some(k=>fed.has(k));
  return {down,fed,bypass,complete:g.complete&&complete}
 }
+function sourceSet(g,cut,sources,downstream,complete){return cutReach(g,new Set([cut]),sources,[downstream],complete)}
 function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedRows=new Map()){
  db.assertJson(request);db.assertJson(model);
  shape(request,['contact','downstream','sources','sourcesComplete','faultsComplete','faults','installationFaultA','installationVoltageV','tripFactor']);
@@ -121,4 +122,4 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
  return {profile,mode,worlds:reports,physicalRatingVerdict:physical.verdict,conditionalVerdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   verdict:vs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-pole-fixed-fault-topology'}
 }
-module.exports={evaluateProtection,sourceSet};
+module.exports={evaluateProtection,sourceSet,cutReach};
