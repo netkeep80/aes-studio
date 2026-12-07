@@ -46,4 +46,34 @@ async function replaceText(api,view,id,raw){
  if(typeof raw!=='string')fail('PROJECT_TEXT');
  return replaceProject(api,view,id,db.parseJson(raw))
 }
-module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText};
+// All definitions in this carrier are project-local. No shared-library mutation.
+function emptyProject(name){
+ if(typeof name!=='string')fail('PROJECT_NAME');
+ return {format:'AES/research-s5-c1b',name,profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},cableTypes:{},sources:{},initial:{}}
+}
+function planAddition(view,id,candidate){
+ admitCollection(view.projects);
+ if(typeof id!=='string'||!id.length)fail('PROJECT_ID');
+ if(own(view.projects,id))fail('PROJECT_ID_OCCUPIED '+JSON.stringify(id));
+ db.assertJson(candidate);const next=clone(candidate);admitProject(next);
+ // RFC6902 add replaces an occupied member. Test the collection in the
+ // same atomic transaction to protect absence against interleaving writes.
+ return [{op:'test',path:'/projects',value:clone(view.projects)},{op:'add',path:pointer(id),value:next}]
+}
+function planCopy(view,source,id){
+ if(typeof source!=='string'||!own(view.projects,source))fail('PROJECT_REFERENCE '+String(source));
+ return planAddition(view,id,view.projects[source])
+}
+function planRemoval(view,id){
+ admitCollection(view.projects);
+ if(typeof id!=='string'||!own(view.projects,id))fail('PROJECT_REFERENCE '+String(id));
+ return [{op:'test',path:pointer(id),value:clone(view.projects[id])},{op:'remove',path:pointer(id)}]
+}
+async function submit(api,head,ops){
+ if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
+ return api.patch(ops)
+}
+async function createProject(api,view,id,name){return submit(api,view.head,planAddition(view,id,emptyProject(name)))}
+async function copyProject(api,view,source,id){return submit(api,view.head,planCopy(view,source,id))}
+async function removeProject(api,view,id){return submit(api,view.head,planRemoval(view,id))}
+module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject};
