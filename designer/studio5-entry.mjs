@@ -26,12 +26,11 @@ export async function main(db,mount){
  const create=el('button','studio-create','Создать пустой проект'),copy=el('button','studio-copy','Копировать выбранный проект'),remove=el('button','studio-remove','Удалить выбранный проект');
  actions.append(legend,idLabel,newId,newNameLabel,newName,create,copy,remove);
  const transfer=el('fieldset'),transferTitle=el('legend',null,'Перенос проекта JSON');
- const exportButton=el('button','studio-export','Подготовить JSON выбранного проекта'),exportText=el('textarea','studio-export-text'),exportInfo=el('p',null,'Подготовленный JSON можно скопировать и сохранить в файл .json. Прямое скачивание из sandbox текущей /5 не разрешено.');
- exportText.readOnly=true;exportText.rows=8;exportText.cols=72;exportText.setAttribute('aria-label','Переносимый JSON');
+ const exportButton=el('button','studio-export','Экспортировать выбранный проект в JSON'),exportInfo=el('p',null,'Имя файла: project.json. Перед скачиванием HTML_DBMS покажет содержимое для подтверждения.');
  const fileLabel=el('label',null,'Файл проекта JSON '),file=el('input','studio-import-file');file.type='file';file.accept='.json,application/json';fileLabel.htmlFor=file.id;
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
- transfer.append(transferTitle,exportButton,exportInfo,exportText,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
+ transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
@@ -52,7 +51,7 @@ export async function main(db,mount){
   importButton.disabled=busy||!view||dirty()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged
  }
  function show(){
-  exportText.value='';const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();controls()
+  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();controls()
  }
  function render(){
   const keys=Object.keys(view.projects).sort();
@@ -92,8 +91,13 @@ export async function main(db,mount){
  remove.onclick=()=>{if(remove.disabled)return;const target=id;return commit(()=>gate.removeProject(db,view,target))};
  function clearImport(){staged=null;file.value='';importId.value='';importInfo.textContent='Файл не выбран';controls()}
  exportButton.onclick=async()=>{
-  if(exportButton.disabled)return;busy=true;controls();exportText.value='';
-  try{exportText.value=await gate.exportProject(db,view,id);status.textContent='Подготовлен переносимый JSON. Ревизия: '+view.head}
+  if(exportButton.disabled)return;busy=true;controls();
+  try{
+   const text=await gate.exportProject(db,view,id),filename='project.json';
+   const receipt=await db.exportJson(text,filename);
+   if(receipt?.initiated!==true||receipt.filename!==filename||receipt.bytes!==new TextEncoder().encode(text).length)throw Error('Некорректное подтверждение экспорта');
+   status.textContent='Скачивание инициировано. Ревизия: '+view.head
+  }
   catch(e){status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
  };

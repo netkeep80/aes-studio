@@ -3,11 +3,11 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process'),{createHash}=require('node:crypto');
 const platform=path.resolve(process.argv[2]),output=path.resolve(process.argv[3]),version=process.argv[4],db=require(path.join(platform,'src/core-node.cjs'));
 const git=(...args)=>execFileSync('git',['-C',platform,...args],{encoding:'utf8'}).trim();
-const release='958a0551b14aa094eb908eeeeffa41c704a44354',tree='e8ae73a93fbcf7a10f7be3e125932bc340fe0b70';
+const release='75d647bba6082d2934ebc78a48f679ac8204f3c1',tree='270a266ca8331473fd2a4512f3ef490a65d0b6b4';
 assert.equal(git('rev-parse','HEAD'),release);assert.equal(git('rev-parse','HEAD^{tree}'),tree);
 assert.match(version,/^2\.2\.\d+$/);
 const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
-assert.equal(createHash('sha256').update(base).digest('hex'),'c95a54b65263cf2f6127b17eab629c07b1b52d25b692c0a631088c66fcb0fd2a');
+assert.equal(createHash('sha256').update(base).digest('hex'),'d55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
 const {clone}=require('../research/multiproject/hybrid-witness.cjs'),{assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
 const {fixture}=require('./studio5-fixture.cjs'),{admitCollection}=require('./studio5-gate.cjs'),{bundle}=require('./studio5-bundle.cjs');
 async function main(){

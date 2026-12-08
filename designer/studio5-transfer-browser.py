@@ -1,4 +1,4 @@
-"""MPR-D: offline JSON text export, real file import, independent /5 carriers."""
+"""MPR-D: native confirmed JSON file export/import, independent /5 carriers."""
 import json, os, re, shutil, sys, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -60,18 +60,40 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     current=page.locator("#head").input_value()
     assert current!=genesis
     before=read_root(save("before-export.html"),current)
-    frame.locator("#studio-export").click()
-    expect(status).to_contain_text("Подготовлен переносимый JSON")
-    exported=frame.locator("#studio-export-text").input_value()
-    assert json.loads(exported)=={"projects":{"P1":project}}
+    # Independent expected text from the selected document, not the download.
+    expected_text=page.evaluate("p=>JSON.stringify({projects:{P1:p}},null,2)",project)
+    downloads=[]
+    page.on("download",lambda d:downloads.append(d.suggested_filename))
+    export=frame.locator("#studio-export")
+    preview=page.locator("#json-export-preview")
+    export.click()
+    expect(preview).to_be_visible(timeout=20000)
+    expect(export).to_be_disabled()
+    assert not downloads
+    page.locator("#json-export-cancel").click()
+    expect(status).to_contain_text("CANCELLED")
+    expect(preview).not_to_be_visible()
+    expect(export).to_be_enabled()
+    assert not downloads and page.locator("#head").input_value()==current
+    assert before==read_root(save("cancel-export.html"),current)
+    downloads.clear()
+    export.click()
+    expect(preview).to_be_visible()
+    assert not downloads
+    expect(page.locator("#json-export-info")).to_contain_text("project.json")
+    portable=Path(tmp)/"project.json"
+    with page.expect_download() as download:
+        page.locator("#json-export-confirm").click()
+    assert download.value.suggested_filename=="project.json"
+    download.value.save_as(portable)
+    expect(status).to_contain_text("Скачивание инициировано")
+    assert downloads==["project.json"]
+    assert portable.read_bytes()==expected_text.encode("utf-8")
+    assert json.loads(portable.read_bytes())=={"projects":{"P1":project}}
     assert page.locator("#head").input_value()==current
     after=read_root(save("after-export.html"),current)
     assert before==after and before["count"]==2
-    portable=Path(tmp)/"project.json"
-    # This is deliberately manual text-to-file in the test. The sandbox
-    # cannot itself deliver a download with the pinned release.
-    portable.write_text(exported,encoding="utf-8")
-    print("MPRD-BROWSER-01 export exact project JSON text and unchanged store PASS")
+    print("MPRD-BROWSER-01 trusted cancel, real file exact UTF-8 and unchanged store PASS")
     dest_project=json.loads(json.dumps(project))
     dest_project["name"]="Приёмник"
     dest_project["conductorTypes"]["Cu4"]["limits"]["L1"]["max"]=41
@@ -130,28 +152,56 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch()
     frame.locator("#studio-project").select_option("Imported/2~x",timeout=20000)
     frame.locator("#studio-export").click()
-    expect(frame.locator("#studio-status")).to_contain_text("Подготовлен переносимый JSON")
-    assert json.loads(frame.locator("#studio-export-text").input_value())=={"projects":{"Imported/2~x":project}}
+    expect(page.locator("#json-export-preview")).to_be_visible()
+    with page.expect_download() as download:
+        page.locator("#json-export-confirm").click()
+    back=Path(tmp)/"back.json"
+    assert download.value.suggested_filename=="project.json"
+    download.value.save_as(back)
+    expect(frame.locator("#studio-status")).to_contain_text("Скачивание инициировано")
+    expected_text=page.evaluate("p=>JSON.stringify({projects:{['Imported/2~x']:p}},null,2)",project)
+    assert back.read_bytes()==expected_text.encode("utf-8")
+    assert json.loads(back.read_bytes())=={"projects":{"Imported/2~x":project}}
     assert page.locator("#head").input_value()==new_head
-    print("MPRD-BROWSER-04 independent offline reopen and roundtrip PASS")
-    # Negative capability witness, using a synthetic file in a separate
-    # temporary carrier. Do not change sandbox restrictions or install RPC.
+    assert read_root(save("back-export.html"),new_head)==exact
+    print("MPRD-BROWSER-04 independent offline reopen and real file roundtrip PASS")
+    # Revocation before approval must not initiate a download.
+    downloads.clear()
+    frame.locator("#studio-export").click()
+    expect(page.locator("#json-export-preview")).to_be_visible()
+    page.locator("#head").dispatch_event("input")
+    expect(page.locator("#json-export-preview")).not_to_be_visible()
+    expect(page.locator("#entry-area iframe")).to_have_count(0)
+    assert not downloads
+    assert page.locator("#head").input_value()==new_head
+    assert read_root(save("revoked.html"),new_head)==exact
+    print("MPRD-BROWSER-05 revoked preview, unchanged store and no download PASS")
+    # Separate temporary carrier: host rejects malformed requests without
+    # losing the session, and direct iframe download remains forbidden.
     probe="""export async function main(db,mount){
       const b=document.createElement('button');b.id='probe-download';b.textContent='Проверка';
-      b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['{}'],{type:'application/json'}));a.download='probe.json';mount.append(a);a.click();a.remove()};mount.append(b)
+      b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['{}'],{type:'application/json'}));a.download='probe.json';mount.append(a);a.click();a.remove()};
+      const test=document.createElement('button');test.id='probe-invalid';test.textContent='Проверка отказа';
+      const out=document.createElement('p');out.id='probe-result';
+      test.onclick=async()=>{let rejected=0;for(const [text,name] of [['{}','../escape.json'],['{"x":1,"x":2}','project.json']]){
+        try{await db.exportJson(text,name)}catch{rejected++}
+      }out.textContent=rejected===2&&typeof await db.getHead()==='string'?'REJECTED_AND_ALIVE':'FAIL'};
+      mount.append(b,test,out)
     }"""
     probe_root={**root,"entry":{"type":"application/javascript","export":"main","source":probe}}
     probe_file,probe_head=carrier("download-probe.html",probe_root)
     assert open_file(probe_file)==probe_head
     frame=launch()
     assert page.locator("#entry-area iframe").get_attribute("sandbox")=="allow-scripts"
-    downloads=[];messages=[]
-    page.on("download",lambda d:downloads.append(d.suggested_filename))
-    page.on("console",lambda m:messages.append(m.text))
+    downloads.clear()
+    frame.locator("#probe-invalid").click()
+    expect(frame.locator("#probe-result")).to_have_text("REJECTED_AND_ALIVE")
+    expect(page.locator("#json-export-preview")).not_to_be_visible()
+    assert not downloads and page.locator("#head").input_value()==probe_head
     frame.locator("#probe-download").click()
     page.wait_for_timeout(500)
     assert not downloads
-    print("MPRD-BROWSER-05 pinned sandbox denies direct download; sandbox=allow-scripts, no download event")
+    print("MPRD-BROWSER-06 malformed requests rejected, session alive, direct iframe download blocked PASS")
     assert not errors,errors
-    print("MPR-D browser transfer 4/4 PASS; direct file export BLOCKED")
+    print("MPR-D browser transfer 6/6 PASS")
     browser.close()

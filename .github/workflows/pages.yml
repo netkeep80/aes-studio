@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: netkeep80/html_dbms
-          ref: 958a0551b14aa094eb908eeeeffa41c704a44354
+          ref: 75d647bba6082d2934ebc78a48f679ac8204f3c1
           path: platform
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
