@@ -161,8 +161,9 @@ export async function main(db,mount){
  const wireCreate=el('details','studio-wire-create'),wireCreateKey=el('input','studio-wire-create-key'),wireCreateType=el('select','studio-wire-create-type'),wireCreateLength=el('input','studio-wire-create-length'),wireCreateTerminal=el('select','studio-wire-create-terminal'),wirePick=el('button','studio-wire-pick','Выбрать клемму'),wirePreviewButton=el('button','studio-wire-create-preview','Построить трассу'),wireCreateApply=el('button','studio-wire-create-apply','Создать провод'),wireCreateCancel=el('button','studio-wire-create-cancel','Очистить выбор'),wireCreateInfo=el('p','studio-wire-create-info');
  wireCreateLength.type='number';wireCreateLength.min='0';wireCreateLength.step='any';wireCreateLength.placeholder='Неизвестна';
  wireCreateInfo.setAttribute('role','status');
+ const wireWayMode=el('input','studio-wire-way-mode'),wireDepth=el('input','studio-wire-depth'),wireUndo=el('button','studio-wire-way-undo','Убрать последнюю точку'),wireWayInfo=el('p','studio-wire-way-info');wireWayMode.type='checkbox';wireDepth.type='number';wireDepth.min='0';wireDepth.step='1';wireDepth.placeholder='Указать явно';const wireWayLabel=el('label');wireWayLabel.append(wireWayMode,document.createTextNode(' Прокладка через точки полотна'));
  const wireCreateTitle=el('summary',null,'Новый провод'),wireTypeScope=el('input','studio-wire-type-scope'),wireTypeScopeLabel=el('label');wireTypeScope.type='checkbox';wireTypeScopeLabel.append(wireTypeScope,document.createTextNode(' Изменить тип во всех его вхождениях'));
- wireCreate.append(wireCreateTitle,el('p',null,'Выберите две клеммы на полотне или по точному адресу в списке. Трасса не задаёт заявленную длину.'),wireTypeScopeLabel,labelled('Клемма',wireCreateTerminal),wireCreateTerminal,wirePick,labelled('Ключ провода',wireCreateKey),wireCreateKey,labelled('Тип проводника',wireCreateType),wireCreateType,labelled('Длина, м',wireCreateLength),wireCreateLength,wirePreviewButton,wireCreateApply,wireCreateCancel,wireCreateInfo);
+ wireCreate.append(wireCreateTitle,el('p',null,'Выберите две клеммы на полотне или по точному адресу в списке. Трасса не задаёт заявленную длину.'),wireTypeScopeLabel,labelled('Клемма',wireCreateTerminal),wireCreateTerminal,wirePick,labelled('Ключ провода',wireCreateKey),wireCreateKey,labelled('Тип проводника',wireCreateType),wireCreateType,labelled('Длина, м',wireCreateLength),wireCreateLength,wirePreviewButton,wireWayLabel,labelled('Глубина точки, мм',wireDepth),wireDepth,wireUndo,wireWayInfo,wireCreateApply,wireCreateCancel,wireCreateInfo);
  const cableCreate=el('details','studio-cable-create'),cableEditMode=el('select','studio-cable-edit-mode'),cableExisting=el('select','studio-cable-existing'),cableScope=el('input','studio-cable-type-scope'),cableScopeLabel=el('label'),cableKey=el('input','studio-cable-create-key'),cableType=el('select','studio-cable-create-type'),cableLength=el('input','studio-cable-create-length'),cableStart=el('input','studio-cable-create-start'),cableEnd=el('input','studio-cable-create-end'),cableCores=el('div','studio-cable-create-cores'),cablePreview=el('button','studio-cable-create-preview','Построить оболочку'),cableApply=el('button','studio-cable-create-apply','Создать кабель'),cableCancel=el('button','studio-cable-create-cancel','Отменить черновик'),cableInfo=el('p','studio-cable-create-info');
  cableEditMode.append(option('create','Создать'),option('edit','Изменить назначения'));cableScope.type='checkbox';cableScopeLabel.append(cableScope,document.createTextNode(' Изменить определение типа во всех его вхождениях'));
  cableLength.type='number';cableLength.min='0';cableLength.step='any';cableLength.placeholder='Неизвестна';cableStart.placeholder=cableEnd.placeholder='X, Y, Z';
@@ -631,6 +632,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
+ let wireWaypoints=[];
  let markChoices=[],wireEnds=[],wireDraft=null,wireTerminalChoices=[],wireGhost=null,cableDirty=false,cableDraft=null,cableGhost=null,cableTerminals=[],cableFields=[];
  let boards=[],owners=[],commonPlaces=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[],cableChoices=[],routeHandles=null,routeDrag=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
@@ -990,7 +992,7 @@ export async function main(db,mount){
   const length=wireCreateLength.value===''?null:Number(wireCreateLength.value),key=wireCreateKey.value,p=selected();
   wireCreateTerminal.disabled=blocked||!wireTerminalChoices.length;wirePick.disabled=wireCreateTerminal.disabled||!wireCreateTerminal.value;
   wireCreateKey.disabled=wireCreateType.disabled=wireCreateLength.disabled=blocked;
-  wirePreviewButton.disabled=blocked||wireEnds.length!==2;
+  wirePreviewButton.disabled=blocked||wireEnds.length!==2;wireWayMode.disabled=blocked||wireEnds.length!==2;wireDepth.disabled=blocked||!wireWayMode.checked;wireUndo.disabled=blocked||!wireWaypoints.length;
   const owner=owners.find(o=>o.id===ownerSelect.value),group=internalMode()?p?.moduleTypes[owner?.type]?.wires??{}:p?.conductors??{};
   wireTypeScopeLabel.hidden=!internalMode();wireTypeScope.disabled=blocked;
   wireCreateApply.disabled=blocked||!wireDraft||!key||own(group,key)||!wireCreateType.value||internalMode()&&!wireTypeScope.checked||length!==null&&(!Number.isFinite(length)||length<0);
@@ -1005,7 +1007,7 @@ export async function main(db,mount){
   wireDraft=null;wireGhost?.remove();wireGhost=null
  }
  function resetWireCreation(b){
-  clearWireDraft();wireEnds=[];wireTerminalChoices=(b?.terminals??[]).filter(t=>t.pointUm!==null);
+  clearWireDraft();wireEnds=[];wireWaypoints=[];wireWayMode.checked=false;wireDepth.value='';wireWayInfo.textContent='';wireTerminalChoices=(b?.terminals??[]).filter(t=>t.pointUm!==null);
   wireCreateTerminal.replaceChildren(option('','—'),...wireTerminalChoices.map(t=>option(portKey(t.address),t.address.join(' / '))));
   wireCreateType.replaceChildren(...Object.keys(selected()?.conductorTypes??{}).sort().map(k=>option(k)));
   wireCreateKey.value='';wireCreateLength.value='';wireTypeScope.checked=false;wireCreateTitle.textContent=internalMode()?'Новый внутренний провод':'Новый провод';
@@ -1013,7 +1015,7 @@ export async function main(db,mount){
  }
  function chooseWireTerminal(address){
   if(busy||dirty()||layoutDirty()||networkDirty()||!wireCreate.open||workspace!=='physical'||commonMode()||mountDirty||!wireTerminalChoices.some(t=>portKey(t.address)===portKey(address)))return;
-  clearWireDraft();const at=wireEnds.findIndex(a=>portKey(a)===portKey(address));
+  clearWireDraft();wireWaypoints=[];wireWayMode.checked=false;wireWayInfo.textContent='';const at=wireEnds.findIndex(a=>portKey(a)===portKey(address));
   if(at>=0)wireEnds.splice(at,1);else if(wireEnds.length===2)wireEnds=[address];else wireEnds.push(address);
   wireCreateInfo.textContent=wireEnds.length?wireEnds.map(portKey).join(' → '):'Выберите две клеммы.';controls()
  }
@@ -1023,17 +1025,29 @@ export async function main(db,mount){
  };
  wirePick.onclick=()=>{if(!wirePick.disabled)chooseWireTerminal(JSON.parse(wireCreateTerminal.value))};
  wireCreateKey.oninput=wireCreateLength.oninput=wireCreateType.onchange=wireCreateTerminal.onchange=wireTypeScope.onchange=wireCreationControls;
- wireCreateCancel.onclick=()=>{if(wireCreateCancel.disabled)return;clearWireDraft();wireEnds=[];wireCreateInfo.textContent='Черновик отменён.';controls()};
- wirePreviewButton.onclick=()=>{
-  if(wirePreviewButton.disabled)return;clearWireDraft();
-  try{
-   const points=internalMode()?gate.newInternalWirePath(selected(),JSON.parse(ownerSelect.value),wireEnds):gate.newWirePath(selected(),boardSelect.value,wireEnds);
-   if(routeScale===null)throw Error('ROUTE_COORDINATES_UNKNOWN');
-   wireDraft=points;wireGhost=routePolylineSvg(points,{'data-new-wire-draft':'true',stroke:'#c47b24','stroke-width':3,'stroke-dasharray':'5 3'});
-   boardSvg.append(wireGhost);wireCreateInfo.textContent='Трасса подготовлена; запись не выполнена.'
-  }catch(e){wireCreateInfo.textContent=String(e.message||e)}
+ wireCreateCancel.onclick=()=>{if(wireCreateCancel.disabled)return;clearWireDraft();wireEnds=[];wireWaypoints=[];wireWayMode.checked=false;wireWayInfo.textContent='';wireCreateInfo.textContent='Черновик отменён.';controls()};
+ function previewNewWire(waypoints){
+  const points=internalMode()?gate.newInternalWirePath(selected(),JSON.parse(ownerSelect.value),wireEnds,waypoints):gate.newWirePath(selected(),boardSelect.value,wireEnds,waypoints);
+  if(routeScale===null)throw Error('ROUTE_COORDINATES_UNKNOWN');
+  clearWireDraft();wireWaypoints=waypoints;wireDraft=points;wireGhost=routePolylineSvg(points,{'data-new-wire-draft':'true',stroke:'#c47b24','stroke-width':3,'stroke-dasharray':'5 3'});
+  boardSvg.append(wireGhost);wireCreateInfo.textContent='Трасса подготовлена; запись не выполнена.';
+  wireWayInfo.textContent=waypoints.length?'Промежуточных точек: '+waypoints.length:'Автоматический путь'
+ }
+ function tryWirePreview(waypoints){
+  try{previewNewWire(waypoints)}catch(e){wireWayInfo.textContent='Точка или путь отклонены: '+String(e.message||e)}
   controls()
- };
+ }
+ wirePreviewButton.onclick=()=>{if(!wirePreviewButton.disabled)tryWirePreview(wireWaypoints)};
+ wireWayMode.onchange=()=>{if(wireWayMode.checked&&!wireDraft)tryWirePreview([]);controls()};
+ wireUndo.onclick=()=>{if(!wireUndo.disabled)tryWirePreview(wireWaypoints.slice(0,-1))};
+ boardSvg.addEventListener('click',e=>{
+  if(!wireWayMode.checked||wireWayMode.disabled||!wireDraft||e.target.closest('[data-board-terminal]')||routeScale===null)return;
+  e.stopPropagation();e.preventDefault();
+  const depth=wireDepth.valueAsNumber;
+  if(!Number.isSafeInteger(depth)||depth<0){wireWayInfo.textContent='Укажите глубину точки Z в целых мм.';return}
+  const [x,y]=mountScreen(e);
+  tryWirePreview([...wireWaypoints,[Math.round((x-20)/(1000*routeScale)),Math.round((y-20)/(1000*routeScale)),depth]])
+ },true);
  wireCreateApply.onclick=()=>{
   if(wireCreateApply.disabled)return;
   const board=boardSelect.value,key=wireCreateKey.value,type=wireCreateType.value,ends=wireEnds.slice(),length=wireCreateLength.value===''?null:Number(wireCreateLength.value),points=wireDraft;

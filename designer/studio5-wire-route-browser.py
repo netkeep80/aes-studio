@@ -118,6 +118,17 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-wire-create-preview").click()
     expect(graph.locator("[data-new-wire-draft]")).to_have_count(1)
     assert project()==p and head()==before
+    frame.locator("#studio-wire-way-mode").check()
+    surface=graph.locator("[data-board-surface]")
+    box=surface.bounding_box()
+    page.mouse.click(box["x"]+box["width"]*.5,box["y"]+box["height"]*(220/300))
+    expect(frame.locator("#studio-wire-way-info")).to_contain_text("Укажите глубину")
+    frame.locator("#studio-wire-depth").fill("20")
+    page.mouse.click(box["x"]+box["width"]*.5,box["y"]+box["height"]*(220/300))
+    expect(frame.locator("#studio-wire-way-info")).to_contain_text("Промежуточных точек: 1")
+    assert project()==p and head()==before
+    frame.locator("#studio-wire-way-undo").click()
+    expect(frame.locator("#studio-wire-way-info")).to_contain_text("Автоматический путь")
     frame.locator("#studio-nav-scheme").click()
     expect(frame.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
     frame.locator("#studio-wire-create-apply").click()

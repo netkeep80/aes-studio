@@ -361,7 +361,7 @@ function externalRouteCandidate(project,board,id,points,kind,common=false){
 }
 function wireRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'wire')}
 function cableRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'cable')}
-function boardWirePath(g,board,addresses){
+function boardWirePath(g,board,addresses,waypoints=[]){
  const origin=g.places[board].worldUm;
  if(origin===null)fail('ROUTE_COORDINATES_UNKNOWN');
  const ends=addresses.map(a=>{
@@ -373,7 +373,7 @@ function boardWirePath(g,board,addresses){
    return Number(n/1000n)
   })
  });
- return autoBoardPath(g,board,ends)
+ return routeVia(g,board,ends,waypoints)
 }
 function autoWireRoute(project,board,id){
  const {g,w}=wireContext(project,board,id),candidate=boardWirePath(g,board,w.ends);
@@ -388,7 +388,7 @@ function newWireContext(project,board,ends){
  if(!ends.every(a=>own(g.terminals,JSON.stringify(a))&&terminalInBoard(g,a,board)))fail('ROUTE_TERMINAL_BOARD');
  return g
 }
-function newWirePath(project,board,ends){return boardWirePath(newWireContext(project,board,ends),board,ends)}
+function newWirePath(project,board,ends,waypoints=[]){return boardWirePath(newWireContext(project,board,ends),board,ends,waypoints)}
 function createRoutedWireCandidate(project,board,key,type,ends,lengthM,points){
  const g=newWireContext(project,board,ends);
  if(typeof key!=='string'||!key.length||own(project.conductors,key))fail('WIRE_ID');
@@ -413,6 +413,18 @@ function autoBoardPath(g,board,ends){
  const obstacles=wireObstacles(g,board);
  const frame=Array.isArray(board)?g.nodes[JSON.stringify(board)]:g.places[board];
  return obstacleVerdict(points,obstacles)==='FAIL'?searchWirePath(ends,frame.sizeUm,obstacles):points
+}
+// Ordered waypoints constrain the same orthogonal router.
+function routeVia(g,frame,ends,waypoints){
+ db.assertJson(waypoints);
+ const carrier=Array.isArray(frame)?g.nodes[JSON.stringify(frame)]:g.places[frame];
+ if(!Array.isArray(waypoints)||waypoints.length>64||waypoints.some(p=>!Array.isArray(p)||p.length!==3||p.some((x,i)=>!Number.isSafeInteger(x)||x<0||carrier.sizeUm===null||BigInt(x)*1000n>BigInt(carrier.sizeUm[i]))))fail('ROUTE_WAYPOINT');
+ const anchors=[ends[0],...waypoints,ends[1]],points=[anchors[0].slice()];
+ for(let i=1;i<anchors.length;i++){
+  if(anchors[i].every((x,j)=>x===anchors[i-1][j]))continue;
+  points.push(...autoBoardPath(g,frame,[anchors[i-1],anchors[i]]).slice(1))
+ }
+ routePolyline(points);requireWireClear(g,frame,points);return points
 }
 function shellPath(g,frame,ends){
  db.assertJson(ends);
@@ -644,8 +656,8 @@ function newInternalWireContext(project,owner,ends){
  if(!Array.isArray(ends)||ends.length!==2||ends.some(a=>!Array.isArray(a)||a.length!==owner.length+2||!owner.every((k,i)=>a[i]===k)||!own(g.terminals,JSON.stringify(a)))||JSON.stringify(ends[0])===JSON.stringify(ends[1]))fail('WIRE_ENDS');
  return {g,type,coordinates:internalWireCoordinates(project,g,owner,ends)}
 }
-function newInternalWirePath(project,owner,ends){
- const {g,coordinates}=newInternalWireContext(project,owner,ends);return autoBoardPath(g,owner,coordinates)
+function newInternalWirePath(project,owner,ends,waypoints=[]){
+ const {g,coordinates}=newInternalWireContext(project,owner,ends);return routeVia(g,owner,coordinates,waypoints)
 }
 function createInternalWireCandidate(project,owner,type,key,conductorType,ends,lengthM,points){
  const context=newInternalWireContext(project,owner,ends),g=context.g;

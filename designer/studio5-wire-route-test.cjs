@@ -58,6 +58,11 @@ function setup(){
  console.log('S6C4EA-04 real transaction, cancel, stale, no-op, isolation and history PASS');
  const ends=[['T1','p'],['T2','n']],key='New/~wire';
  eq(gate.newWirePath(p,'DB',ends),auto);
+ const via=gate.newWirePath(p,'DB',ends,[[200,220,20],[300,220,20]]);
+ eq(via,manual);eq(gate.createRoutedWireCandidate(p,'DB',key,'Cu4',ends,null,via).physical.conductorRoutes[key].pointsMm,manual);
+ assert.throws(()=>gate.newWirePath(p,'DB',ends,[[401,150,20]]),/ROUTE_WAYPOINT/);
+ assert.throws(()=>gate.newWirePath(p,'DB',ends,[[200,220,null]]),/ROUTE_WAYPOINT/);
+ eq(p,original);
  const next=gate.createRoutedWireCandidate(p,'DB',key,'Cu4',ends,null,auto),expectedNew=clone(p);
  expectedNew.conductors[key]={type:'Cu4',ends,lengthM:null};expectedNew.physical.conductorRoutes={...(expectedNew.physical.conductorRoutes??{}),[key]:{frame:'DB',pointsMm:auto}};eq(next,expectedNew);eq(p,original);
  for(const args of [['DB','WRoute','Cu4',ends,null,auto],['R',key,'Cu4',ends,null,auto],['DB',key,'NoType',ends,null,auto],['DB',key,'Cu4',[ends[0],ends[0]],null,auto],['DB',key,'Cu4',ends,-1,auto],['DB',key,'Cu4',ends,null,[[200,150,20],[300,150,20]]]])
