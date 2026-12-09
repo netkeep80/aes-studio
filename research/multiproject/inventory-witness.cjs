@@ -1,13 +1,9 @@
 'use strict';
 // A derived inventory of declared physical instances, not a procurement or as-built list.
-const {geometry}=require('./spatial-witness.cjs');
 const {occurrenceTypes}=require('./identity.cjs');
 const {dict,get,own,fail}=require('./hybrid-witness.cjs');
 const {zero,binary,add,serial}=require('./hybrid-arithmetic.cjs');
 const key=JSON.stringify,sorted=o=>dict(o).sort(([a],[b])=>a<b?-1:a>b?1:0);
-function inventory(p,scenario,choices=new Map()){
- return deriveInventory(p,geometry(p,scenario,choices).base.base)
-}
 function deriveInventory(p,physical){
  const cables=new Map(),wires=new Map(),nodes=new Map();
  function put(m,a,v){const k=key(a);if(m.has(k))fail('INVENTORY_DUPLICATE');m.set(k,{address:a,...v})}
@@ -54,4 +50,10 @@ function deriveInventory(p,physical){
   byType:{cables:grouped(c),wires:grouped(w),nodes:Object.fromEntries([...types].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,{count:v.length,members:v.map(x=>x.address)}]))},
   completeAsBuiltAssessment:false,procurementComplete:false}
 }
-module.exports={inventory,deriveInventory};
+module.exports={deriveInventory};
+// NATIVE_RESEARCH_ONLY
+const {geometry}=require('./spatial-witness.cjs');
+function inventory(p,scenario,choices=new Map()){
+ return deriveInventory(p,geometry(p,scenario,choices).base.base)
+}
+Object.assign(module.exports,{inventory});

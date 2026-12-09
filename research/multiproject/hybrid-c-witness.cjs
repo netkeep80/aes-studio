@@ -1,7 +1,7 @@
 'use strict';
 // Finite conditional composition: reuse C6 graph and exact limit algebra.
-const {admitB}=require('./hybrid-b-witness.cjs'),{prepareCharacteristics}=require('./characteristics-witness.cjs');
-const {contactOccurrences,get,fail}=require('./hybrid-witness.cjs');
+const {prepareCharacteristics}=require('./characteristics-witness.cjs');
+const {admitBehavior,contactOccurrences,get,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify;
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 const exact=xs=>xs.every(x=>x===xs[0])?xs[0]:null;
@@ -25,7 +25,8 @@ function conditional(p,contacts,assignment,scenario,onEvidence=null,runtime={}){
  return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks:r.checks,balances:r.balances,checked:r.checked,completeElectricalAssessment:false}
 }
 function evaluate(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- const occ=runtime.behaviorOccurrences??admitB(p,runtime);if(scenario!==null)get(p.scenarios,scenario);
+ if(!runtime.behaviorOccurrences&&p.format!=='AES/research-s3-b')fail('FORMAT');
+ const occ=runtime.behaviorOccurrences??admitBehavior(p,runtime);if(scenario!==null)get(p.scenarios,scenario);
  const results=worlds(occ,choices).map(a=>conditional(p,contactOccurrences(occ,a),a,scenario,onEvidence===null?null:e=>onEvidence(a,e),runtime));
  const aggregateRelations=group=>Object.fromEntries(sort(Object.keys(results[0][group])).map(k=>{
   const xs=results.map(r=>r[group][k]),all=sort(new Set(xs.flatMap(x=>x.relations.map(key)))),common=all.filter(a=>xs.every(x=>x.relations.some(b=>key(b)===a)));

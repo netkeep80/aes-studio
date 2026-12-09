@@ -3,13 +3,10 @@
 const db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
-const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
-const {analyze,validateElectrical}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
-const {magnitudeEvidence,assess,profile,provenance}=require('./characteristic-evidence.cjs');
-const {limitConjunction}=require('./characteristics-witness.cjs');
+const {validateElectrical}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
+const {validateDefinition,profile,provenance}=require('./characteristic-evidence.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),sorted=xs=>[...xs].sort();
-const basis=mode=>mode==='DC'?'DC_ABS':'AC_RMS',unknown=mode=>({basis:basis(mode),kind:'exact',square:null});
-const isZero=x=>x!==null&&cmp(x,zero)===0n;
+const basis=mode=>mode==='DC'?'DC_ABS':'AC_RMS';
 const moduleGroups={terminal:'terminals',fixed:'fixed',binding:'bindings',insulation:'insulation'};
 const sectionTargets=['terminal','fixed','binding','contact'];
 function admitRatings(p){
@@ -18,13 +15,13 @@ function admitRatings(p){
  for(const [id] of dict(p.profiles))profile(p,id);
  for(const [id] of dict(p.sources))provenance(p,id);
  // Admit every rating, including unused definitions, before graph evaluation.
- function admit(address,quantity){assess(p,address,quantity,null,{},unknown('DC'))}
+ function admit(address){validateDefinition(p,address)}
  for(const [id,t] of dict(p.moduleTypes)){
   for(const [kind,g] of Object.entries(moduleGroups))for(const [k,v] of entries(t[g]))
-   admit(['moduleTypes',id,g,k],kind==='insulation'?'workingVoltage':'current');
-  for(const [k] of entries(t.behavior?.contacts))admit(['moduleTypes',id,'behavior','contacts',k],'current')
+   admit(['moduleTypes',id,g,k]);
+  for(const [k] of entries(t.behavior?.contacts))admit(['moduleTypes',id,'behavior','contacts',k])
  }
- for(const g of ['conductorTypes','cableTypes'])for(const [id] of dict(p[g]))admit([g,id],'current');
+ for(const g of ['conductorTypes','cableTypes'])for(const [id] of dict(p[g]))admit([g,id]);
  function voltage(v,mode){
   if(mode===null){if(!['DC_ABS','AC_RMS'].includes(v.basis))fail('VOLTAGE_BASIS')}
   else if(v.basis!==basis(mode))fail('VOLTAGE_BASIS');
@@ -69,30 +66,6 @@ function physicalIndex(p,inv){
   fail('PHYSICAL_SUBJECT')
  }
  return {resolve,physical}
-}
-function edgeEvidence(mode,world,relation){
- if(relation===null||!own(world.edges,key(relation)))return unknown(mode);
- const x=world.edges[key(relation)].currentA;
- return magnitudeEvidence(mode,mode==='DC'?[x[0],0]:x)
-}
-function scalarVoltage(mode,v){
- if(v?.value==null)return unknown(mode);
- const x=binary(v.value);
- return {basis:basis(mode),kind:v.kind,square:serial(mul(x,x))}
-}
-function terminalEvidence(ctx,address,old,incident){
- const {mode,g,axes,injectionsComplete,world}=ctx;
- if(mode==='DC')return magnitudeEvidence(mode,[old.valueMa===null?null:serial(rat(BigInt(old.valueMa),1000n)),0]);
- if(!g.complete||!injectionsComplete)return unknown(mode);
- const k=key(address.slice(1)),edges=incident.get(k)||[];
- if(!edges.length)return unknown(mode);
- const currents=edges.map(x=>world.edges[key(x.address)].currentA.map(rational).map(v=>v===null?null:key(x.ends[0])===k?neg(v):v));
- currents.push(axes.map(x=>x.inj(k)));
- if(currents.some(x=>x.some(v=>v===null)))return unknown(mode);
- const totals=[0,1].map(i=>currents.reduce((a,x)=>add(a,x[i]),zero));
- if(!totals.every(isZero))return unknown(mode);
- const nonzero=currents.filter(x=>!x.every(isZero));
- return nonzero.length===0?magnitudeEvidence(mode,[0,0]):nonzero.length===2?magnitudeEvidence(mode,nonzero[0]):unknown(mode)
 }
 function terminalSection(p,physical,index,a,env){
  const attach=get(physical.base.attachments,key(a.slice(1)));
@@ -147,6 +120,36 @@ function validatedPhysical(p){
 }
 function validatedGeometry(p){return validatedPhysical(p).geometry}
 function validateProject(p){validatedGeometry(p);return true}
+module.exports={validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking};
+// NATIVE_RESEARCH_ONLY
+const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
+const {limitConjunction}=require('./characteristics-witness.cjs');
+const {analyze}=require('./electrical-witness.cjs'),{magnitudeEvidence,assess}=require('./characteristic-evidence.cjs');
+const unknown=mode=>({basis:basis(mode),kind:'exact',square:null}),isZero=x=>x!==null&&cmp(x,zero)===0n;
+function edgeEvidence(mode,world,relation){
+ if(relation===null||!own(world.edges,key(relation)))return unknown(mode);
+ const x=world.edges[key(relation)].currentA;
+ return magnitudeEvidence(mode,mode==='DC'?[x[0],0]:x)
+}
+function scalarVoltage(mode,v){
+ if(v?.value==null)return unknown(mode);
+ const x=binary(v.value);
+ return {basis:basis(mode),kind:v.kind,square:serial(mul(x,x))}
+}
+function terminalEvidence(ctx,address,old,incident){
+ const {mode,g,axes,injectionsComplete,world}=ctx;
+ if(mode==='DC')return magnitudeEvidence(mode,[old.valueMa===null?null:serial(rat(BigInt(old.valueMa),1000n)),0]);
+ if(!g.complete||!injectionsComplete)return unknown(mode);
+ const k=key(address.slice(1)),edges=incident.get(k)||[];
+ if(!edges.length)return unknown(mode);
+ const currents=edges.map(x=>world.edges[key(x.address)].currentA.map(rational).map(v=>v===null?null:key(x.ends[0])===k?neg(v):v));
+ currents.push(axes.map(x=>x.inj(k)));
+ if(currents.some(x=>x.some(v=>v===null)))return unknown(mode);
+ const totals=[0,1].map(i=>currents.reduce((a,x)=>add(a,x[i]),zero));
+ if(!totals.every(isZero))return unknown(mode);
+ const nonzero=currents.filter(x=>!x.every(isZero));
+ return nonzero.length===0?magnitudeEvidence(mode,[0,0]):nonzero.length===2?magnitudeEvidence(mode,nonzero[0]):unknown(mode)
+}
 function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  if(own(p.physical,'markings'))validatedGeometry(p);
  admitRatings(p);const s=get(p.scenarios,scenario),results=[];
@@ -198,4 +201,4 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  const verdicts=results.map(w=>w.verdict);
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
 }
-module.exports={assessProject,validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking};
+Object.assign(module.exports,{assessProject});

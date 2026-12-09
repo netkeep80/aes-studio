@@ -1,13 +1,13 @@
 'use strict';
 // A static, closed module graph for the subject gate. No eval, external import,
 // network loader or second set of validation rules. The only platform surface
-// exposed to the gate is the exact /5 JSON functions and a fail-closed digest.
+// exposed to the gate is the exact /5 JSON functions; transactions stay in the host.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
  'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
- 'mounting-witness','hybrid-c-witness','hybrid-b-witness','hybrid-witness','characteristics-witness','cable-witness',
- 'integrated-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','power-witness','multipole-witness'
+ 'mounting-witness','hybrid-c-witness','hybrid-witness','characteristics-witness','cable-witness',
+ 'integrated-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','multipole-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];
 const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
@@ -40,13 +40,16 @@ function bundle(platform,version){
   assert.deepEqual(result(()=>probe.exports.assertJson(v)),result(()=>native.assertJson(v)))
  }
  console.log('S6 /5 JSON-only subject runtime bytes='+Buffer.byteLength(platformSource)+' of '+Buffer.byteLength(core));
- const factories=[[runtime,platformSource+'\nmodule.exports=Object.freeze({assertJson,parseJson,digestSha256(){throw Error("BROWSER_DIGEST_UNAVAILABLE")}});']];
+ const factories=[[runtime,platformSource+'\nmodule.exports=Object.freeze({assertJson,parseJson});']];
  for(const id of ids){
-  const source=fs.readFileSync(path.join(root,id),'utf8'),guard=source.lastIndexOf('if(require.main===module)');
-  const body=guard<0?source:source.slice(0,guard);
+  const source=fs.readFileSync(path.join(root,id),'utf8'),native=source.indexOf('// NATIVE_RESEARCH_ONLY\n'),guard=source.lastIndexOf('if(require.main===module)');
+  const boundary=Math.min(...[native,guard,source.length].filter(x=>x>=0));
+  const body=source.slice(0,boundary);
   assert.match(body,/module\.exports\s*=/);
   factories.push([id,body])
  }
+ assert.ok(factories.every(([,s])=>!s.includes('digestSha256')&&!s.includes('NATIVE_RESEARCH_ONLY')),'Native computation in browser subject');
+ console.log('S6 subject factories='+factories.length+' bytes='+factories.reduce((n,[,s])=>n+Buffer.byteLength(s),0));
  const allowed=new Set(factories.map(([id])=>id));
  const maps=Object.fromEntries(factories.map(([id,s])=>[id,Object.fromEntries([...s.matchAll(/\brequire\('([^']+)'\)/g)].map(m=>m[1]).filter(x=>x.startsWith('.')).map(x=>[x,posix.normalize(posix.join(posix.dirname(id),x))]).map(([k,v])=>{assert.ok(allowed.has(v),'Unlinked subject dependency '+id+' -> '+v);return [k,v]}))]));
  const reachable=new Set();function visit(id){if(reachable.has(id))return;reachable.add(id);for(const v of Object.values(maps[id]))visit(v)}

@@ -9,8 +9,7 @@ const {addressKey,addressSegments}=require('../research/multiproject/identity.cj
 const pointer=id=>'/projects'+addressKey([id]);
 function engineeringProject(project){
  db.assertJson(project);
- const engineering=clone(project);
- delete engineering.layout;
+ const {layout:ignored,...engineering}=project;
  return engineering
 }
 function admitProject(project){

@@ -2,7 +2,6 @@
 // Finite structural and observation witness, not a simulator or solver.
 const {memberKeys,occurrenceTypes}=require('./identity.cjs');
 const {run,validateRows}=require('./characteristics-witness.cjs');
-const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}
 function get(x,k){if(typeof k!=='string'||!obj(x)||!own(x,k))fail('REFERENCE '+k);return x[k]}
@@ -77,7 +76,6 @@ function admitBehavior(p,runtime={}){
  walk(p.nodes,p.initial,[]);
  run(p,null,null,{...runtime,behavior:true,occurrences:scopes,contacts:contactOccurrences(occurrences)});return occurrences
 }
-function admit(p,runtime={}){if(p.format!=='AES/research-s3-a')fail('FORMAT');return admitBehavior(p,runtime)}
 function contacts(m,address,q){
  const set=q===null?null:new Set(Object.keys(get(m.b.modes,q).closedContacts||{}));
  return dict(m.b.contacts||{}).map(([id,c])=>({address:['contact',...address,id],ends:c.ends.map(k=>[...address,k]),limits:clone(c.limits),status:set===null?'UNKNOWN':set.has(id)?'CLOSED':'OPEN'})).sort((a,b)=>JSON.stringify(a.address).localeCompare(JSON.stringify(b.address)))
@@ -85,6 +83,10 @@ function contacts(m,address,q){
 function contactOccurrences(occ,assignment=null){
  return new Map([...occ].flatMap(([k,o])=>contacts(o.m,JSON.parse(k),assignment===null?null:assignment.get(k)).map(({address,...c})=>[JSON.stringify(address),c])))
 }
+module.exports={admitBehavior,contactOccurrences,shape,dict,get,clone,own,fail};
+// NATIVE_RESEARCH_ONLY
+const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
+function admit(p,runtime={}){if(p.format!=='AES/research-s3-a')fail('FORMAT');return admitBehavior(p,runtime)}
 function value(e,env){return evalExpr(e,exactEnv(env))}
 function guard(e,env){const v=exactRelation(e,exactEnv(env));return v==='UNKNOWN'?null:v==='PASS'}
 function observationEnv(m,state,observations){
@@ -99,7 +101,7 @@ function choose(m,state,env){
  if(!yes.length)return {status:'STAY'};
  return {status:'TRANSITION',transition:yes[0][1]}
 }
-module.exports={admit,admitBehavior,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+Object.assign(module.exports,{admit,contacts,model,expr,same,numeric,value,choose,observationEnv});
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-project.json');
 function observe(m,state,observations){

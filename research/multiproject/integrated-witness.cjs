@@ -163,8 +163,10 @@ function prepare(m,runtime={}){
  return {relations,separation,reverse,current,terminalCurrent,currentMa,terminalCurrentMa,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,portConnectivity};
  }
 }
+module.exports={prepare,withinCurrent};
+// NATIVE_RESEARCH_ONLY
 function inspect(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-1')fail('FORMAT');const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
-module.exports={prepare,inspect,withinCurrent};
+Object.assign(module.exports,{inspect});
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./integrated-project.json');
  const clone=x=>JSON.parse(key(x));

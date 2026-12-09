@@ -1,10 +1,7 @@
 'use strict';
 // Finite C1A: conditional exact rating evidence, not an electrical safety certificate.
-const db=require('./subject-runtime.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
-const {obliqueNorm}=require('./multipole-witness.cjs');
-const {validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity}=require('./characteristics-witness.cjs');
+const {validateRows}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,finite=x=>typeof x==='number'&&Number.isFinite(x);
 const text=x=>{if(typeof x!=='string'||!x.trim())fail('SOURCE_TEXT')};
 const nn=x=>{if(!finite(x)||x<0)fail('NONNEGATIVE')};
@@ -13,7 +10,6 @@ const integer=x=>{if(!Number.isSafeInteger(x)||x<0)fail('NONNEGATIVE_INTEGER')};
 const nullable=(x,f)=>{if(x!==null)f(x)};
 const range=x=>{if(!Array.isArray(x)||x.length!==2)fail('SECTION_RANGE');x.forEach(pos);if(x[0]>x[1])fail('SECTION_RANGE')};
 const basis=mode=>mode==='DC'?'DC_ABS':mode==='AC1'||mode==='AC3'?'AC_RMS':fail('PROFILE');
-const sq=x=>mul(x,x);
 function profile(p,id){
  const f=get(p.profiles,id),b=basis(f.currentKind);
  shape(f,b==='DC_ABS'?['currentKind','description','source']:['currentKind','description','source','frequencyHz']);
@@ -42,6 +38,28 @@ function definition(p,address){
  if(address.length===5&&g==='behavior'&&k==='contacts')return {owner,rows:bag(get(get(get(owner,'behavior'),'contacts'),last).limits),kind:'fixed',cores:0};
  fail('DEFINITION_ADDRESS')
 }
+function validateDefinition(p,address){
+ const d=definition(p,address);
+ // The strict row validator admits the original document directly.
+ for(const [,r] of dict(d.rows)){
+  shape(r,['quantity','unit','max','profile','source','when','basis']);dict(r.when);
+  const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
+  provenance(p,r.source);
+  if(own(r.when,'sectionMm2')){
+   if(!['terminal','fixed','binding'].includes(d.kind)||r.quantity!=='current')fail('SECTION_CONTEXT');
+   range(r.when.sectionMm2)
+  }
+ }
+ validateRows(p,d.rows,d.kind,d.cores,true);
+ return d
+}
+module.exports={profile,provenance,validateDefinition};
+// NATIVE_RESEARCH_ONLY
+const db=require('./subject-runtime.cjs');
+const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
+const {obliqueNorm}=require('./multipole-witness.cjs');
+const {applicability,limitVerdict,limitConjunction,supportsQuantity}=require('./characteristics-witness.cjs');
+const sq=x=>mul(x,x);
 function environment(env){
  shape(env,[],['ambientC','installation','groupedCables','loadedMin','loadedMax','sectionMm2']);
  for(const [k,v] of dict(env)){
@@ -93,7 +111,7 @@ function parameterSourceStatus(p,kind,profileId,address,row,admittedRows){
 }
 const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
 function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){
- const d=definition(p,address);environment(env);
+ const d=validateDefinition(p,address);environment(env);
  if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
  const selected=profileId===null?null:profile(p,profileId);
  shape(evidence,['basis','kind','square']);
@@ -101,17 +119,6 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  if(selected&&basis(selected.currentKind)!==evidence.basis)fail('EVIDENCE_BASIS');
  const x=rational(evidence.square);if(x!==null&&cmp(x,zero)<0n)fail('NEGATIVE_SQUARE');
  if(!supportsQuantity(d.kind,quantity))fail('QUANTITY');
- // The strict row validator admits the original document directly.
- for(const [,r] of dict(d.rows)){
-  shape(r,['quantity','unit','max','profile','source','when','basis']);dict(r.when);
-  const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
-  provenance(p,r.source);
-  if(own(r.when,'sectionMm2')){
-   if(!['terminal','fixed','binding'].includes(d.kind)||r.quantity!=='current')fail('SECTION_CONTEXT');
-   range(r.when.sectionMm2)
-  }
- }
- validateRows(p,d.rows,d.kind,d.cores,true);
  const rows=Object.fromEntries(dict(d.rows).filter(([,r])=>r.quantity===quantity).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,r])=>{
   const s=provenance(p,r.source);
   // This map is an independent caller-supplied admission of a precise extracted maximum.
@@ -129,4 +136,4 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  return {definition:address,quantity,profile:profileId,evidence:{...evidence,square:serial(x)},rows,
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
-module.exports={magnitudeEvidence,assess,claimDigest,profile,provenance,parameterClaimKey,parameterClaimDigest,parameterSourceStatus,admitted};
+Object.assign(module.exports,{magnitudeEvidence,assess,claimDigest,parameterClaimKey,parameterClaimDigest,parameterSourceStatus,admitted});

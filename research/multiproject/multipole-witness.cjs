@@ -2,17 +2,7 @@
 // Exact finite multi-terminal boundaries and declared mode laws; not a solver.
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {memberKeys}=require('./identity.cjs');
-const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
-const {dcExact,phasorExact}=require('./power-witness.cjs');
-const key=JSON.stringify,sort=xs=>[...xs].sort(),bag=x=>x===undefined?{}:x;
-const z=x=>x!==null&&cmp(x,zero)===0n;
-const plus=(a,b)=>a===null||b===null?null:add(a,b),minus=(a,b)=>a===null||b===null?null:sub(a,b);
-const product=(a,b)=>z(a)||z(b)?zero:a===null||b===null?null:mul(a,b),scale=(x,n,d=1)=>product(x,rat(BigInt(n),BigInt(d)));
-const opposite=x=>x===null?null:neg(x),sum=xs=>xs.reduce(plus,zero),square=x=>product(x,x);
-const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
-const eq=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
-const pairEq=(a,b)=>combine(a.map((x,i)=>eq(x,b[i])));
-const serialize=x=>x.map(serial),prefix=(path,a)=>a.length>path.length&&path.every((k,i)=>a[i]===k);
+const bag=x=>x===undefined?{}:x;
 const leaf=t=>!['parts','fixed','bindings','wires','internalCables'].some(k=>Object.keys(t[k]||{}).length)&&!Object.keys(t.behavior?.contacts||{}).length;
 function validateGroups(p){
  for(const [id,t] of dict(p.moduleTypes)){
@@ -35,6 +25,19 @@ function validateGroups(p){
   if(used.size!==Object.keys(t.terminals).length||!used.size)fail('POWER_BOUNDARY_COVERAGE')
  }
 }
+module.exports={validateGroups};
+// NATIVE_RESEARCH_ONLY
+const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
+const {dcExact,phasorExact}=require('./power-witness.cjs');
+const key=JSON.stringify,sort=xs=>[...xs].sort();
+const z=x=>x!==null&&cmp(x,zero)===0n;
+const plus=(a,b)=>a===null||b===null?null:add(a,b),minus=(a,b)=>a===null||b===null?null:sub(a,b);
+const product=(a,b)=>z(a)||z(b)?zero:a===null||b===null?null:mul(a,b),scale=(x,n,d=1)=>product(x,rat(BigInt(n),BigInt(d)));
+const opposite=x=>x===null?null:neg(x),sum=xs=>xs.reduce(plus,zero),square=x=>product(x,x);
+const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
+const eq=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
+const pairEq=(a,b)=>combine(a.map((x,i)=>eq(x,b[i])));
+const serialize=x=>x.map(serial),prefix=(path,a)=>a.length>path.length&&path.every((k,i)=>a[i]===k);
 function occurrences(p,fn){
  function walk(path,id,initial){
   const t=get(p.moduleTypes,id);fn(path,t,initial);
@@ -125,4 +128,4 @@ function modeLaws(p,e,vs,axes,g,assignment){
  });
  return Object.fromEntries(rows.sort(([a],[b])=>a<b?-1:a>b?1:0))
 }
-module.exports={validateGroups,multiPower,modeLaws,obliquePower,obliqueNorm,rotate};
+Object.assign(module.exports,{multiPower,modeLaws,obliquePower,obliqueNorm,rotate});

@@ -77,8 +77,10 @@ function prepareCable(m,runtime={}){
  return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
  }
 }
+module.exports={prepareCable};
+// NATIVE_RESEARCH_ONLY
 function report(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-3')fail('FORMAT');const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
-module.exports={prepareCable,report};
+Object.assign(module.exports,{report});
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./cable-project.json');
 const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);

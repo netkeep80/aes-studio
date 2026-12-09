@@ -1,15 +1,11 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
 const {geometry}=require('./spatial-witness.cjs');
-const {addressSegments,pairSegments,occurrenceTypes}=require('./identity.cjs');
-const {bridgeCurrents}=require('./bridge-currents.cjs');
+const {addressSegments,pairSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
-const {dcExact,phasorExact}=require('./power-witness.cjs');
-const {validateGroups,multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');
-const key=JSON.stringify,sort=xs=>[...xs].sort(),ordered=m=>Object.fromEntries(sort(m.keys()).map(k=>[k,m.get(k)]));
-const isZero=x=>cmp(x,zero)===0n,opposite=x=>x===null?null:neg(x),serialPair=x=>x.map(serial);
-const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
+const {binary,rat,zero}=require('./hybrid-arithmetic.cjs');
+const {validateGroups}=require('./multipole-witness.cjs');
+const key=JSON.stringify;
 const finite=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('AC_NUMBER');
 const phasor=x=>Array.isArray(x)&&x.length===2&&own(x,0)&&own(x,1)?x.map(finite):fail('AC_PHASOR');
 const flag=x=>{if(typeof x!=='boolean')fail('BOOLEAN')};
@@ -42,6 +38,26 @@ function evidence(p,s,vertices){
  }
  return {mode,inj,volt,complete:s.injectionsComplete}
 }
+// Structural admission evaluates the original graph without selecting a scenario.
+function prepare(p,scenario,choices,documentRatings){
+ admitElectrical(p,documentRatings);const graphs=[];
+ if(scenario!==null)get(p.scenarios,scenario);
+ const physical=geometry(p,scenario,choices,(assignment,g)=>graphs.push({assignment,g}),{electrical:true,documentRatings});
+ if(!graphs.length)fail('GRAPH');
+ const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)]));
+ return {physical,graphs,vertices,ev}
+}
+function validateElectrical(p,documentRatings=false){
+ return prepare(p,null,new Map(),documentRatings).physical
+}
+module.exports={validateElectrical};
+// NATIVE_RESEARCH_ONLY
+const {bridgeCurrents}=require('./bridge-currents.cjs');
+const {dcExact,phasorExact}=require('./power-witness.cjs');
+const {occurrenceTypes}=require('./identity.cjs'),{neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs'),{multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');
+const sort=xs=>[...xs].sort(),ordered=m=>Object.fromEntries(sort(m.keys()).map(k=>[k,m.get(k)]));
+const isZero=x=>cmp(x,zero)===0n,opposite=x=>x===null?null:neg(x),serialPair=x=>x.map(serial);
+const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 function voltageAxis(e,vertices,axis){
  const adj=new Map([...vertices].map(k=>[k,[]])),comp=new Map(),pot=new Map(),bad=new Set();
  for(const {a,b,x} of e.volt.values())if(x[axis]!==null){adj.get(a).push([b,neg(x[axis])]);adj.get(b).push([a,x[axis]])}
@@ -77,18 +93,6 @@ function boundaries(p){
  }
  return m
 }
-// Structural admission evaluates the original graph without selecting a scenario.
-function prepare(p,scenario,choices,documentRatings){
- admitElectrical(p,documentRatings);const graphs=[];
- if(scenario!==null)get(p.scenarios,scenario);
- const physical=geometry(p,scenario,choices,(assignment,g)=>graphs.push({assignment,g}),{electrical:true,documentRatings});
- if(!graphs.length)fail('GRAPH');
- const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)]));
- return {physical,graphs,vertices,ev}
-}
-function validateElectrical(p,documentRatings=false){
- return prepare(p,null,new Map(),documentRatings).physical
-}
 function analyze(p,scenario,choices=new Map(),onEvidence=null,documentRatings=false){
  const {physical,graphs,vertices,ev}=prepare(p,scenario,choices,documentRatings),s=get(p.scenarios,scenario),e=ev.get(scenario);
  if(e===null)fail('ELECTRICAL_PROFILE');
@@ -115,4 +119,4 @@ function analyze(p,scenario,choices=new Map(),onEvidence=null,documentRatings=fa
  const x=worlds.map(w=>w.compatibility);
  return {profile:s.profile,mode:e.mode,...(ac3?{basis:'1,omega; omega=(-1+j*sqrt(3))/2'}:{}),frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
 }
-module.exports={analyze,validateElectrical};
+Object.assign(module.exports,{analyze});
