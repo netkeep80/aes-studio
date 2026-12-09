@@ -22,7 +22,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S4B-03 exact limits and independent conditions',()=>{
   assert.equal(r.network.checks[pair(X)].voltageBetweenCores.verdict,'FAIL');assert.equal(r.network.checks[pair(Y)].voltageBetweenCores.verdict,'PASS');
   const x=mut(x=>delete x.scenarios.M2.conditions['/internalCable/X/H/C']);assert.equal(current(run(x),X,'p').verdict,'UNKNOWN');assert.equal(current(run(x),Y,'p').verdict,'PASS');
-  const y=mut(x=>x.scenarios.M2.internalCableVoltages['/internalCable/X/H/C'].betweenCores.PN.kind='upperBound');assert.equal(run(y).network.checks[pair(X)].voltageBetweenCores.verdict,'UNKNOWN');assert.equal(current(run(y),X,'p').verdict,'FAIL');
+  const y=mut(x=>x.scenarios.M2.internalCableVoltages['/internalCable/X/H/C'].betweenCores['/n/p'].kind='upperBound');assert.equal(run(y).network.checks[pair(X)].voltageBetweenCores.verdict,'UNKNOWN');assert.equal(current(run(y),X,'p').verdict,'FAIL');
   const z=mut(x=>x.cableTypes.DC3.limits.I1.when.maxLoadedCores=2);assert.equal(current(run(z),X,'p').verdict,'UNKNOWN');assert.equal(r.network.checked,'FAIL')
  });
  test('S4B-04 free and partial assignments',()=>{

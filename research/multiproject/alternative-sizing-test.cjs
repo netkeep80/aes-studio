@@ -80,7 +80,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    p.cableTypes={Old:{cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}},New:{cores:{p:{type:'Cu6'},n:{type:'Cu6'}},limits:{I:limit(12),U:limit(70,'voltageToEarth'),V:limit(100,'voltageBetweenCores')}},Bad:{cores:{p:{type:'Cu6'}},limits:{}}};
    p.cables.C={type:'Old',lengthM:20};for(const [id,k] of [['P','p'],['N','n']]){delete p.conductors[id].type;delete p.conductors[id].lengthM;p.conductors[id].core=['C',k]}
    delete p.scenarios.D.conductorVoltages;p.scenarios.D.voltages.L.valueV=44;
-   p.scenarios.D.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:48,basis:'DC_ABS'},n:{kind:'exact',maxAbsV:0,basis:'DC_ABS'}},betweenCores:{PN:{ends:['p','n'],kind:'exact',maxAbsV:48,basis:'DC_ABS'}}}}
+   p.scenarios.D.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:48,basis:'DC_ABS'},n:{kind:'exact',maxAbsV:0,basis:'DC_ABS'}},betweenCores:{'/n/p':{kind:'exact',maxAbsV:48,basis:'DC_ABS'}}}}
   });
   const req2=mut(req,r=>{r.outgoing=[['core','C','p']];r.returning=[['core','C','n']];r.budgetV=4});
   const cs={x:{wires:{},cables:{C:'New'},device:protection}},x=run(q,cs,z,conditions,req2),v=at(x,'x');

@@ -94,7 +94,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const p=mut(ac,q=>{q.cableTypes.C={cores:{p:{type:'Cu4'},spare:{type:'Cu4'}},limits:{I:limit(9,'ac',{installation:'tray',maxLoadedCores:2}),U:limit(50,'ac',{},'voltageToEarth'),V:limit(100,'ac',{},'voltageBetweenCores')}};
    q.cables.C={type:'C',lengthM:12};delete q.conductors.S.type;q.conductors.S.core=['C','p'];
    q.scenarios.AC.conditions={'/cable/C':{installation:'tray'}};
-   q.scenarios.AC.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:55,basis:'AC_RMS'}},betweenCores:{PS:{ends:['p','spare'],kind:'upperBound',maxAbsV:90,basis:'AC_RMS'}}}}
+   q.scenarios.AC.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:55,basis:'AC_RMS'}},betweenCores:{'/p/spare':{kind:'upperBound',maxAbsV:90,basis:'AC_RMS'}}}}
   });
   const v=one(p,'AC');eq(v.cables[key(['cable','C'])],{loadedMin:1,loadedMax:2});assert.equal(C(v,['cableCore','C','p']).verdict,'FAIL');
   assert.equal(C(v,['cableCore','C','p'],'voltageToEarth').verdict,'FAIL');assert.equal(C(v,['cablePair','C','p','spare'],'voltageBetweenCores').verdict,'PASS');

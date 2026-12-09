@@ -1112,11 +1112,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1134,11 +1130,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1156,11 +1148,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1214,11 +1202,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 110
             }
@@ -1236,11 +1220,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1315,11 +1295,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1337,11 +1313,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1359,11 +1331,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1417,11 +1385,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 110
             }
@@ -1439,11 +1403,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
