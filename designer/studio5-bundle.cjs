@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
  'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
  'mounting-witness','hybrid-c-witness','hybrid-b-witness','hybrid-witness','characteristics-witness','cable-witness',
- 'integrated-witness','closure-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','power-witness','multipole-witness'
+ 'integrated-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','power-witness','multipole-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];
 const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
@@ -22,7 +22,9 @@ function bundle(platform,version){
   factories.push([id,body])
  }
  const allowed=new Set(factories.map(([id])=>id));
- const maps=Object.fromEntries(factories.map(([id,s])=>[id,Object.fromEntries([...s.matchAll(/\brequire\('([^']+)'\)/g)].map(m=>m[1]).filter(x=>x.startsWith('.')).map(x=>[x,posix.normalize(posix.join(posix.dirname(id),x))]).filter(([,v])=>allowed.has(v)))]));
+ const maps=Object.fromEntries(factories.map(([id,s])=>[id,Object.fromEntries([...s.matchAll(/\brequire\('([^']+)'\)/g)].map(m=>m[1]).filter(x=>x.startsWith('.')).map(x=>[x,posix.normalize(posix.join(posix.dirname(id),x))]).map(([k,v])=>{assert.ok(allowed.has(v),'Unlinked subject dependency '+id+' -> '+v);return [k,v]}))]));
+ const reachable=new Set();function visit(id){if(reachable.has(id))return;reachable.add(id);for(const v of Object.values(maps[id]))visit(v)}
+ visit('designer/studio5-gate.cjs');assert.equal(reachable.size,factories.length,'Unreachable subject module');
  const prelude='const gate=(()=>{\nconst factories=Object.freeze({\n'+factories.map(([id,s])=>JSON.stringify(id)+':function(module,exports,require){\n'+s+'\n}').join(',\n')+'\n});\nconst links='+JSON.stringify(maps)+';\n'+
  'const cache=new Map();function load(id){if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(factories,id))throw Error("UNLINKED_SUBJECT_MODULE "+id);const m={exports:{}};cache.set(id,m);const require=name=>{if(!Object.hasOwn(links[id],name))throw Error("UNAVAILABLE_SUBJECT_DEPENDENCY "+name);return load(links[id][name])};factories[id](m,m.exports,require);return m.exports}return Object.freeze(load("designer/studio5-gate.cjs"))})();\n';
  const entry=fs.readFileSync(path.join(__dirname,'studio5-entry.mjs'),'utf8'),importLine="import gate from './studio5-gate.cjs';";

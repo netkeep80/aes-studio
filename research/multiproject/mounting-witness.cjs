@@ -1,8 +1,7 @@
 'use strict';
 const {addressKey,addressSegments,memberKeys}=require('./identity.cjs');
 // Separate mountability and observed endpoint evidence from the design graph.
-const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./mounting-project.json'):null);
+const {admitB}=require('./hybrid-b-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,sort=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 function path(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('MOUNT_ADDRESS');return a}
 function relative(p,t,a){path(a);for(const k of a.slice(0,-1))t=get(p.moduleTypes,get(t.parts||{},k).type);get(t.terminals,a.at(-1))}
@@ -67,14 +66,17 @@ function externalAssessment(p){
  for(const [id,c] of dict(p.cables))for(const [k,w] of dict(c.assignments))assess(['core',id,k],w);
  return rows;
 }
+module.exports={admit,access,relative,externalAssessment,validateObservation,observation};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./mounting-project.json');
+ const {evaluate}=require('./hybrid-c-witness.cjs');
 function report(p,scenario,choices=new Map()){
  const base=admit(p),network=evaluate(base,scenario,choices),conductors=externalAssessment(p);
  return {network,conductors,confirmedExternalEnds:sort(Object.keys(conductors).filter(k=>conductors[k].observed==='PASS')),mounting:conj(Object.values(conductors).map(x=>x.access)),observed:conj(Object.values(conductors).map(x=>x.observed)),completeAsBuiltAssessment:false}
 }
-module.exports={admit,access,relative,externalAssessment,validateObservation,observation};
 const mut=fn=>{const p=clone(F);fn(p);return p},choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),run=p=>report(p,'M2',choices),bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-if(require.main===module)(async()=>{
+
  const p=db.parseJson(key(F)),r=run(p);
  test('S4A-01 projection and boundary identity',()=>{assert.equal(r.conductors['/external/W'].access,'PASS');assert.deepEqual(r.conductors['/external/W'].endpoints[0].boundaries,[{owner:['A'],verdict:'PASS'},{owner:['A','K'],verdict:'PASS'}]);assert.deepEqual(r.network,evaluate(admit(p),'M2',choices));assert.equal(r.network.completeElectricalAssessment,false);assert.equal(r.network.checks[key(['contact','A','K','K'])].current.valueMa,'32000');assert.equal(r.network.checks[key(['contact','A','K','K'])].current.verdict,'FAIL')});
  test('S4A-02 denial and unknown independent of graph',()=>{const x=mut(x=>x.moduleTypes.Box.mountAccess={'/L':true,'/R':true});assert.equal(run(x).conductors['/external/W'].access,'FAIL');assert.deepEqual(run(x).network,r.network);const y=mut(x=>delete x.moduleTypes.Box.mountAccess);assert.equal(run(y).conductors['/external/W'].access,'UNKNOWN');const z=mut(x=>{x.moduleTypes.Box.mountAccess=null;x.moduleTypes.Relay.mountAccess={}});assert.equal(run(z).conductors['/external/W'].access,'FAIL');assert.deepEqual(run(z).network,r.network);assert.equal(run(mut(x=>x.conductors.W.ends[0]=null)).conductors['/external/W'].access,'UNKNOWN')});

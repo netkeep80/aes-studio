@@ -1,8 +1,7 @@
 'use strict';
 // Finite conditional composition: reuse C6 graph and exact limit algebra.
-const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {admitB}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
-const {clone,passiveProject,contactOccurrences,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
+const {passiveProject,contactOccurrences,get,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify;
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 const exact=xs=>xs.every(x=>x===xs[0])?xs[0]:null;
@@ -45,11 +44,14 @@ function evaluate(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
   checked:verdict(results.map(r=>Object.values(r.checks).some(q=>Object.values(q).some(v=>v.verdict==='FAIL'))?'FAIL':r.checked==='PASS'&&Object.values(r.checks).every(q=>Object.values(q).every(v=>v.verdict==='PASS'))?'PASS':'UNKNOWN')),
   completeElectricalAssessment:false}
 }
+module.exports={worlds,conditional,evaluate};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-c-project.json');
+ const {clone,own}=require('./hybrid-witness.cjs');
 const A=key(['A','K']),B=key(['B','K']),CA=key(['contact','A','K','K']),CB=key(['contact','B','K','K']),F0=key(['fixed','P','M','F0']);
 const choices=(a,b)=>new Map([[A,a],[B,b]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={worlds,conditional,evaluate};
-if(require.main===module)(async()=>{
+
  const p=db.parseJson(key(F));
  test('C1-01 passive composition',()=>{const r=evaluate(p,'M1',choices(['closed'],['closed']));assert.equal(r.worldCount,1);assert.equal(r.relations.Switch.verdict,'PASS');assert.equal(r.separation.Switch,'FAIL');assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CA));assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CB));assert.equal(r.checks[F0].current.valueMa,'32000');assert.equal(r.checks[F0].current.verdict,'FAIL');assert.equal(r.completeElectricalAssessment,false);const base=run(require('./characteristics-project.json'));for(const [k,v] of Object.entries(base.checks))assert.deepEqual(r.worlds[0].checks[k],v)});
  test('C1-02 local uncertainty',()=>{for(const a of [['open'],['closed'],['open','closed']])for(const b of [['open'],['closed'],['open','closed']]){

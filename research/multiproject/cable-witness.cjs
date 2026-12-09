@@ -1,8 +1,7 @@
 'use strict';
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
-const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {prepare,withinCurrent}=require('./integrated-witness.cjs'),F=(require.main===module?require('./cable-project.json'):null);
+const {prepare,withinCurrent}=require('./integrated-witness.cjs');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -81,10 +80,12 @@ function prepareCable(m,runtime={}){
  }
 }
 function report(m,mode='M1',onEvidence=null,runtime={}){const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
-const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
-let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 module.exports={prepareCable,report};
 if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./cable-project.json');
+const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
+let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
+
  test('C3-01',()=>{const r=report(F);assert.equal(r.cables.C0.applicable,true);assert.deepEqual(r.cables.C0.current.p,{value:32,max:25,kind:'exact',verdict:'FAIL'});assert.equal(r.cables.C0.current.n.verdict,'FAIL');assert.equal(r.cables.C1.current.p.verdict,'PASS');assert.equal(r.base.relations.E1.verdict,'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C3-02',()=>{const r=report(F);assert.equal(r.cables.C0.toEarth.p.verdict,'PASS');assert.equal(r.cables.C0.betweenCores[pkey('p','n')].verdict,'PASS');assert.equal(r.cables.C0.loadedMin,2);assert.equal(r.cables.C0.loadedMax,2)});
  test('C3-03',()=>{const r=report(mut(m=>{const v=m.scenarios.M1.cableVoltages.C1;v.toEarth.p.maxAbsV=55;v.toEarth.n.maxAbsV=55;v.betweenCores['/n/p'].maxAbsV=110}));assert.equal(r.cables.C1.betweenCores[pkey('p','n')].verdict,'FAIL');assert.equal(r.cables.C1.toEarth.p.verdict,'PASS')});

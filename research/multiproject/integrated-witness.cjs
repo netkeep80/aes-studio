@@ -1,9 +1,8 @@
 'use strict';
 const {memberKeys,addressKey,addressSegments,pairKey,pairSegments,occurrenceTypes}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
-const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
-const F=(require.main===module?require('./integrated-project.json'):null), key=JSON.stringify, clone=x=>JSON.parse(key(x)), own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
+const key=JSON.stringify, own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
 const dict=x=>{if(!obj(x)||Object.keys(x).some(k=>!k.length))fail('DICT');return Object.entries(x)};
@@ -157,10 +156,13 @@ function prepare(m,runtime={}){
  }
 }
 function inspect(m,mode='M1',onEvidence=null,runtime={}){const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
+module.exports={prepare,inspect,withinCurrent};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./integrated-project.json');
+ const clone=x=>JSON.parse(key(x));
 const mutate=fn=>{const m=clone(F);fn(m);return m}, e=(...p)=>key(p), bad=(fn,rx)=>assert.throws(fn,rx);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={prepare,inspect,withinCurrent};
- if(require.main===module)(async()=>{
+
  test('C1-01',()=>{const r=inspect(F);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.relations.E1.wires,[['core','C0','p'],['core','C1','p']]);assert.equal(r.separation.PN,'PASS');assert.deepEqual(r.reverse[e('core','C0','p')],['E1','E2'])});
  test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('core','C0','p')].value,32);assert.equal(r.checked,'FAIL')});
  test('C1-03',()=>{const r=inspect(mutate(m=>m.connections.Duplicate=clone(m.connections.E1)));assert.deepEqual(r.current,inspect(F).current);const q=inspect(mutate(m=>{m.moduleTypes.Cross.ports.unmapped={};m.moduleTypes.Cross.ports.alias={a:true}}));assert.deepEqual(q.current,inspect(F).current);assert.deepEqual(q.relations,inspect(F).relations);assert.equal(q.portConnectivity[e('P','M','unmapped')].verdict,'UNKNOWN')});

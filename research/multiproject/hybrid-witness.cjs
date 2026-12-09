@@ -1,8 +1,7 @@
 'use strict';
 // Finite structural and observation witness, not a simulator or solver.
-const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {memberKeys,occurrenceTypes}=require('./identity.cjs');
-const {run,validateRows}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-project.json'):null);
+const {run,validateRows}=require('./characteristics-witness.cjs');
 const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}
@@ -105,6 +104,9 @@ function choose(m,state,env){
  if(!yes.length)return {status:'STAY'};
  return {status:'TRANSITION',transition:yes[0][1]}
 }
+module.exports={admit,admitBehavior,passiveProject,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-project.json');
 function observe(m,state,observations){
  const result=choose(m,state,observationEnv(m,state,observations));
  return {status:result.status,state:result.status==='TRANSITION'?{q:result.transition.to,x:clone(state.x)}:clone(state)}
@@ -113,8 +115,7 @@ const address=(k)=>JSON.stringify([k,'K']),select=(p,k='A')=>admit(p).get(addres
 const at=(m,q,T)=>observe(m,{q,x:{T}},{});
 const bad=(fn,re)=>assert.throws(fn,re);
 let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
-module.exports={admit,admitBehavior,passiveProject,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
-if(require.main===module)(async()=>{
+
  const p=db.parseJson(JSON.stringify(F)),a=select(p),b=select(p,'B'),m=a.m;
  test('A01',()=>{assert.equal(admit(p).size,2);assert.deepEqual(a.state,{q:'charge',x:{T:69}});assert.deepEqual(b.state,{q:'protect',x:{T:75}});assert.deepEqual(select(rev(p)).state,a.state);assert.deepEqual(at(m,'charge',80).state,{q:'protect',x:{T:80}});assert.equal(b.state.x.T,75);assert.equal(p.initial.A.parts.K.state.x.T,69)});
  test('A02',()=>{let q='charge';const result=[69,75,80,75,70].map(T=>(q=at(m,q,T).state.q));assert.deepEqual(result,['charge','charge','protect','protect','charge']);assert.equal(at(m,'protect',71).status,'STAY');assert.equal(at(m,'protect',70).status,'TRANSITION');assert.equal(at(m,'charge',79).status,'STAY')});

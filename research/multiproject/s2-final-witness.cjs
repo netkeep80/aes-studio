@@ -2,7 +2,8 @@
 // Final S2 gate: one C6 profile, native platform only, no product CRUD implementation.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {addressKey}=require('./identity.cjs');
-const {run,blank}=require('./characteristics-witness.cjs'),F=require('./characteristics-project.json');
+const {run}=require('./characteristics-witness.cjs'),F=require('./characteristics-project.json');
+const {blank:baseBlank}=require('./closure-witness.cjs'),blank=()=>({...baseBlank(),format:'AES/research-b2c-4',sources:{},cableTypes:{}});
 const key=JSON.stringify,clone=v=>JSON.parse(key(v)),stamp='2026-01-01T00:00:00.000Z',ptr='/projects/P1',ref=(...p)=>key(p);
 const p=blank();p.name='Контроль S2 — одиночная цепь';
 for(const k of ['sources','profiles','conductorTypes','cableTypes'])p[k]=clone(F[k]);

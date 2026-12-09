@@ -1,9 +1,7 @@
 'use strict';
 // Finite witness: local parameter substitution, simultaneous reset, contact evidence.
 // Does not solve or certify the electrical network.
-const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {admit,admitBehavior,contacts,dict,clone,value,choose,observationEnv,fail}=require('./hybrid-witness.cjs');
-const {run}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-b-project.json'):null);
+const {admitBehavior,contacts,dict,clone,value,choose,observationEnv,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify;
 const {serial,rational}=require('./hybrid-arithmetic.cjs');
 function admitB(p,runtime={}){if(p.format!=='AES/research-s3-b')fail('FORMAT');return admitBehavior(p,runtime)}
@@ -14,6 +12,10 @@ function step(m,state,observations){
  if(pairs.some(([,v])=>v===null))return {status:'UNKNOWN',state:clone(state)};
  return {status:'TRANSITION',state:{q:decision.transition.to,x:{...Object.fromEntries(dict(state.x).map(([k,v])=>[k,serial(rational(v))])),...Object.fromEntries(pairs.map(([k,v])=>[k,serial(v)]))}}}
 }
+module.exports={admitB,step,contacts};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-b-project.json');
+ const {admit}=require('./hybrid-witness.cjs'),{run}=require('./characteristics-witness.cjs');
 function afterContacts(m,address,result){
  return contacts(m,address,['UNKNOWN','AMBIGUOUS'].includes(result.status)?null:result.state.q)
 }
@@ -29,8 +31,7 @@ function reach(p,cs,allowUnknown){
  return seen.has(key(['R2','b']))
 }
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={admitB,step,contacts};
-if(require.main===module)(async()=>{
+
  const p=db.parseJson(key(F)),a=select(p,pathA),b=select(p,pathB),l=select(p,r1),r=select(p,r2);
  test('B01 parameters',()=>{assert.equal(a.m.params.hotThreshold,85);assert.equal(b.m.params.hotThreshold,80);assert.equal(p.moduleTypes.SolarController.behavior.parameters.hotThreshold.value,80);
   assert.equal(step(a.m,withT(a,82),{}).status,'STAY');assert.equal(step(b.m,{q:'charge',x:{...b.state.x,T:82}},{}).status,'TRANSITION');

@@ -1,11 +1,7 @@
 'use strict';
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
-const assert=require.main===module?require('node:assert/strict'):null;
-const db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {report,prepareCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
-const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
-const F=(require.main===module?require('./characteristics-project.json'):null), old=(require.main===module?require('./port-project.json'):null);
+const {prepareCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -16,8 +12,6 @@ const positiveInt=x=>{if(!Number.isSafeInteger(x)||x<=0)fail('POSITIVE_INTEGER')
 const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING');return x};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const bag=x=>x===undefined?{}:x, pairKey=(a,b)=>key([a,b].sort()),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
-const kinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
-const blank=()=>({...oldBlank(),format:'AES/research-b2c-4',sources:{},cableTypes:{}});
 const Q={current:'A',workingVoltage:'V',voltageToEarth:'V',voltageBetweenCores:'V'};
 const quantities={terminal:['current'],fixed:['current'],binding:['current'],insulation:['workingVoltage'],conductor:['current','voltageToEarth'],cable:['current','voltageToEarth','voltageBetweenCores']};
 function supportsQuantity(kind,quantity){return own(quantities,kind)&&quantities[kind].includes(quantity)}
@@ -154,6 +148,12 @@ function run(m,mode='M1',onEvidence=null,runtime={}){
  }
  return {relations:base.relations,separation:base.separation,reverse:base.reverse,portConnectivity:base.portConnectivity,balances:base.balances,lengths:base.lengths,conductorLengths:base.conductorLengths,checks,checked:verdicts.includes('FAIL')?'FAIL':verdicts.length&&verdicts.every(v=>v==='PASS')&&base.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'declared-physical-characteristics'}
 }
+module.exports={run,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
+if(require.main===module)(async()=>{
+ const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./characteristics-project.json');
+ const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs'),{report}=require('./cable-witness.cjs'),old=require('./port-project.json');
+ const kinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
+const blank=()=>({...oldBlank(),format:'AES/research-b2c-4',sources:{},cableTypes:{}});
 function references(kind,v){
  const out=[],add=(kind,o,field)=>out.push({kind,o,field}),rows=o=>{for(const [,r] of entries(bag(o.limits))){add('profiles',r,'profile');if(r.source!==null)add('sources',r,'source')}};
  if(kind==='conductorTypes'||kind==='cableTypes')rows(v);
@@ -175,8 +175,7 @@ function apply(m,p,id){
 const e=(...p)=>key(p),mut=(f,m=F)=>{const x=clone(m);f(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 const C=(r,a,q='current')=>r.checks[key(a)][q], V=(r,a,q='current')=>C(r,a,q).verdict;
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
-if(require.main===module)(async()=>{
+
  test('C6-01',()=>{const r=run(F);assert.equal(V(r,['fixed','P','M','F0']),'FAIL');assert.equal(V(r,['fixed','P','M','F1']),'PASS');assert.equal(V(r,['terminal','P','M','a']),'PASS');assert.equal(V(r,['binding','P','pIn']),'PASS');assert.equal(V(r,['insulation','P','M','D1'],'workingVoltage'),'PASS');assert.equal(V(r,['cableCore','C0','p']),'FAIL');assert.equal(V(r,['core','C0','p']),'PASS');assert.equal(V(r,['cablePair','C0','n','p'],'voltageBetweenCores'),'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C6-02',()=>{const r=run(F),v=report(old,'M1');for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
  test('C6-03',()=>{const r=run(mut(m=>delete m.scenarios.M1.conditions['/fixed/P/M/F0']));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,null);assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(V(r,['fixed','P','N','F0']),'FAIL');assert.equal(r.checked,'FAIL')});
