@@ -15,13 +15,13 @@ const bag=x=>x===undefined?{}:x, pairKey=(a,b)=>key([a,b].sort()),put=(o,k,v)=>O
 const Q={current:'A',workingVoltage:'V',voltageToEarth:'V',voltageBetweenCores:'V'};
 const quantities={terminal:['current'],fixed:['current'],binding:['current'],insulation:['workingVoltage'],conductor:['current','voltageToEarth'],cable:['current','voltageToEarth','voltageBetweenCores']};
 function supportsQuantity(kind,quantity){return own(quantities,kind)&&quantities[kind].includes(quantity)}
-function validateRows(m,rows,kind,n=0){
+function validateRows(m,rows,kind,n=0,documented=false){
  const es=entries(rows);if(es.length>64)fail('LIMIT_ROWS');
  for(const [,r] of es){
-  fields(r,['quantity','unit','max','profile','source','when']);
+  fields(r,['quantity','unit','max','profile','source','when',...(documented?['basis']:[])]);
   if(!supportsQuantity(kind,r.quantity)||r.unit!==Q[r.quantity])fail('QUANTITY_UNIT');
   optional(r.max,nn);get(m.profiles,r.profile);if(r.source!==null)get(m.sources,r.source);
-  const w=fields(r.when,[],['ambientC',...(['conductor','cable'].includes(kind)?['installation']:[]),...(kind==='cable'&&r.quantity==='current'?['maxGroupedCables','maxLoadedCores']:[])]);
+  const w=fields(r.when,[],['ambientC',...(['conductor','cable'].includes(kind)?['installation']:[]),...(kind==='cable'&&r.quantity==='current'?['maxGroupedCables','maxLoadedCores']:[]),...(documented&&['terminal','fixed','binding'].includes(kind)&&r.quantity==='current'?['sectionMm2']:[])]);
   if(own(w,'ambientC')){if(!Array.isArray(w.ambientC)||w.ambientC.length!==2||num(w.ambientC[0])>num(w.ambientC[1]))fail('AMBIENT_RANGE')}
   if(own(w,'installation'))str(w.installation);
   if(own(w,'maxGroupedCables'))positiveInt(w.maxGroupedCables);
@@ -58,26 +58,24 @@ function check(rows,quantity,profile,env,evidence){
 }
 function validate(m,runtime){
  if(!obj(m)||!runtime.behavior&&m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
- for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
+ const documented=runtime.documentRatings===true;
+ if(!documented)for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
  // The graph uses the source definitions. Rating rows are evaluated here,
  // not converted to a second project with null scalar limits.
  for(const [id,t] of entries(m.moduleTypes)){
   for(const [group,kind] of [['terminals','terminal'],['fixed','fixed'],['bindings','binding'],['insulation','insulation']])
    for(const [k,r] of entries(bag(t[group]))){
     if(group==='terminals'&&!own(r,'limits'))continue
-    validateRows(m,r.limits,kind)
+    if(!documented)validateRows(m,r.limits,kind)
    }
  }
- for(const [id,t] of entries(m.conductorTypes)){validateRows(m,t.limits,'conductor')}
- for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);validateRows(m,t.limits,'cable',entries(t.cores).length)}
- for(const [id,s] of entries(m.scenarios)){
-  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages',...(runtime.internalCables!==undefined?['internalCableVoltages']:[])]);
- }
+ for(const [id,t] of entries(m.conductorTypes)){if(!documented)validateRows(m,t.limits,'conductor')}
+ for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);if(!documented)validateRows(m,t.limits,'cable',entries(t.cores).length)}
  runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),ratingRows:true};
  const evaluate=prepareCable(m,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
- function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
+ function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows:documented?{}:rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
  function direct(a,kind,rows,origin){const k=target(a,kind);subject(a,rows,quantities[kind],k,origin);if(kind==='conductor')conductorSubjects.add(k)}
  for(const [address,id] of runtime.occurrences){
   const path=JSON.parse(address),t=get(m.moduleTypes,id);
@@ -86,7 +84,7 @@ function validate(m,runtime){
   for(const [k,w] of entries(bag(t.wires)))direct(['internal',...path,k],'conductor',get(m.conductorTypes,w.type).limits,{kind:'internal',path,k});
  }
  for(const [k,c] of runtime.contacts??[]){
-  validateRows(m,c.limits,'fixed');
+  if(!documented)validateRows(m,c.limits,'fixed');
   direct(JSON.parse(k),'fixed',c.limits,{kind:'contact',status:c.status})
  }
  for(const [id,w] of entries(m.conductors))direct(['external',id],'conductor',get(m.conductorTypes,w.type).limits,{kind:'external',id});
@@ -106,14 +104,14 @@ function validate(m,runtime){
  for(const [id,s] of entries(m.scenarios)){
   const conditions=bag(s.conditions),voltages=bag(s.conductorVoltages);
   for(const [id,v] of entries(conditions)){
-   fields(v,[],['ambientC','installation','groupedCables']);const kind=targets.get(key(addressSegments(id)));
+   fields(v,[],['ambientC','installation','groupedCables',...(documented?['sectionMm2']:[])]);const kind=targets.get(key(addressSegments(id)));
    if(!kind)fail('CONDITION_TARGET');
    if(own(v,'ambientC'))optional(v.ambientC,num);
    if(own(v,'installation')){if(!['conductor','cable'].includes(kind))fail('CONDITION_FIELD');optional(v.installation,str)}
    if(own(v,'groupedCables')){if(kind!=='cable')fail('CONDITION_FIELD');optional(v.groupedCables,positiveInt)}
   }
   for(const [id,v] of entries(voltages)){
-   fields(v,['kind','maxAbsV']);const k=key(addressSegments(id));
+   fields(v,['kind','maxAbsV',...(documented?['basis']:[])]);const k=key(addressSegments(id));
    if(!conductorSubjects.has(k))fail('VOLTAGE_TARGET');
    if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)
   }
@@ -121,9 +119,10 @@ function validate(m,runtime){
  }
  return {evaluate,subjects,data}
 }
-function run(m,mode='M1',onEvidence=null,runtime={}){
- const {evaluate,subjects,data}=validate(m,runtime);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');
+function prepareCharacteristics(m,runtime={}){
+ const {evaluate,subjects,data}=validate(m,runtime);
+ return function analyze(mode,onEvidence=null){
+ const d=mode===null?{s:{profile:null},conditions:{},voltages:{}}:data.get(mode);if(!d)fail('SCENARIO');
  const r=evaluate(mode,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  for(const [k,x] of subjects){
@@ -146,8 +145,10 @@ function run(m,mode='M1',onEvidence=null,runtime={}){
   checks[k]=result
  }
  return {relations:base.relations,separation:base.separation,reverse:base.reverse,portConnectivity:base.portConnectivity,balances:base.balances,lengths:base.lengths,conductorLengths:base.conductorLengths,checks,checked:verdicts.includes('FAIL')?'FAIL':verdicts.length&&verdicts.every(v=>v==='PASS')&&base.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'declared-physical-characteristics'}
+ }
 }
-module.exports={run,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
+function run(m,mode='M1',onEvidence=null,runtime={}){const analyze=prepareCharacteristics(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
+module.exports={run,prepareCharacteristics,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./characteristics-project.json');
  const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs'),{report}=require('./cable-witness.cjs'),old=require('./port-project.json');

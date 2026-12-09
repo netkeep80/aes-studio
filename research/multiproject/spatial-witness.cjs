@@ -26,7 +26,7 @@ function overlap(a,b){
  return 'UNKNOWN'
 }
 function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- if(p.format!=='AES/research-s4-d')fail('FORMAT');
+ if(!runtime.electrical&&p.format!=='AES/research-s4-d')fail('FORMAT');
  const ph=p.physical;
  for(const [id,t] of dict(p.moduleTypes)){
   const s=vec(t.sizeUm,true);

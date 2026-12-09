@@ -1,6 +1,6 @@
 'use strict';
 // Finite conditional composition: reuse C6 graph and exact limit algebra.
-const {admitB}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
+const {admitB}=require('./hybrid-b-witness.cjs'),{prepareCharacteristics}=require('./characteristics-witness.cjs');
 const {contactOccurrences,get,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify;
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
@@ -19,13 +19,13 @@ function worlds(occ,choices){
  return assignments
 }
 function conditional(p,contacts,assignment,scenario,onEvidence=null,runtime={}){
- const r=run(p,scenario,onEvidence,{...runtime,behavior:true,contacts});
+ const r=prepareCharacteristics(p,{...runtime,behavior:true,contacts})(scenario,onEvidence);
  const active=Object.fromEntries([...contacts].map(([k,c])=>[k,c.status]));
  const paths=x=>({...x,relations:x.relations.sort((a,b)=>key(a).localeCompare(key(b)))});
  return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks:r.checks,balances:r.balances,checked:r.checked,completeElectricalAssessment:false}
 }
 function evaluate(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- const occ=runtime.behaviorOccurrences??admitB(p,runtime);get(p.scenarios,scenario);
+ const occ=runtime.behaviorOccurrences??admitB(p,runtime);if(scenario!==null)get(p.scenarios,scenario);
  const results=worlds(occ,choices).map(a=>conditional(p,contactOccurrences(occ,a),a,scenario,onEvidence===null?null:e=>onEvidence(a,e),runtime));
  const aggregateRelations=group=>Object.fromEntries(sort(Object.keys(results[0][group])).map(k=>{
   const xs=results.map(r=>r[group][k]),all=sort(new Set(xs.flatMap(x=>x.relations.map(key)))),common=all.filter(a=>xs.every(x=>x.relations.some(b=>key(b)===a)));

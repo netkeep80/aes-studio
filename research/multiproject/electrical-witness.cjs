@@ -3,7 +3,7 @@
 const {geometry}=require('./spatial-witness.cjs');
 const {addressSegments,pairSegments,occurrenceTypes}=require('./identity.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
-const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
+const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
 const {validateGroups,multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');
@@ -13,22 +13,17 @@ const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?
 const finite=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('AC_NUMBER');
 const phasor=x=>Array.isArray(x)&&x.length===2&&own(x,0)&&own(x,1)?x.map(finite):fail('AC_PHASOR');
 const flag=x=>{if(typeof x!=='boolean')fail('BOOLEAN')};
-function project(p,carrierMetadata=false){
- if(p.format!=='AES/research-s5-b2')fail('FORMAT');
- const q=clone(p);q.format='AES/research-s4-d';
+function admitElectrical(p,documentRatings=false){
+ if(p.format!==(documentRatings?'AES/research-s5-c1b':'AES/research-s5-b2'))fail('FORMAT');
  for(const [id,f] of dict(p.profiles))if(['AC1','AC3'].includes(f.currentKind)){
   shape(f,['currentKind','description','source','frequencyHz']);
   if(typeof f.description!=='string'||f.source!=='synthetic'||!Number.isFinite(f.frequencyHz)||f.frequencyHz<=0)fail('AC_PROFILE');
-  delete q.profiles[id];
  }
  for(const [id,s] of dict(p.scenarios))if(s.profile!==null&&['AC1','AC3'].includes(get(p.profiles,s.profile).currentKind)){
   const metadata=['conditions','conductorVoltages','cableVoltages','internalCableVoltages'];
-  shape(s,['profile','topologyComplete','injectionsComplete','injectionsA','voltages'],carrierMetadata?metadata:[]);flag(s.topologyComplete);flag(s.injectionsComplete);
-  // Detached topology carrier, NOT an AC-to-DC electrical conversion.
-  q.scenarios[id]={profile:null,topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{},voltages:{},...Object.fromEntries(metadata.filter(k=>carrierMetadata&&own(s,k)).map(k=>[k,clone(s[k])]))};
+  shape(s,['profile','topologyComplete','injectionsComplete','injectionsA','voltages'],documentRatings?metadata:[]);flag(s.topologyComplete);flag(s.injectionsComplete);
  }
- validateGroups(p,q);
- return q
+ validateGroups(p)
 }
 function evidence(p,s,vertices){
  const mode=s.profile===null?null:get(p.profiles,s.profile).currentKind;
@@ -82,25 +77,20 @@ function boundaries(p){
  }
  return m
 }
-// Common structural/observation preparation. Structural admission has no selected
-// electrical scenario: use a fresh, detached null-profile probe only to obtain
-// the existing physical carrier and all terminal identities. Never persist it.
-function prepare(p,scenario,choices,carrierMetadata,structural=false){
- const q=project(p,carrierMetadata),graphs=[];
- if(structural){
-  scenario='@structural';while(own(q.scenarios,scenario))scenario+='~';
-  Object.defineProperty(q.scenarios,scenario,{value:{profile:null,topologyComplete:false,injectionsComplete:false,injectionsMa:{},voltages:{}},enumerable:true,writable:true,configurable:true})
- }else get(p.scenarios,scenario);
- const physical=geometry(q,scenario,choices,(assignment,g)=>graphs.push({assignment,g}));
+// Structural admission evaluates the original graph without selecting a scenario.
+function prepare(p,scenario,choices,documentRatings){
+ admitElectrical(p,documentRatings);const graphs=[];
+ if(scenario!==null)get(p.scenarios,scenario);
+ const physical=geometry(p,scenario,choices,(assignment,g)=>graphs.push({assignment,g}),{electrical:true,documentRatings});
  if(!graphs.length)fail('GRAPH');
  const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)]));
  return {physical,graphs,vertices,ev}
 }
-function validateElectrical(p,carrierMetadata=false){
- return prepare(p,null,new Map(),carrierMetadata,true).physical
+function validateElectrical(p,documentRatings=false){
+ return prepare(p,null,new Map(),documentRatings).physical
 }
-function analyze(p,scenario,choices=new Map(),onEvidence=null,carrierMetadata=false){
- const {physical,graphs,vertices,ev}=prepare(p,scenario,choices,carrierMetadata),s=get(p.scenarios,scenario),e=ev.get(scenario);
+function analyze(p,scenario,choices=new Map(),onEvidence=null,documentRatings=false){
+ const {physical,graphs,vertices,ev}=prepare(p,scenario,choices,documentRatings),s=get(p.scenarios,scenario),e=ev.get(scenario);
  if(e===null)fail('ELECTRICAL_PROFILE');
  const dc=e.mode==='DC',ac3=e.mode==='AC3',b=boundaries(p),vs=[0,1].map(i=>voltageAxis(e,vertices,i));
  const worlds=graphs.map(({assignment,g},index)=>{

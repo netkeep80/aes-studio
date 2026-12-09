@@ -27,10 +27,10 @@ function validate(m,runtime){
  function register(address,t){const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');types.set(key(address),t)}
  for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);}
  for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
- function evidence(v,extra=[]){fields(v,['kind','maxAbsV',...extra]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
+ function evidence(v){fields(v,['kind','maxAbsV',...(runtime.documentRatings?['basis']:[])]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const analyze=prepare(m,graphRuntime);
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
-  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages',...(runtime.internalCables!==undefined?['internalCableVoltages']:[])]:['cableConditions','cableVoltages']);
   const conditions=new Map(),values=new Map();
   for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
   function admitVoltage(c,v){
@@ -45,12 +45,12 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,values})
  }
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const analyze=prepare(m,graphRuntime);return {types,data,analyze}
+ return {types,data,analyze}
 }
 function prepareCable(m,runtime={}){
  const {types,data,analyze}=validate(m,runtime);
  return function evaluate(mode,onEvidence=null){
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=analyze(mode,onEvidence);
+ const d=mode===null?{s:{profile:null},conditions:new Map(),values:new Map()}:data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=analyze(mode,onEvidence);
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }

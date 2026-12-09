@@ -12,45 +12,35 @@ const basis=mode=>mode==='DC'?'DC_ABS':'AC_RMS',unknown=mode=>({basis:basis(mode
 const isZero=x=>x!==null&&cmp(x,zero)===0n;
 const moduleGroups={terminal:'terminals',fixed:'fixed',binding:'bindings',insulation:'insulation'};
 const sectionTargets=['terminal','fixed','binding','contact'];
-function project(p){
+function admitRatings(p){
  db.assertJson(p);
  if(p.format!=='AES/research-s5-c1b')fail('FORMAT');
- const q=clone(p);q.format='AES/research-s5-b2';
- delete q.physical.markings;
  for(const [id] of dict(p.profiles))profile(p,id);
- for(const [id,s] of dict(p.sources)){provenance(p,id);if(s.kind==='document')delete q.sources[id]}
- // C6 carrier retains only physical shape. Every actual limit is strictly admitted
- // by C1A before removal, including unused definitions and contact modes.
- function strip(address,dst,quantity){
-  assess(p,address,quantity,null,{},unknown('DC'));
-  if(own(dst,'limits'))dst.limits={}
- }
+ for(const [id] of dict(p.sources))provenance(p,id);
+ // Admit every rating, including unused definitions, before graph evaluation.
+ function admit(address,quantity){assess(p,address,quantity,null,{},unknown('DC'))}
  for(const [id,t] of dict(p.moduleTypes)){
-  const dst=get(q.moduleTypes,id);
   for(const [kind,g] of Object.entries(moduleGroups))for(const [k,v] of entries(t[g]))
-   strip(['moduleTypes',id,g,k],dst[g][k],kind==='insulation'?'workingVoltage':'current');
-  for(const [k] of entries(t.behavior?.contacts))strip(['moduleTypes',id,'behavior','contacts',k],dst.behavior.contacts[k],'current')
+   admit(['moduleTypes',id,g,k],kind==='insulation'?'workingVoltage':'current');
+  for(const [k] of entries(t.behavior?.contacts))admit(['moduleTypes',id,'behavior','contacts',k],'current')
  }
- for(const g of ['conductorTypes','cableTypes'])for(const [id] of dict(p[g]))strip([g,id],q[g][id],'current');
- function voltage(v,dst,mode){
+ for(const g of ['conductorTypes','cableTypes'])for(const [id] of dict(p[g]))admit([g,id],'current');
+ function voltage(v,mode){
   if(mode===null){if(!['DC_ABS','AC_RMS'].includes(v.basis))fail('VOLTAGE_BASIS')}
   else if(v.basis!==basis(mode))fail('VOLTAGE_BASIS');
-  delete dst.basis
  }
- function cableVoltage(v,dst,mode){
-  for(const g of ['toEarth','betweenCores'])for(const [k,x] of entries(v[g]))voltage(x,dst[g][k],mode)
+ function cableVoltage(v,mode){
+  for(const g of ['toEarth','betweenCores'])for(const [k,x] of entries(v[g]))voltage(x,mode)
  }
  for(const [id,s] of dict(p.scenarios)){
-  const mode=s.profile===null?null:profile(p,s.profile).currentKind,t=q.scenarios[id];
+  const mode=s.profile===null?null:profile(p,s.profile).currentKind;
   for(const [k,v] of entries(s.conditions))if(own(v,'sectionMm2')){
    if(!sectionTargets.includes(addressSegments(k)[0]))fail('SECTION_TARGET');
    if(v.sectionMm2!==null&&(!Number.isFinite(v.sectionMm2)||v.sectionMm2<=0))fail('SECTION_VALUE');
-   delete t.conditions[k].sectionMm2
   }
-  for(const [k,v] of entries(s.conductorVoltages))voltage(v,t.conductorVoltages[k],mode);
-  for(const g of ['cableVoltages','internalCableVoltages'])for(const [k,v] of entries(s[g]))cableVoltage(v,t[g][k],mode)
+  for(const [k,v] of entries(s.conductorVoltages))voltage(v,mode);
+  for(const g of ['cableVoltages','internalCableVoltages'])for(const [k,v] of entries(s[g]))cableVoltage(v,mode)
  }
- return q
 }
 function physicalIndex(p,inv){
  function physical(a){
@@ -147,7 +137,7 @@ function validateMarkings(p,inv){
  return subjects
 }
 function validatedPhysical(p){
- const q=project(p),physical=validateElectrical(q,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
+ admitRatings(p);const physical=validateElectrical(p,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
  for(const [,s] of dict(p.scenarios))for(const [k,v] of entries(s.conditions))
   if(addressSegments(k)[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,addressSegments(k),v);
  const subjects=validateMarkings(p,inventory);
@@ -159,10 +149,10 @@ function validatedGeometry(p){return validatedPhysical(p).geometry}
 function validateProject(p){validatedGeometry(p);return true}
 function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  if(own(p.physical,'markings'))validatedGeometry(p);
- const q=project(p),s=get(p.scenarios,scenario),results=[];
+ admitRatings(p);const s=get(p.scenarios,scenario),results=[];
  let inv,index;
  const conditions=bag(s.conditions);
- const electrical=analyze(q,scenario,choices,ctx=>{
+ const electrical=analyze(p,scenario,choices,ctx=>{
   const {mode,physical,world,vs}=ctx,carrier=physical.base.base.network.worlds[ctx.index];
   if(JSON.stringify(carrier.modes)!==JSON.stringify(world.modes)){
    const a=Object.entries(carrier.modes).sort(),b=Object.entries(world.modes).sort();

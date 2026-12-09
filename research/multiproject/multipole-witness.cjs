@@ -14,12 +14,10 @@ const eq=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
 const pairEq=(a,b)=>combine(a.map((x,i)=>eq(x,b[i])));
 const serialize=x=>x.map(serial),prefix=(path,a)=>a.length>path.length&&path.every((k,i)=>a[i]===k);
 const leaf=t=>!['parts','fixed','bindings','wires','internalCables'].some(k=>Object.keys(t[k]||{}).length)&&!Object.keys(t.behavior?.contacts||{}).length;
-function validateGroups(p,q){
+function validateGroups(p){
  for(const [id,t] of dict(p.moduleTypes)){
-  const dst=get(q.moduleTypes,id);delete dst.powerBoundaries;
   for(const [k,d] of dict(bag(t.quantities)))if(own(d,'acCoordinate')){
    if(!['real','imag','a','b'].includes(d.acCoordinate)||!(d.unit==='V'&&own(d,'across')||d.unit==='A'&&own(d,'through')))fail('AC_COORDINATE');
-   delete dst.quantities[k].acCoordinate
   }
   if(!own(t,'powerBoundaries'))continue;
   if(!leaf(t))fail('POWER_BOUNDARY_OWNER');

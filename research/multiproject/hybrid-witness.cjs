@@ -29,7 +29,7 @@ function relation(e,env,states,eq=false){
  if(!Array.isArray(e)||e.length!==3||!(eq?e[0]==='eq':['eq','ge','le','gt'].includes(e[0])))fail('RELATION');
  if(!same(expr(e[1],env,states,eq),expr(e[2],env,states)))fail('DIMENSION')
 }
-function model(t,p){
+function model(t,p,runtime){
  const b=t.behavior;shape(b,['parameters','inputs','modes','transitions'],['contacts']);
  const env=Object.create(null),states=Object.create(null),params=Object.create(null);
  function add(k,u){if(own(env,k))fail('DUPLICATE');env[k]=get(units,u)}
@@ -41,7 +41,7 @@ function model(t,p){
  for(const [,c] of dict(cs)){
   shape(c,['ends','limits']);if(!Array.isArray(c.ends)||c.ends.length!==2)fail('PAIR');
   const [u,v]=c.ends;get(t.terminals,u);get(t.terminals,v);if(u===v)fail('SELF_EDGE');
-  validateRows(p,c.limits,'fixed')
+  if(!runtime.documentRatings)validateRows(p,c.limits,'fixed')
  }
  if(!dict(b.modes).length)fail('MODE');
  for(const [,m] of dict(b.modes)){
@@ -58,7 +58,7 @@ function model(t,p){
 }
 function admitBehavior(p,runtime={}){
  const scopes=runtime.occurrences??occurrenceTypes(p),models=new Map();
- for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t,p));
+ for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t,p,runtime));
  const occurrences=new Map();
  function walk(nodes,initial,path){
   for(const [k] of dict(initial))get(nodes,k);

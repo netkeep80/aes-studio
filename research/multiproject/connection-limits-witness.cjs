@@ -6,7 +6,7 @@ const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const verdict=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
-function source(p,s){if(s!==null)get(p.sources,s)}
+function source(p,s){if(s!==null&&get(p.sources,s).kind!=='synthetic')fail('REFERENCE '+s)}
 function admitConnections(p){
  for(const [id,t] of dict(p.moduleTypes)){
   for(const [,g] of entries(t.contactGroups)){

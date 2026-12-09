@@ -25,7 +25,7 @@ function admit(p,runtime={}){
  return admitBehavior(p,{...runtime,mounting:true})
 }
 function validateObservation(p,o){
- shape(o,['source','present'],['ends']);if(o.source!==null)get(p.sources,o.source);
+ shape(o,['source','present'],['ends']);if(o.source!==null&&get(p.sources,o.source).kind!=='synthetic')fail('REFERENCE '+o.source);
  if(![null,true,false].includes(o.present))fail('PRESENCE');
  if(o.present===true){if(!own(o,'ends'))fail('OBSERVED_ENDS');ends(p,o.ends)}else if(own(o,'ends'))fail('OBSERVED_ENDS')
 }

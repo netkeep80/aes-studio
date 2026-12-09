@@ -101,19 +101,16 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  if(selected&&basis(selected.currentKind)!==evidence.basis)fail('EVIDENCE_BASIS');
  const x=rational(evidence.square);if(x!==null&&cmp(x,zero)<0n)fail('NEGATIVE_SQUARE');
  if(!supportsQuantity(d.kind,quantity))fail('QUANTITY');
- // Reuse the C6 strict row validator, extending only basis and sectional applicability.
- const projected=Object.fromEntries(dict(d.rows).map(([id,r])=>{
-  shape(r,['quantity','unit','max','profile','source','when','basis']);
+ // The strict row validator admits the original document directly.
+ validateRows(p,d.rows,d.kind,d.cores,true);
+ for(const [,r] of dict(d.rows)){
   const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
-  provenance(p,r.source);dict(r.when);
-  const {basis:ignored,...row}=r,{sectionMm2,...when}=r.when;
+  provenance(p,r.source);
   if(own(r.when,'sectionMm2')){
    if(!['terminal','fixed','binding'].includes(d.kind)||r.quantity!=='current')fail('SECTION_CONTEXT');
-   range(sectionMm2)
+   range(r.when.sectionMm2)
   }
-  return [id,{...row,when}]
- }));
- validateRows(p,projected,d.kind,d.cores);
+ }
  const rows=Object.fromEntries(dict(d.rows).filter(([,r])=>r.quantity===quantity).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,r])=>{
   const s=provenance(p,r.source);
   // This map is an independent caller-supplied admission of a precise extracted maximum.
