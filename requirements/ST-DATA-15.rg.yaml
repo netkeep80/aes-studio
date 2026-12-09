@@ -186,3 +186,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-structure-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4d-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-placement-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-placement-browser.py"
