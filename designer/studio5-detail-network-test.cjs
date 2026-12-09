@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
 const {validatedPhysical}=require('../research/multiproject/physical-rating-witness.cjs');
 const eq=assert.deepEqual,key=JSON.stringify,clone=x=>JSON.parse(key(x)),cmp=(a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0;
-const p=fixture(),original=clone(p),{geometry,inventory}=validatedPhysical(gate.engineeringProject(p));
+const p=fixture(),original=clone(p),{geometry,inventory}=validatedPhysical(p);
 const expected=[...Object.values(inventory.wires),...Object.values(inventory.cables).flatMap(c=>Object.values(c.cores))].map(w=>({address:w.address,type:w.type,ends:w.ends})).sort((a,b)=>cmp(a.address,b.address));
 function verify(m,project=p,source=expected){
  eq(m.conductors.map(({address,type,ends})=>({address,type,ends})),source);

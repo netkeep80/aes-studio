@@ -6,7 +6,7 @@ const eq=assert.deepEqual,key=JSON.stringify,clone=x=>db.parseJson(key(x));
  const p=fixture(),original=clone(p),m=gate.detailedPhysicalNetwork(p,'board'),card=m.cards.find(c=>key(c.address)===key(['A','K']));
  const positions=new Map([[gate.addressKey(card.address),[card.x+80,card.y]]]),members=[['core','C0','p'],['external','W']],memberSet=Object.fromEntries(members.map(a=>[gate.addressKey(a),true])),buses=new Map([['BUS-1',memberSet]]);
  const scope=gate.networkScopeValue(positions,buses),a=gate.networkLayoutCandidate(p,'board',scope),expected=clone(p);
- expected.layout={positions:{},routes:{},network:{board:scope}};eq(a,expected);eq(p,original);eq(gate.engineeringProject(a),gate.engineeringProject(p));
+ expected.layout={positions:{},routes:{},network:{board:scope}};eq(a,expected);eq(p,original);eq(gate.physicalView(a),gate.physicalView(p));
  const model=gate.detailedPhysicalNetwork(a,'board',positions,buses);
  eq(model.conductors.map(({address,ends})=>({address,ends})),m.conductors.map(({address,ends})=>({address,ends})));
  eq(model.buses[0].members.map(({address,ends})=>({address,ends})),members.map(address=>({address,ends:m.conductors.find(w=>key(w.address)===key(address)).ends})));

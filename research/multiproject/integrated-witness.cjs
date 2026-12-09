@@ -23,7 +23,7 @@ function withinCurrent(ma,max){
 }
 function prepare(m,runtime={}){
  const typed=runtime.typedCables===true,rows=runtime.ratingRows===true,{behavior,mounting,attachments,geometry,electrical,documentRatings}=runtime,internal=runtime.internalCables!==undefined;
- fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[]),...(behavior?['initial']:[])]);
+ fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[]),...(behavior?['initial']:[])],documentRatings?['layout']:[]);
  text(m.name);
  const types=m.moduleTypes, adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
  const limit=(v,field)=>{if(rows||v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])};

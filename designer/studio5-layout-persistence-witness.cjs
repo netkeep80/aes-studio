@@ -9,10 +9,11 @@ const reject=code=>{throw Error(code)};
 const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
 (async()=>{
  const {electricalProjection,slideElectricalSegment}=await import('./studio5-entry.mjs');
- // Exact candidate split, not a permissive projection of arbitrary metadata.
+ // Native equality oracle only: ignore layout when comparing engineering fields.
+ const engineeringFields=({layout,...fields})=>fields;
  function admit(document){
   gate.admitProject(document);
-  return {engineering:gate.engineeringProject(document),projection:gate.layoutState(document).projection}
+  return {engineering:engineeringFields(document),projection:gate.layoutState(document).projection}
  }
  const p=fixture(),initial=electricalProjection(p),first=initial.modules[0];
  // S6-C4b: expected local coordinates are independent of the SVG and electrical layout.
@@ -78,7 +79,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
   return {report,out}
  }
  const report=census(p);assert.equal(report.report.verdict,'FAIL');assert(report.out.length>0);
- eq(census(admitted.engineering),report);
+ eq(census(candidate),report);
  // An engineering change must not be discarded by the presentation split.
  const changed=clone(candidate);changed.name='Изменённый проект';
  eq(admit(changed).engineering,{...p,name:changed.name});
@@ -116,7 +117,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const actual=db.readState(dst,target);
  eq(actual,{...destination,projects:{...destination.projects,'P/2~x':candidate}});
  eq(admit(actual.projects['P/2~x']).projection,admitted.projection);
- eq(census(admit(actual.projects['P/2~x']).engineering),report);
+ eq(census(actual.projects['P/2~x']),report);
  await gate.copyProject(destApi,await gate.readView(destApi),'P/2~x','Copy');
  eq(db.readState(dst,target,'/projects/Copy'),candidate);
  await gate.saveLayout(destApi,await gate.readView(destApi),'Copy',null);
@@ -147,7 +148,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  assert(new Set(Array.from({length:100},(_,i)=>gate.connectionColor('Edge'+i))).size>1);
  assert.equal(gate.connectionColor('E1',new Map([['E1','#123abc']])),'#123abc');
  const colored={...p,layout:colorOnly};gate.admitProject(colored);
- eq(gate.engineeringProject(colored),p);eq(census(gate.engineeringProject(colored)),report);
+ eq(engineeringFields(colored),p);eq(census(colored),report);
  eq(gate.layoutState(colored).projection,initial);
  for(const colors of [null,[],{}, {Missing:'#123abc'}, {E1:'#ABCDEF'}, {E1:'#123'}, {E1:'red'}, {E1:'url(#x)'},{E1:42},{E1:'#123abc\n'}]){
   assert.throws(()=>gate.admitProject({...p,layout:{positions:{},routes:{},colors}}))

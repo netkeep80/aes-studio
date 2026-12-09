@@ -7,17 +7,12 @@ const layout=require('./studio5-layout.cjs');
 const network=require('./studio5-network.cjs');
 const {addressKey,addressSegments}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
-function engineeringProject(project){
- db.assertJson(project);
- const {layout:ignored,...engineering}=project;
- return engineering
-}
 // One complete admission per subject snapshot; callers may reuse its derived facts.
 function admittedPhysical(project){
- const engineering=engineeringProject(project),physical=validatedPhysical(engineering);
+ const physical=validatedPhysical(project);
  if(own(project,'layout')&&own(project.layout,'network')){
   const {geometry,inventory,markingChoices}=physical;
-  network.validateNetworkLayout(engineering,geometry,inventory,markingChoices,project.layout.network)
+  network.validateNetworkLayout(project,geometry,inventory,markingChoices,project.layout.network)
  }
  if(own(project,'layout'))layout.layoutState(project);
  return physical
@@ -25,12 +20,12 @@ function admittedPhysical(project){
 function admitProject(project){admittedPhysical(project);return true}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
- const engineering=engineeringProject(project),{geometry:g,markingChoices}=validatedPhysical(engineering);
+ const {geometry:g,markingChoices}=validatedPhysical(project);
  if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
- const mounts=engineering.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
+ const mounts=project.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
  const unplaced=ordered(g.nodes).filter(n=>!own(mounts,mountKey(n))).map(n=>({address:n.address,sizeUm:n.sizeUm}));
- const boards=Object.keys(engineering.physical.places).sort().filter(id=>engineering.physical.places[id].kind==='board').map(id=>{
+ const boards=Object.keys(project.physical.places).sort().filter(id=>project.physical.places[id].kind==='board').map(id=>{
   const frame=g.places[id],direct=x=>key(x.parent)===key(frame.address);
   const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,...(x.rail?{startUm:mounts[mountKey(x)].startUm}:{})})),rails=ordered(g.rails).filter(direct);
   const addresses=new Set(nodes.map(x=>key(x.address)));
@@ -38,19 +33,19 @@ function physicalView(project){
    const pair=JSON.parse(k);
    return pair.every(a=>addresses.has(key(a)))?[{pair,verdict:g.collisions[k]}]:[]
   });
-  return {id,frame,nodes,rails,collisions,...wireBoardView(engineering,g,id)}
+  return {id,frame,nodes,rails,collisions,...wireBoardView(project,g,id)}
  });
- return {boards,unplaced,owners:internalOwnerViews(engineering,g),commonPlaces:commonPlaceViews(engineering,g),markingChoices}
+ return {boards,unplaced,owners:internalOwnerViews(project,g),commonPlaces:commonPlaceViews(project,g),markingChoices}
 }
 function globalPhysicalNetwork(project,scale){
- const engineering=engineeringProject(project),{geometry,inventory,markingChoices}=validatedPhysical(engineering);
+ const {geometry,inventory,markingChoices}=validatedPhysical(project);
  if(own(project,'layout'))layout.layoutState(project);
- return network.aggregate(engineering,geometry,inventory,markingChoices,scale)
+ return network.aggregate(project,geometry,inventory,markingChoices,scale)
 }
 function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map()){
- const engineering=engineeringProject(project),{geometry,inventory,markingChoices}=validatedPhysical(engineering);
+ const {geometry,inventory,markingChoices}=validatedPhysical(project);
  if(own(project,'layout'))layout.layoutState(project);
- return network.detailed(engineering,geometry,inventory,markingChoices,scale,positions,buses)
+ return network.detailed(project,geometry,inventory,markingChoices,scale,positions,buses)
 }
 function networkLayoutCandidate(project,scale,value){
  admitProject(project);
@@ -743,7 +738,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}
@@ -761,5 +756,5 @@ async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,sta
  }
  return replaceProject(api,view,id,next)
 }
-function physicalMarkings(project){return validatedPhysical(engineeringProject(project)).markingChoices}
+function physicalMarkings(project){return validatedPhysical(project).markingChoices}
 Object.assign(module.exports,{physicalBoards,railMoveCandidate,moveRailPlacement,physicalMarkings});

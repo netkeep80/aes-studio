@@ -163,5 +163,22 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    eq(key(p),before)
   }finally{core.validatedPhysical=original;require.cache[gatePath]=loaded}
  });
- assert.equal(n,12);console.log('S6-B and KVM native subject gate 12/12 PASS')
+ test('KVM direct carrier including layout, exact physical and electrical invariance',()=>{
+  const core=require('../research/multiproject/physical-rating-witness.cjs'),gate=require('./studio5-gate.cjs');
+  const q=mut(p,x=>x.layout={positions:{},routes:{},colors:{E1:'#123abc'}});
+  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
+  freeze(q);const raw=key(q);
+  eq(gate.admitProject(q),true);eq(core.validatedPhysical(q),core.validatedPhysical(p));
+  eq(assessProject(q,'M2',choices),assessProject(p,'M2',choices));eq(key(q),raw);
+  assert.throws(()=>gate.admitProject({...q,unrecognized:true}),/SHAPE/);
+  assert.throws(()=>gate.admitProject({...q,layout:null}));
+  assert.throws(()=>gate.admitProject({...q,layout:{positions:{},routes:{},colors:{Missing:'#123abc'}}}));
+  const orig=core.validatedPhysical,gatePath=require.resolve('./studio5-gate.cjs'),loaded=require.cache[gatePath];
+  try{
+   core.validatedPhysical=(input)=>{assert.equal(input,q);return orig(input)};
+   delete require.cache[gatePath];const direct=require(gatePath);
+   eq(direct.admitProject(q),true);direct.physicalView(q);direct.globalPhysicalNetwork(q,'board');direct.detailedPhysicalNetwork(q,'board')
+  }finally{core.validatedPhysical=orig;require.cache[gatePath]=loaded}
+ });
+ assert.equal(n,13);console.log('S6-B and KVM native subject gate 13/13 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
