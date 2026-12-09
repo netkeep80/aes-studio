@@ -83,7 +83,7 @@ export async function main(db,mount){
  mountNewRow.append(labelled('Аппарат без размещения',mountNewNode),mountNewNode);
  mountRailRow.append(railLabel,railSelect,offsetLabel,mountOffset);
  mountFreeRow.append(labelled('Целевой щит',mountBoard),mountBoard,labelled('Начало XYZ, мкм',mountOrigin),mountOrigin);
- mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountDiscard,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
+ mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountDiscard,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Перенос на другой щит: перетащите аппарат на его название в навигаторе, затем задайте позицию. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
  structureMode.append(option('create','Создать'),option('edit','Редактировать'));
  for(const [k,t] of [['building','Здание'],['room','Помещение'],['board','Щит'],['rail','Рейка']])structureKind.append(option(k,t));
  structureOrigin.placeholder='X, Y, Z';structureSize.placeholder='Ширина, высота, глубина / длина';
@@ -1028,7 +1028,7 @@ export async function main(db,mount){
  }
  function cancelMountDrag(){
   if(!mountDrag)return;
-  const d=mountDrag;mountDrag=null;d.ghost.remove();
+  const d=mountDrag;mountDrag=null;d.ghost.remove();d.target?.removeAttribute('data-mount-drop');
   if(boardSvg.hasPointerCapture(d.pointerId))boardSvg.releasePointerCapture(d.pointerId)
  }
  function resetMount(b){
@@ -1062,18 +1062,28 @@ export async function main(db,mount){
   }).filter(r=>r.id!==d.rail&&r.distance<=tolerance&&left>=r.start&&left<=r.end).sort((a,b)=>a.distance-b.distance);
   return candidates.length&&!(candidates.length>1&&candidates[0].distance===candidates[1].distance)?candidates[0]:null
  }
+ function boardDrop(e,d){
+  const button=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-studio-board-nav]');
+  return button&&boardNav.contains(button)&&!button.disabled&&button.getAttribute('data-studio-board-nav')!==d.board?button:null
+ }
  boardSvg.addEventListener('pointermove',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e),rail=railDrop(d,x,y);
+  const d=mountDrag,[x,y]=mountScreen(e),rail=railDrop(d,x,y),target=boardDrop(e,d);
+  if(d.target!==target){d.target?.removeAttribute('data-mount-drop');d.target=target;target?.setAttribute('data-mount-drop','true')}
+  d.ghost.setAttribute('visibility',target?'hidden':'visible');
   d.ghost.setAttribute('x',d.x+x-d.start[0]);
   d.ghost.setAttribute('y',rail?rail.y:d.free?d.y+y-d.start[1]:d.y);
   d.ghost.setAttribute('stroke',rail?'#b87524':'#15803d')
  });
  boardSvg.addEventListener('pointerup',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
+  const d=mountDrag,target=boardDrop(e,d),hit=document.elementFromPoint(e.clientX,e.clientY),[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
   if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
-  if(x===d.start[0]&&y===d.start[1]){controls();return}
+  if(target){
+   mountDirty=true;mountKind.value='free';mountBoard.value=target.getAttribute('data-studio-board-nav');mountOrigin.value='';railSelect.value='';mountOffset.value='';
+   mountInfo.textContent='Выбран целевой щит '+mountBoard.value+'. Задайте позицию XYZ или рейку; запись не выполнена.';controls();return
+  }
+  if(!boardSvg.contains(hit)||x===d.start[0]&&y===d.start[1]){controls();return}
   mountDirty=true;
   if(rail){
    mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(Math.round((d.x+x-d.start[0]-rail.start)/d.scale));

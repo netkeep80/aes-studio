@@ -158,8 +158,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p["physical"]["placements"]["/P/N"]={"rail":"R1","startUm":35000}
     assert project()==p
     expect(boards).to_have_value("DB")
-    mounts.select_option('/P/N');kind.select_option("free")
-    board.select_option("DB2");origin.fill("10000,10000,10000")
+    mounts.select_option('/P/N')
+    source=graph.locator('[data-board-node][aria-pressed=true] > rect').first
+    target=frame.locator('[data-studio-board-nav="DB2"]')
+    source.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
+    a=source.bounding_box();b=target.bounding_box()
+    x,y=a["x"]+a["width"]/2,a["y"]+a["height"]/2
+    tx,ty=b["x"]+b["width"]/2,b["y"]+b["height"]/2
+    before=head()
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(tx,ty,steps=8)
+    expect(target).to_have_attribute("data-mount-drop","true")
+    page.mouse.up()
+    expect(target).not_to_have_attribute("data-mount-drop","true")
+    expect(kind).to_have_value("free");expect(board).to_have_value("DB2")
+    expect(origin).to_have_value("");expect(apply).to_be_disabled()
+    assert project()==p and head()==before
+    frame.locator("#studio-mount-discard").click()
+    expect(kind).to_have_value("rail");expect(board).to_have_value("DB")
+    assert project()==p and head()==before
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(tx,ty,steps=8);page.mouse.up()
+    expect(board).to_have_value("DB2");expect(origin).to_have_value("")
+    origin.fill("10000,10000,10000")
     apply.click();confirm()
     p["physical"]["placements"]["/P/N"]={"place":"DB2","originUm":[10000]*3}
     assert project()==p
