@@ -48,3 +48,5 @@
 @media(max-width:760px){#studio-side{display:none}#studio-side.expanded{display:flex}}@media(max-height:500px){#studio-side{overflow:auto}#studio-occurrence-nav{min-height:120px}}
 
 #studio-library-form fieldset>div{display:flex;align-items:center;gap:6px;min-width:0}#studio-library-form [data-library-new-key]{max-width:180px}#studio-library-form fieldset{min-width:0}#studio-library-form fieldset>fieldset{flex:1 1 270px}#studio-library-form [data-library-remove]{font-size:11px}
+
+#studio-shell td[data-verdict=FAIL]{color:#a12727;background:#fce8e7;font-weight:650}#studio-shell td[data-verdict=PASS]{color:#235e43}#studio-shell td[data-verdict=UNKNOWN]{color:#76571a;background:#fff5da}#studio-calculation-result td,#studio-path-result td,#studio-coordinate-result td{overflow-wrap:anywhere;vertical-align:top}

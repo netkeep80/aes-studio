@@ -113,6 +113,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-calculate").click()
     expect(frame.locator("#studio-calculation-status")).to_contain_text("FAIL")
     expect(frame.locator("#studio-calculation-result table")).to_have_count(2)
+    expect(frame.locator('#studio-calculation-result td[data-verdict="FAIL"]').first).to_contain_text("Не соответствует (FAIL)")
     expect(frame.locator("#studio-calculation-result")).to_contain_text("Существование режима не доказано")
     assert page.locator("#head").input_value()==initial
     frame.locator("#studio-calculation-evidence > summary").click()

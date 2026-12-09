@@ -373,8 +373,18 @@ export async function main(db,mount){
  }
  let pathRows={outgoing:[],returning:[]},pathSubjects=new Map(),impedanceRows=new Map();
  function modeChoices(){return Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]))}
- function numberOrNull(n){if(n.validity.badInput||n.value!==''&&!Number.isFinite(n.valueAsNumber))throw Error('Неверное число');return n.value===''?null:n.valueAsNumber}
- const exactValue=v=>v===null||v===undefined?'Неизвестно':typeof v==='object'&&'n' in v&&'d' in v?(v.d==='1'?v.n:v.n+'/'+v.d):String(v);
+ const reportLabels={PASS:'Соответствует',FAIL:'Не соответствует',UNKNOWN:'Не определено',UNVERIFIED:'Источник не подтверждён',ADMITTED:'Независимо допущено',SYNTHETIC:'Синтетические данные',MISSING:'Нет источника',NOT_APPLICABLE:'Не применяется',exact:'Точное значение',upperBound:'Верхняя граница',lowerBound:'Нижняя граница',current:'Ток',workingVoltage:'Рабочее напряжение',voltageToEarth:'Напряжение относительно земли',voltageBetweenCores:'Напряжение между жилами',loadToNominal:'Нагрузка ≤ номинал',loadToConductor:'Нагрузка ≤ предел проводника',nominalToConductor:'Номинал ≤ предел проводника',tripToConductor:'Согласование расцепления',tripNotBelowNominal:'Расцепление ≥ номинал',breakingCapacity:'Отключающая способность',compatibility:'Совместимость режима',conditionalVerdict:'Условный итог',placement:'Зона отключения',calculation:'Расчёт КЗ',voltage:'Допустимое напряжение',faultBand:'Гарантированный диапазон токов',clearing:'Время отключения',thermal:'Тепловая стойкость',ratings:'Допустимые характеристики',attachments:'Присоединение клемм',coordination:'Согласование нагрузки',protection:'Защита',mode:'Режим',agreement:'Согласованность наблюдений',phasorBudget:'Бюджет разности координат',magnitudeBudget:'Бюджет разности модулей'};
+ const displayLabel=v=>own(reportLabels,v)?reportLabels[v]+' ('+v+')':String(v);
+ function rationalDisplay(v){
+  if(v===null||v===undefined)return {text:'Неизвестно',exact:'Неизвестно'};
+  if(typeof v!=='object'||!own(v,'n')||!own(v,'d'))return {text:String(v),exact:String(v)};
+  const n=BigInt(v.n),d=BigInt(v.d),sign=n<0n?'−':'',abs=n<0n?-n:n,scale=1000000n,q=(abs*scale+d/2n)/d,whole=q/scale,fraction=(q%scale).toString().padStart(6,'0').replace(/0+$/,'');
+  const exact=v.d==='1'?v.n:v.n+'/'+v.d;
+  return {text:(q*d===abs*scale?'':'≈ ')+sign+whole+(fraction?','+fraction:''),exact}
+ }
+ const exactValue=v=>{const f=rationalDisplay(v);return f.text.startsWith('≈ ')?f.text+' ['+f.exact+']':f.text};
+ const addressText=a=>Array.isArray(a)?a.join(' / '):String(a);
+ const reportMode=w=>Object.entries(w.modes??{}).map(([k,v])=>addressText(JSON.parse(k))+': '+v).join('; ')||'Без дискретных состояний';
  function sizingControls(blocked){
   const disabled=blocked||!calcReport;
   for(const n of [...pathPanel.querySelectorAll('input,select,button'),...coordinationPanel.querySelectorAll('input,select,button')])n.disabled=disabled;
@@ -422,34 +432,37 @@ export async function main(db,mount){
   }
   calculationControls()
  }
- function resultTable(target,heads,rows){
-  const table=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');for(const v of heads)r.append(el('th',null,v));h.append(r);
-  for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',null,String(v)));b.append(row)}
+ function resultTable(target,heads,rows,keys=null){
+  const table=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');for(const v of heads){const th=el('th',null,v);th.scope='col';r.append(th)}h.append(r);
+  for(const [i,values] of rows.entries()){const row=el('tr');if(keys)row.setAttribute('data-calculation-address',keys[i]);for(const v of values){
+   const td=el('td',null,typeof v==='object'&&v!==null?v.text:displayLabel(v));if(typeof v==='object'&&v!==null)td.title=v.exact;
+   if(['PASS','FAIL','UNKNOWN'].includes(v))td.setAttribute('data-verdict',v);row.append(td)
+  }b.append(row)}
   table.append(h,b);const box=el('div');box.className='studio-table-scroll';box.append(table);target.append(box)
  }
  pathRun.onclick=()=>{
   if(pathRun.disabled)return;pathResult.replaceChildren();
   try{
-   const ts=pathTerminals.map(x=>gate.addressSegments(x.control.value)),request={source:ts.slice(0,2),receiving:ts.slice(2),outgoing:pathRows.outgoing.map(x=>gate.addressSegments(x.value)),returning:pathRows.returning.map(x=>gate.addressSegments(x.value)),budgetV:numberOrNull(pathBudget),budgetKind:pathBudgetKind.value};
+   const ts=pathTerminals.map(x=>gate.addressSegments(x.control.value)),request={source:ts.slice(0,2),receiving:ts.slice(2),outgoing:pathRows.outgoing.map(x=>gate.addressSegments(x.value)),returning:pathRows.returning.map(x=>gate.addressSegments(x.value)),budgetV:readCalcNumber(pathBudget),budgetKind:pathBudgetKind.value};
    const impedances=Object.fromEntries([...impedanceRows].map(([key,row])=>{
-    const lo=numberOrNull(row.min),hi=numberOrNull(row.max),when={};
+    const lo=readCalcNumber(row.min),hi=readCalcNumber(row.max),when={};
     if(lo!==null||hi!==null){if(lo===null||hi===null)throw Error('Укажите обе границы температуры');when.ambientC=[lo,hi]}
     if(row.installation.value)when.installation=row.installation.value;
-    return [key,{kind:row.kind,value:[numberOrNull(row.a),numberOrNull(row.b)],when,source:row.source.value||null}]
+    return [key,{kind:row.kind,value:[readCalcNumber(row.a),readCalcNumber(row.b)],when,source:row.source.value||null}]
    }));
    const report=gate.calculatePath(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,request,{profile:calcReport.profile,impedances});
-   pathResult.append(el('p',null,'Условный результат: '+report.verdict+'. Существование режима не доказано.'));
-   resultTable(pathResult,['Режим','ΔU (координаты), В','U приёмника, В','Путь','Бюджет','Вердикт'],report.worlds.map(w=>[Object.values(w.modes).join(', '),w.drop?.differenceV.map(exactValue).join('; ')??'Неизвестно',w.drop?.receivingV.map(exactValue).join('; ')??'Неизвестно',w.checks.path,w.budgetKind==='magnitude'?w.checks.magnitudeBudget:w.checks.phasorBudget,w.verdict]));
+   pathResult.append(el('p',null,'Условный результат: '+displayLabel(report.verdict)+'. Существование режима не доказано.'));
+   resultTable(pathResult,['Режим','ΔU (координаты), В','U приёмника, В','Путь','Бюджет','Вердикт'],report.worlds.map(w=>[reportMode(w),w.drop?.differenceV.map(exactValue).join('; ')??'Неизвестно',w.drop?.receivingV.map(exactValue).join('; ')??'Неизвестно',w.checks.path,w.budgetKind==='magnitude'?w.checks.magnitudeBudget:w.checks.phasorBudget,w.verdict]));
    const d=el('details');d.append(el('summary',null,'Диагностика путей'),el('pre',null,JSON.stringify(report,null,2)));pathResult.append(d)
   }catch(e){pathResult.textContent=String(e.message||e)}
  };
  coordRun.onclick=()=>{
   if(coordRun.disabled)return;coordResult.replaceChildren();
   try{
-   const device={nominalA:numberOrNull(coordNominal),conventionalTripA:numberOrNull(coordTrip),breakingCapacityA:numberOrNull(coordCapacity),faultCurrentA:numberOrNull(coordFault),faultKind:coordFaultKind.value};
-   const report=gate.calculateCoordination(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,coordSubject.value,device,numberOrNull(coordFactor));
+   const device={nominalA:readCalcNumber(coordNominal),conventionalTripA:readCalcNumber(coordTrip),breakingCapacityA:readCalcNumber(coordCapacity),faultCurrentA:readCalcNumber(coordFault),faultKind:coordFaultKind.value};
+   const report=gate.calculateCoordination(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,coordSubject.value,device,readCalcNumber(coordFactor));
    coordResult.append(el('p',null,'Условное согласование. Отключение, тепловая стойкость и существование режима не доказаны.'));
-   resultTable(coordResult,['Режим','Проверка','Результат'],report.worlds.flatMap(w=>Object.entries({...w.result.checks,compatibility:w.compatibility,conditionalVerdict:w.result.verdict}).map(([k,v])=>[Object.values(w.modes).join(', '),k,v])))
+   resultTable(coordResult,['Режим','Проверка','Результат'],report.worlds.flatMap(w=>Object.entries({...w.result.checks,compatibility:w.compatibility,conditionalVerdict:w.result.verdict}).map(([k,v])=>[reportMode(w),k,v])))
   }catch(e){coordResult.textContent=String(e.message||e)}
  };
  for(const panel of [pathPanel,coordinationPanel])panel.addEventListener('input',()=>{(panel===pathPanel?pathResult:coordResult).replaceChildren()});
@@ -457,16 +470,11 @@ export async function main(db,mount){
  function paintCalculation(){
   calcResult.replaceChildren();if(!calcReport)return;
   const w=calcReport.worlds[Number(worldSelect.value)];if(!w)return;
-  const exact=v=>v===null||v===undefined?'Неизвестно':typeof v==='object'&&'n' in v&&'d' in v?(v.d==='1'?v.n:v.n+'/'+v.d):JSON.stringify(v);
-  function table(title,heads,rows){
-   const box=el('div');box.className='studio-table-scroll';const t=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');for(const v of heads)r.append(el('th',null,v));h.append(r);
-   for(const [key,values] of rows){const row=el('tr');row.setAttribute('data-calculation-address',key);for(const v of values)row.append(el('td',null,String(v)));b.append(row)}
-   t.append(h,b);box.append(t);calcResult.append(el('h3',null,title+' · '+rows.length),box)
-  }
+  function table(title,heads,rows){calcResult.append(el('h3',null,title+' · '+rows.length));resultTable(calcResult,heads,rows.map(x=>x[1]),rows.map(x=>x[0]))}
   const e=w.electrical;
-  calcResult.append(el('p',null,'Совместимость: '+e.compatibility+' · Характеристики: '+w.ratings.verdict+' · Существование режима не доказано.'));
-  table('Токи проводящих участков',['Адрес','Ток, А (координаты)','Квадрат модуля, А²'],Object.entries(e.edges).map(([k,v])=>[k,[k,(calcReport.mode==='DC'?v.currentA.slice(0,1):v.currentA).map(exact).join('; '),exact(v.rmsA2)]]));
-  table('Характеристики физических элементов',['Адрес','Величина','Квадрат модуля','Предел / источник / применимость','Результат'],Object.entries(w.ratings.checks).flatMap(([k,c])=>Object.entries(c.quantities).map(([q,v])=>[k,[k,q,exact(v.evidence.square)+' · '+v.evidence.kind,Object.entries(v.rows).map(([id,r])=>id+': '+exact(r.max)+' '+r.unit+' · '+r.sourceStatus+' · '+String(r.applicability)).join('; ')||'Нет данных',v.verdict]])));
+  calcResult.append(el('p',null,'Совместимость: '+displayLabel(e.compatibility)+' · Характеристики: '+displayLabel(w.ratings.verdict)+' · Существование режима не доказано.'));
+  table('Токи проводящих участков',['Адрес','Ток, А (координаты)','Квадрат модуля, А²'],Object.entries(e.edges).map(([k,v])=>[k,[addressText(JSON.parse(k)),(calcReport.mode==='DC'?v.currentA.slice(0,1):v.currentA).map(exactValue).join('; '),rationalDisplay(v.rmsA2)]]));
+  table('Характеристики физических элементов',['Адрес','Величина','Квадрат модуля','Предел / источник / применимость','Результат'],Object.entries(w.ratings.checks).flatMap(([k,c])=>Object.entries(c.quantities).map(([q,v])=>[k,[addressText(c.address),q,exactValue(v.evidence.square)+' · '+displayLabel(v.evidence.kind),Object.entries(v.rows).map(([id,r])=>id+': '+exactValue(r.max)+' '+r.unit+' · '+displayLabel(r.sourceStatus)+' · '+(r.applicability===true?'Применимо':r.applicability===false?'Не применимо':'Применимость неизвестна')).join('; ')||'Нет данных',v.verdict]])));
   for(const [title,values] of [['Мощности и напряжения',e.boundaries],['Многополюсные границы',e.multipoles],['Законы режимов',e.laws],['Связность и разделённость',{relations:w.relations,separation:w.separation,ports:w.portConnectivity}],['Полный отчёт',w]]){
    const d=el('details');d.append(el('summary',null,title),el('pre',null,JSON.stringify(values,null,2)));calcResult.append(d)
   }
@@ -476,8 +484,8 @@ export async function main(db,mount){
   if(calculate.disabled)return;clearCalculation();
   try{
    calcReport=gate.calculateScenario(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null);
-   worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>k+': '+v).join(', '))));
-   calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+calcReport.verdict+(calcDirty?' · временные исходные данные':'')+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
+   worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>addressText(JSON.parse(k))+': '+v).join(', '))));
+   calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+displayLabel(calcReport.verdict)+(calcDirty?' · временные исходные данные':'')+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
    refreshSizingInputs();paintCalculation()
   }catch(e){calcStatus.textContent='Расчёт недоступен: '+String(e.message||e)}
   calculationControls()
@@ -669,7 +677,7 @@ export async function main(db,mount){
     for(const [key,values] of rows){const tr=el('tr');tr.setAttribute(aggregate?'data-inventory-summary':'data-inventory-address',key);for(const v of values){const td=el('td',null,typeof v==='object'?v.text:v);if(typeof v==='object')td.title=v.exact;tr.append(td)}tbody.append(tr)}
     t.append(thead,tbody);box.append(el('h3',null,title+' · '+rows.length),t);inventoryTable.append(box)
    }
-   const metres=v=>{if(v===null)return 'Неизвестно';const n=BigInt(v.n),d=BigInt(v.d),scale=1000000n,q=(n*scale+d/2n)/d,whole=q/scale,fraction=(q%scale).toString().padStart(6,'0').replace(/0+$/,'');return {text:(q*d===n*scale?'':'≈ ')+whole+(fraction?','+fraction:''),exact:v.n+'/'+v.d+' м'}};
+   const metres=v=>rationalDisplay(v);
    const summaryRows=[];
    for(const [kind,title] of [['nodes','Аппараты'],['wires','Провода'],['cables','Кабели']]){
     const row=(key,label,v)=>[JSON.stringify([kind,key]),[title,label,String(v.count),kind==='nodes'?'—':metres(v.knownLengthM),kind==='nodes'?'—':String(v.unknownCount),kind==='nodes'?'—':metres(v.totalLengthM)]];
