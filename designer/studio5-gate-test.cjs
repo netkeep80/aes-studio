@@ -186,5 +186,16 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(Object.keys(actual),['nodes','cables','wires']);for(const k of Object.keys(actual))eq(actual[k],full[k]);
   assert(full.totals&&full.byType);eq(key(p),before)
  });
- assert.equal(n,14);console.log('S6-B and KVM native subject gate 14/14 PASS')
+ test('KVM structural admission excludes mode reports',()=>{
+  const {admitElectricalStructure,validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
+  const structure=admitElectricalStructure(p),full=validateElectrical(p,true);
+  eq(structure.geometry,full.geometry);eq(structure.base.attachments,full.base.attachments);
+  assert(!Object.hasOwn(structure.base,'groups'));assert(!Object.hasOwn(structure.base.base,'network'));
+  for(const [k,v] of Object.entries(structure.base.base.internalCables)){
+   const old=full.base.base.internalCables[k];eq(v.address,old.address);eq(v.type,old.type);eq(v.lengthM,old.lengthM);
+   for(const [id,c] of Object.entries(v.cores)){eq(c.address,old.cores[id].address);eq(c.ends,old.cores[id].ends)}
+  }
+  eq(key(p),before)
+ });
+ assert.equal(n,15);console.log('S6-B and KVM native subject gate 15/15 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

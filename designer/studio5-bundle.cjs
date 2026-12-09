@@ -6,8 +6,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
  'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
- 'mounting-witness','hybrid-c-witness','hybrid-witness','characteristics-witness','cable-witness',
- 'integrated-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','multipole-witness'
+ 'mounting-witness','hybrid-witness','characteristics-witness','cable-witness',
+ 'integrated-witness','characteristic-evidence','inventory-witness','hybrid-arithmetic','multipole-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];
 const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
@@ -47,6 +47,7 @@ function bundle(platform,version){
   const body=source.slice(0,boundary);
   assert.match(body,/module\.exports\s*=/);
   if(id.endsWith('/inventory-witness.cjs'))assert.ok(!/\b(?:deriveInventory|totals|grouped|byType)\b/.test(body),'Native inventory aggregation in browser subject');
+  if(/\/(?:integrated|cable|characteristics|internal-cable|connection-limits|electrical)-witness\.cjs$/.test(id))assert.ok(!/\b(?:analyzeGraph|prepareCable|prepareCharacteristics|bridgeCurrents|worlds|groupStatus|validateElectrical)\b/.test(body),'Native report calculation in browser '+id);
   factories.push([id,body])
  }
  assert.ok(factories.every(([,s])=>!s.includes('digestSha256')&&!s.includes('NATIVE_RESEARCH_ONLY')),'Native computation in browser subject');

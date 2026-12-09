@@ -3,7 +3,7 @@
 const db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
-const {validateElectrical}=require('./electrical-witness.cjs'),{inventoryItems}=require('./inventory-witness.cjs');
+const {admitElectricalStructure}=require('./electrical-witness.cjs'),{inventoryItems}=require('./inventory-witness.cjs');
 const {validateDefinition,profile,provenance}=require('./characteristic-evidence.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),sorted=xs=>[...xs].sort();
 const basis=mode=>mode==='DC'?'DC_ABS':'AC_RMS';
@@ -110,7 +110,7 @@ function validateMarkings(p,inv){
  return subjects
 }
 function validatedPhysical(p){
- admitRatings(p);const physical=validateElectrical(p,true),inventory=inventoryItems(p,physical.base.base),index=physicalIndex(p,inventory);
+ admitRatings(p);const physical=admitElectricalStructure(p),inventory=inventoryItems(p,physical.base.base),index=physicalIndex(p,inventory);
  for(const [,s] of dict(p.scenarios))for(const [k,v] of entries(s.conditions))
   if(addressSegments(k)[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,addressSegments(k),v);
  const subjects=validateMarkings(p,inventory);

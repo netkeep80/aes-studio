@@ -1,7 +1,6 @@
 'use strict';
 const {memberKeys,addressKey,addressSegments,pairKey,pairSegments,occurrenceTypes}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
-const {bridgeCurrents}=require('./bridge-currents.cjs');
 const key=JSON.stringify, own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k), fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -12,16 +11,7 @@ const num=x=>{if(!Number.isFinite(x))fail('NUMBER');return x}, positive=x=>{if(n
 const int=x=>{if(!Number.isSafeInteger(x))fail('INTEGER');return x}, nonnegative=x=>{if(num(x)<0)fail('NONNEGATIVE');return x};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const bag=x=>x===undefined?{}:x, ep=(a,b)=>{if(key(a)===key(b))fail('SELF_EDGE');return [a,b]};
-// Exact comparison of integer mA with the actual admitted binary64 ampere limit.
-const absMa=n=>n<0n?-n:n;
-function withinCurrent(ma,max){
- const v=new DataView(new ArrayBuffer(8));v.setFloat64(0,max);
- const bits=v.getBigUint64(0),exp=Number((bits>>52n)&2047n),fraction=bits&((1n<<52n)-1n);
- const mantissa=exp===0?fraction:(1n<<52n)|fraction,shift=exp===0?-1074:exp-1075;
- const rhs=mantissa*1000n,n=absMa(BigInt(ma));
- return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
-}
-function prepare(m,runtime={}){
+function admitGraph(m,runtime={}){
  const typed=runtime.typedCables===true,rows=runtime.ratingRows===true,{behavior,mounting,attachments,geometry,electrical,documentRatings}=runtime,internal=runtime.internalCables!==undefined;
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[]),...(behavior?['initial']:[])],documentRatings?['layout']:[]);
  text(m.name);
@@ -118,7 +108,22 @@ function prepare(m,runtime={}){
   } // AC observations are admitted once by the electrical evidence evaluator.
   modes.set(id,{s,inj,vs,ac})
  }
- // One admitted topology and scenario set, evaluated without reconstructing the graph.
+ return {runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes}
+}
+module.exports={admitGraph};
+// NATIVE_RESEARCH_ONLY
+const {bridgeCurrents}=require('./bridge-currents.cjs');
+// Exact comparison of integer mA with the actual admitted binary64 ampere limit.
+const absMa=n=>n<0n?-n:n;
+function withinCurrent(ma,max){
+ const v=new DataView(new ArrayBuffer(8));v.setFloat64(0,max);
+ const bits=v.getBigUint64(0),exp=Number((bits>>52n)&2047n),fraction=bits&((1n<<52n)-1n);
+ const mantissa=exp===0?fraction:(1n<<52n)|fraction,shift=exp===0?-1074:exp-1075;
+ const rhs=mantissa*1000n,n=absMa(BigInt(ma));
+ return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
+}
+// One admitted topology and scenario set, evaluated without reconstructing the graph.
+function analyzeGraph({runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes}){
  return function analyze(mode,onEvidence=null){
  if([...runtime.contacts?.values()??[]].some(c=>c.status==='UNKNOWN'))fail('CONTACT_MODE');
  const selected=mode===null?{s:{profile:null,topologyComplete:false,injectionsComplete:false},inj:new Map(),vs:{},ac:false}:modes.get(mode);if(!selected)fail('SCENARIO');const {s,inj,vs,ac}=selected,closed=complete&&s.topologyComplete,injectionsComplete=!ac&&s.injectionsComplete;
@@ -163,8 +168,8 @@ function prepare(m,runtime={}){
  return {relations,separation,reverse,current,terminalCurrent,currentMa,terminalCurrentMa,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,portConnectivity};
  }
 }
-module.exports={prepare,withinCurrent};
-// NATIVE_RESEARCH_ONLY
+function prepare(m,runtime={}){return analyzeGraph(admitGraph(m,runtime))}
+Object.assign(module.exports,{prepare,analyzeGraph,withinCurrent});
 function inspect(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-1')fail('FORMAT');const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
 Object.assign(module.exports,{inspect});
 if(require.main===module)(async()=>{

@@ -1,7 +1,7 @@
 'use strict';
 // Finite structural and observation witness, not a simulator or solver.
 const {memberKeys,occurrenceTypes}=require('./identity.cjs');
-const {run,validateRows}=require('./characteristics-witness.cjs');
+const {admitCharacteristics,validateRows}=require('./characteristics-witness.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}
 function get(x,k){if(typeof k!=='string'||!obj(x)||!own(x,k))fail('REFERENCE '+k);return x[k]}
@@ -74,7 +74,8 @@ function admitBehavior(p,runtime={}){
   }
  }
  walk(p.nodes,p.initial,[]);
- run(p,null,null,{...runtime,behavior:true,occurrences:scopes,contacts:contactOccurrences(occurrences)});return occurrences
+ const assignment=runtime.structuralOnly?new Map([...occurrences].map(([k,o])=>[k,o.state.q])):null;
+ admitCharacteristics(p,{...runtime,behavior:true,occurrences:scopes,contacts:contactOccurrences(occurrences,assignment)});return occurrences
 }
 function contacts(m,address,q){
  const set=q===null?null:new Set(Object.keys(get(m.b.modes,q).closedContacts||{}));

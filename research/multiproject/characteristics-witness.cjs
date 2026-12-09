@@ -1,7 +1,7 @@
 'use strict';
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {prepareCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
+const {admitCable}=require('./cable-witness.cjs');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -28,35 +28,7 @@ function validateRows(m,rows,kind,n=0,documented=false){
   if(own(w,'maxLoadedCores')&&positiveInt(w.maxLoadedCores)>n)fail('LOADED_CORES');
  }
 }
-function applicability(r,profile,env,extraStates=[]){
- const states=[profile===null?null:profile===r.profile,...extraStates],w=r.when;
- if(own(w,'ambientC'))states.push(env.ambientC==null?null:env.ambientC>=w.ambientC[0]&&env.ambientC<=w.ambientC[1]);
- if(own(w,'installation'))states.push(env.installation==null?null:env.installation===w.installation);
- if(own(w,'maxGroupedCables'))states.push(env.groupedCables==null?null:env.groupedCables<=w.maxGroupedCables);
- if(own(w,'maxLoadedCores'))states.push(env.loadedMin>w.maxLoadedCores?false:env.loadedMax<=w.maxLoadedCores?true:null);
- return states.includes(false)?false:states.includes(null)?null:true
-}
-function limitVerdict(applies,admitted,atMost,kind){
- if(applies===false)return 'NOT_APPLICABLE';
- if(applies!==true||admitted!==true||atMost===null)return 'UNKNOWN';
- if(kind==='lowerBound')return atMost?'UNKNOWN':'FAIL';
- return atMost?'PASS':kind==='exact'?'FAIL':'UNKNOWN'
-}
-function limitConjunction(verdicts){
- const active=verdicts.filter(v=>v!=='NOT_APPLICABLE');
- return active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN'
-}
-function compareRow(r,profile,env,evidence){
- const applies=applicability(r,profile,env),value=evidence?.value??null,kind=evidence?.kind??'exact';
- const atMost=r.max===null||value===null?null:evidence?.ma==null?value<=r.max:withinCurrent(evidence.ma,r.max);
- const verdict=limitVerdict(applies,r.source!==null,atMost,kind);
- return {applicability:applies,verdict,source:r.source,max:r.max,value,kind,unit:r.unit}
-}
-function check(rows,quantity,profile,env,evidence){
- const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
- return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
-}
-function validate(m,runtime){
+function admitCharacteristics(m,runtime){
  if(!obj(m)||!runtime.behavior&&m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
  const documented=runtime.documentRatings===true;
  if(!documented)for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
@@ -72,7 +44,7 @@ function validate(m,runtime){
  for(const [id,t] of entries(m.conductorTypes)){if(!documented)validateRows(m,t.limits,'conductor')}
  for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);if(!documented)validateRows(m,t.limits,'cable',entries(t.cores).length)}
  runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),ratingRows:true};
- const evaluate=prepareCable(m,runtime);
+ const cable=admitCable(m,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows:documented?{}:rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -117,10 +89,41 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,voltages})
  }
- return {evaluate,subjects,data}
+ return {cable,subjects,data}
+}
+module.exports={admitCharacteristics,validateRows,supportsQuantity};
+// NATIVE_RESEARCH_ONLY
+const {analyzeCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
+function applicability(r,profile,env,extraStates=[]){
+ const states=[profile===null?null:profile===r.profile,...extraStates],w=r.when;
+ if(own(w,'ambientC'))states.push(env.ambientC==null?null:env.ambientC>=w.ambientC[0]&&env.ambientC<=w.ambientC[1]);
+ if(own(w,'installation'))states.push(env.installation==null?null:env.installation===w.installation);
+ if(own(w,'maxGroupedCables'))states.push(env.groupedCables==null?null:env.groupedCables<=w.maxGroupedCables);
+ if(own(w,'maxLoadedCores'))states.push(env.loadedMin>w.maxLoadedCores?false:env.loadedMax<=w.maxLoadedCores?true:null);
+ return states.includes(false)?false:states.includes(null)?null:true
+}
+function limitVerdict(applies,admitted,atMost,kind){
+ if(applies===false)return 'NOT_APPLICABLE';
+ if(applies!==true||admitted!==true||atMost===null)return 'UNKNOWN';
+ if(kind==='lowerBound')return atMost?'UNKNOWN':'FAIL';
+ return atMost?'PASS':kind==='exact'?'FAIL':'UNKNOWN'
+}
+function limitConjunction(verdicts){
+ const active=verdicts.filter(v=>v!=='NOT_APPLICABLE');
+ return active.includes('FAIL')?'FAIL':active.length&&active.every(v=>v==='PASS')?'PASS':'UNKNOWN'
+}
+function compareRow(r,profile,env,evidence){
+ const applies=applicability(r,profile,env),value=evidence?.value??null,kind=evidence?.kind??'exact';
+ const atMost=r.max===null||value===null?null:evidence?.ma==null?value<=r.max:withinCurrent(evidence.ma,r.max);
+ const verdict=limitVerdict(applies,r.source!==null,atMost,kind);
+ return {applicability:applies,verdict,source:r.source,max:r.max,value,kind,unit:r.unit}
+}
+function check(rows,quantity,profile,env,evidence){
+ const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
+ return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
 }
 function prepareCharacteristics(m,runtime={}){
- const {evaluate,subjects,data}=validate(m,runtime);
+ const {cable,subjects,data}=admitCharacteristics(m,runtime),evaluate=analyzeCable(cable);
  return function analyze(mode,onEvidence=null){
  const d=mode===null?{s:{profile:null},conditions:{},voltages:{}}:data.get(mode);if(!d)fail('SCENARIO');
  const r=evaluate(mode,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
@@ -148,7 +151,7 @@ function prepareCharacteristics(m,runtime={}){
  }
 }
 function run(m,mode='M1',onEvidence=null,runtime={}){const analyze=prepareCharacteristics(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
-module.exports={run,prepareCharacteristics,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
+Object.assign(module.exports,{run,prepareCharacteristics,check,applicability,limitVerdict,limitConjunction});
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./characteristics-project.json');
  const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs'),{report}=require('./cable-witness.cjs'),old=require('./port-project.json');

@@ -1,6 +1,6 @@
 'use strict';
 // Finite axis-aligned geometry. BigInt micrometres are transient, not persisted.
-const {report:reportC}=require('./connection-limits-witness.cjs');
+const {admitConnectionStructure}=require('./connection-limits-witness.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
@@ -25,8 +25,7 @@ function overlap(a,b){
  if(a.origin!==null&&b.origin!==null&&a.origin.some((x,i)=>a.size!==null&&x+a.size[i]<=b.origin[i]||b.size!==null&&b.origin[i]+b.size[i]<=x))return 'PASS';
  return 'UNKNOWN'
 }
-function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- if(!runtime.electrical&&p.format!=='AES/research-s4-d')fail('FORMAT');
+function geometryWith(p,runtime,connectionReport){
  const ph=p.physical;
  for(const [id,t] of dict(p.moduleTypes)){
   const s=vec(t.sizeUm,true);
@@ -98,7 +97,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
   const path=JSON.parse(address),f=node(path),local=vec(v.pointUm),world=plus(f.world,local);
   const id=key([...path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
  }
- const base=reportC(p,scenario,choices,onEvidence,{...runtime,geometry:true,occurrences:occ});
+ const base=connectionReport(p,{...runtime,geometry:true,occurrences:occ});
  // Accumulate only known translations up to each common frame, not beyond it.
  function localChain(f,v){
   const chain=new Map();while(f!==null&&v!==null){
@@ -154,4 +153,12 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
  const output=f=>({address:f.address,parent:f.parent,building:f.building,originUm:serial(f.origin),worldUm:serial(f.world),sizeUm:serial(f.size),bounds:f.bounds,...(own(f,'rail')?{rail:f.rail}:{})});
  return {base,geometry:{places:Object.fromEntries([...places].map(([k,f])=>[k,output(f)])),rails:Object.fromEntries([...rails].map(([k,f])=>[k,output(f)])),nodes:Object.fromEntries([...nodes].map(([k,f])=>[k,output(f)])),terminals,collisions,routes,completeSpatialAssessment:false}}
 }
-module.exports={geometry,bounds,overlap};
+function structuralGeometry(p,runtime){return geometryWith(p,runtime,admitConnectionStructure)}
+module.exports={structuralGeometry,bounds,overlap};
+// NATIVE_RESEARCH_ONLY
+const {report:reportC}=require('./connection-limits-witness.cjs');
+function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
+ if(!runtime.electrical&&p.format!=='AES/research-s4-d')fail('FORMAT');
+ return geometryWith(p,runtime,(p,context)=>reportC(p,scenario,choices,onEvidence,context))
+}
+Object.assign(module.exports,{geometry});

@@ -1,7 +1,7 @@
 'use strict';
 // Finite internal cable profile: same C6 limit algebra, no second electrical graph.
-const {admit:admitA,access,relative,externalAssessment,validateObservation,observation}=require('./mounting-witness.cjs');
-const {evaluate}=require('./hybrid-c-witness.cjs'),{dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
+const {admit:admitA,relative,validateObservation}=require('./mounting-witness.cjs');
+const {dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}),sorted=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 function project(p,context={}){
@@ -47,6 +47,14 @@ function project(p,context={}){
  const runtime={...context,occurrences,internalCables:cables,mounting:true};
  runtime.behaviorOccurrences=admitA(p,runtime);return {runtime,wires,observations}
 }
+function admitInternal(p,context){
+ const {runtime,wires}=project(p,{...context,structuralOnly:true});
+ return {internalCables:Object.fromEntries(runtime.internalCables),internalWires:Object.fromEntries(wires)}
+}
+module.exports={admitInternal};
+// NATIVE_RESEARCH_ONLY
+const {access,externalAssessment,observation}=require('./mounting-witness.cjs');
+const {evaluate}=require('./hybrid-c-witness.cjs');
 function report(p,scenario,choices=new Map(),onEvidence=null,context={}){
  const {runtime,wires,observations}=project(p,context),cables=runtime.internalCables,network=evaluate(p,scenario,choices,onEvidence,runtime);
  const assess=(v,owner)=>{
@@ -59,4 +67,4 @@ function report(p,scenario,choices=new Map(),onEvidence=null,context={}){
  const internalWires=Object.fromEntries([...wires].map(([k,v])=>[k,{...v,...assess(v,v.owner)}]));
  return {network,external:externalAssessment(p),internalCables,internalWires,completeAsBuiltAssessment:false}
 }
-module.exports={project,report};
+Object.assign(module.exports,{project,report});

@@ -1,6 +1,6 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
-const {geometry}=require('./spatial-witness.cjs');
+const {structuralGeometry}=require('./spatial-witness.cjs');
 const {addressSegments,pairSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero}=require('./hybrid-arithmetic.cjs');
@@ -38,7 +38,18 @@ function evidence(p,s,vertices){
  }
  return {mode,inj,volt,complete:s.injectionsComplete}
 }
-// Structural admission evaluates the original graph without selecting a scenario.
+// Structural admission checks every observation, without solving any mode.
+function admitElectricalStructure(p){
+ admitElectrical(p,true);
+ const physical=structuralGeometry(p,{electrical:true,documentRatings:true,structuralOnly:true});
+ const vertices=new Set(Object.keys(physical.geometry.terminals));
+ for(const [,s] of dict(p.scenarios))evidence(p,s,vertices);
+ return physical
+}
+module.exports={admitElectricalStructure};
+// NATIVE_RESEARCH_ONLY
+const {geometry}=require('./spatial-witness.cjs');
+// Native mode analysis retains the complete engineering report.
 function prepare(p,scenario,choices,documentRatings){
  admitElectrical(p,documentRatings);const graphs=[];
  if(scenario!==null)get(p.scenarios,scenario);
@@ -50,8 +61,7 @@ function prepare(p,scenario,choices,documentRatings){
 function validateElectrical(p,documentRatings=false){
  return prepare(p,null,new Map(),documentRatings).physical
 }
-module.exports={validateElectrical};
-// NATIVE_RESEARCH_ONLY
+Object.assign(module.exports,{validateElectrical});
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
 const {occurrenceTypes}=require('./identity.cjs'),{neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs'),{multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');

@@ -1,7 +1,7 @@
 'use strict';
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {prepare,withinCurrent}=require('./integrated-witness.cjs');
+const {admitGraph}=require('./integrated-witness.cjs');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -12,7 +12,7 @@ const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
-function validate(m,runtime){
+function admitCable(m,runtime){
  const rows=runtime.ratingRows===true;
  for(const [,t] of dict(m.cableTypes)){
   fields(t,rows?['cores','limits']:['cores','currentLimits','insulationLimits']);
@@ -28,7 +28,7 @@ function validate(m,runtime){
  for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);}
  for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
  function evidence(v){fields(v,['kind','maxAbsV',...(runtime.documentRatings?['basis']:[])]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const analyze=prepare(m,graphRuntime);
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const graph=admitGraph(m,graphRuntime);
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
   const conditions=new Map(),values=new Map();
@@ -45,10 +45,13 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,values})
  }
- return {types,data,analyze}
+ return {types,data,graph,runtime}
 }
-function prepareCable(m,runtime={}){
- const {types,data,analyze}=validate(m,runtime);
+module.exports={admitCable};
+// NATIVE_RESEARCH_ONLY
+const {analyzeGraph,withinCurrent}=require('./integrated-witness.cjs');
+function analyzeCable({types,data,graph,runtime}){
+ const analyze=analyzeGraph(graph);
  return function evaluate(mode,onEvidence=null){
  const d=mode===null?{s:{profile:null},conditions:new Map(),values:new Map()}:data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=analyze(mode,onEvidence);
  function check(v,max,kind='exact',ma=null){
@@ -77,8 +80,8 @@ function prepareCable(m,runtime={}){
  return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
  }
 }
-module.exports={prepareCable};
-// NATIVE_RESEARCH_ONLY
+function prepareCable(m,runtime={}){return analyzeCable(admitCable(m,runtime))}
+Object.assign(module.exports,{prepareCable,analyzeCable});
 function report(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-3')fail('FORMAT');const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
 Object.assign(module.exports,{report});
 if(require.main===module)(async()=>{

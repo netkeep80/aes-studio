@@ -1,7 +1,7 @@
 'use strict';
 const {memberKeys,occurrenceTypes}=require('./identity.cjs');
 // Finite declared-design attachment and contact-group witness, not a safety certification.
-const {report:reportB}=require('./internal-cable-witness.cjs');
+const {admitInternal}=require('./internal-cable-witness.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const verdict=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
@@ -24,13 +24,8 @@ function admitConnections(p){
   }
  }
 }
-function groupStatus(g,closed){
- const count=Object.keys(g.members).filter(k=>own(closed,k)).length;
- return {closed:count,maxClosed:g.maxClosed,verdict:g.source===null||g.maxClosed===null?'UNKNOWN':count>g.maxClosed?'FAIL':'PASS'}
-}
-function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- if(!runtime.geometry&&p.format!=='AES/research-s4-c')fail('FORMAT');
- admitConnections(p);const types=runtime.occurrences??occurrenceTypes(p),base=reportB(p,scenario,choices,onEvidence,{...runtime,attachments:true,occurrences:types}),ts=new Map(),wires=[];
+function attachmentReport(p,types,base){
+ const ts=new Map(),wires=[];
  const add=(address,owner,ends,type)=>wires.push({address,owner,ends,type:get(p.conductorTypes,type)});
  for(const [address,id] of types){
   const path=JSON.parse(address),t=get(p.moduleTypes,id);
@@ -40,12 +35,7 @@ function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
  for(const [k,w] of dict(p.conductors))add(['external',k],null,w.ends,w.type);
  for(const [id,c] of dict(p.cables))for(const [k,w] of dict(c.assignments))add(['core',id,k],null,w.ends,get(get(p.cableTypes,c.type).cores,k).type);
  for(const c of Object.values(base.internalCables))for(const [k,v] of dict(c.cores))if(v.ends!==null)add(v.address,c.owner,v.ends,get(get(p.cableTypes,c.type).cores,k).type);
- const typeGroups=Object.fromEntries(dict(p.moduleTypes).flatMap(([id,t])=>entries(t.contactGroups).map(([k,g])=>[key([id,k]),Object.fromEntries(dict(t.behavior.modes).map(([q,m])=>[q,groupStatus(g,m.closedContacts||{})]))])));
- const groups=Object.fromEntries([...types].flatMap(([path,id])=>entries(get(p.moduleTypes,id).contactGroups).map(([k,g])=>{const t=get(p.moduleTypes,id);
-  const worlds=base.network.worlds.map(w=>groupStatus(g,get(t.behavior.modes,w.modes[path]).closedContacts||{}));
-  const vs=worlds.map(w=>w.verdict);return [key(['contactGroup',...JSON.parse(path),k]),{worlds,verdict:vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN'}]
- })));
- const attachments=Object.fromEntries([...ts].map(([k,t])=>{
+ return Object.fromEntries([...ts].map(([k,t])=>{
   const known=[],possible=[];
   for(const w of wires){
    if(w.ends.some(e=>e!==null&&key(e)===k)){known.push(w);continue}
@@ -64,6 +54,27 @@ function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
   const material=compatibility(a?.materials,(t,set)=>own(set,t.material));
   return [k,{known:known.map(w=>w.address).sort((a,b)=>key(a).localeCompare(key(b))),possible:possible.map(w=>w.address).sort((a,b)=>key(a).localeCompare(key(b))),minEnds:lo,maxEnds:hi,count,section,material,verdict:verdict([count,section,material])}]
  }));
+}
+function admitConnectionStructure(p,runtime){
+ admitConnections(p);const types=runtime.occurrences??occurrenceTypes(p),base=admitInternal(p,{...runtime,attachments:true,occurrences:types});
+ return {base,attachments:attachmentReport(p,types,base)}
+}
+module.exports={admitConnectionStructure};
+// NATIVE_RESEARCH_ONLY
+const {report:reportB}=require('./internal-cable-witness.cjs');
+function groupStatus(g,closed){
+ const count=Object.keys(g.members).filter(k=>own(closed,k)).length;
+ return {closed:count,maxClosed:g.maxClosed,verdict:g.source===null||g.maxClosed===null?'UNKNOWN':count>g.maxClosed?'FAIL':'PASS'}
+}
+function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
+ if(!runtime.geometry&&p.format!=='AES/research-s4-c')fail('FORMAT');
+ admitConnections(p);const types=runtime.occurrences??occurrenceTypes(p),base=reportB(p,scenario,choices,onEvidence,{...runtime,attachments:true,occurrences:types});
+ const typeGroups=Object.fromEntries(dict(p.moduleTypes).flatMap(([id,t])=>entries(t.contactGroups).map(([k,g])=>[key([id,k]),Object.fromEntries(dict(t.behavior.modes).map(([q,m])=>[q,groupStatus(g,m.closedContacts||{})]))])));
+ const groups=Object.fromEntries([...types].flatMap(([path,id])=>entries(get(p.moduleTypes,id).contactGroups).map(([k,g])=>{const t=get(p.moduleTypes,id);
+  const worlds=base.network.worlds.map(w=>groupStatus(g,get(t.behavior.modes,w.modes[path]).closedContacts||{}));
+  const vs=worlds.map(w=>w.verdict);return [key(['contactGroup',...JSON.parse(path),k]),{worlds,verdict:vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN'}]
+ })));
+ const attachments=attachmentReport(p,types,base);
  return {base,typeGroups,groups,attachments,declaredDesignOnly:true,completeMountingAssessment:false}
 }
-module.exports={report,groupStatus};
+Object.assign(module.exports,{report,groupStatus});
