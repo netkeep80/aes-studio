@@ -1,4 +1,5 @@
 'use strict';
+const {addressKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {evaluateAlternatives}=require('./alternative-sizing-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
@@ -26,7 +27,7 @@ function simple(){
  const p=shell();p.moduleTypes.T=T(['p','n']);p.nodes={S:{type:'T'},L:{type:'T'}};
  wire(p,'P',['S','p'],['L','p']);wire(p,'N',['S','n'],['L','n']);
  p.conductors.P.lengthM=20;p.conductors.N.lengthM=10;
- p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{a:{terminal:['S','p'],value:10000},b:{terminal:['S','n'],value:-10000},c:{terminal:['L','p'],value:-10000},d:{terminal:['L','n'],value:10000}},voltages:{S:{ends:[['S','p'],['S','n']],valueV:48},L:{ends:[['L','p'],['L','n']],valueV:45}}};
+ p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{S:{ends:[['S','p'],['S','n']],valueV:48},L:{ends:[['L','p'],['L','n']],valueV:45}}};
  return decorate(p)
 }
 const def=['conductorTypes','Cu4'],entry=(definition,kind,value,when={})=>({definition,kind,value,when,source:'SYN'});

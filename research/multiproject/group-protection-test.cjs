@@ -1,4 +1,5 @@
 'use strict';
+const {addressKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const {parameterClaimKey,parameterClaimDigest}=require('./characteristic-evidence.cjs');
@@ -11,7 +12,7 @@ function fixture(){
  t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.K2=true;
  for(const v of [...Object.values(t.behavior.contacts),p.conductorTypes.Cu4])for(const x of Object.values(v.limits||{}))x.basis='DC_ABS';
  for(const [id,a,b] of [['S',['S','p'],['R','a']],['L',['R','b'],['L','p']],['SN',['S','n'],['R','c']],['LN',['R','d'],['L','n']]])p.conductors[id]={type:'Cu4',ends:[a,b],lengthM:1};
- p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[n+k,{terminal:[n,k],value}])),voltages:{}};
+ p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[addressKey([n,k]),value])),voltages:{}};
  return p
 }
 const p=fixture(),a=['contact','R','K'],b=['contact','R','K2'],gp={poles:[{contact:a,downstream:['R','b']},{contact:b,downstream:['R','d']}],sources:[['S','p'],['S','n']],sourcesComplete:true,openMode:'open'};
@@ -111,7 +112,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    p.conductors['L'+k]={type:'Cu4',ends:[['R',down],['L',term]],lengthM:1};
    paths[k]=[['external','S'+k],a,['external','L'+k]];
    const value=[[6,0],[-6,-6],[0,6],[0,0]][j];
-   inj['S'+k]={terminal:['S',term],value};inj['L'+k]={terminal:['L',term],value:value.map(x=>x===0?0:-x)};
+   inj[addressKey(['S',term])]=value;inj[addressKey(['L',term])]=value.map(x=>x===0?0:-x);
    if(j<3)for(const x of ['S','L'])volts[x+k]={ends:[[x,term],[x,'zero']],value:[[120,0],[-120,-120],[0,120]][j]}
   }
   for(const x of Object.values(p.conductorTypes.Cu4.limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
@@ -344,7 +345,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   p.moduleTypes.New=clone(p.moduleTypes.Relay);p.moduleTypes.Bad=clone(p.moduleTypes.Relay);p.moduleTypes.Bad.behavior.contacts.K.limits.L1.max=5;
   const sc=p.scenarios.D;sc.profile=profile;
   if(mode==='AC1'){
-   sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,{terminal:x.terminal,value:[x.value/1000,0]}]));delete sc.injectionsMa
+   sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,[x/1000,0]]));delete sc.injectionsMa
   }
   const normalDrop=single?3.375:3.75;
   sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([k,ends,val])=>[k,mode==='DC'?{ends,valueV:val}:{ends,value:[val,0]}]));

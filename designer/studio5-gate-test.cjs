@@ -28,11 +28,11 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const q=mut(p,x=>{
    x.profiles.ac={currentKind:'AC1',description:'Контрольный AC1',source:'synthetic',frequencyHz:50};
    x.profiles.three={currentKind:'AC3',description:'Контрольный AC3',source:'synthetic',frequencyHz:50};
-   for(const [id,profile] of [['AC','ac'],['T','three']])x.scenarios[id]={profile,topologyComplete:false,injectionsComplete:false,injectionsA:{S:{terminal:['S','BAT+'],value:[1,null]}},voltages:{}}
+   for(const [id,profile] of [['AC','ac'],['T','three']])x.scenarios[id]={profile,topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[1,null]},voltages:{}}
   });
   eq(admitProject(q),true);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA.S.terminal=['S','missing'])),/ELECTRICAL_TERMINAL/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA.S.value=[1])),/AC_PHASOR/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA['/S/missing']=[1,null])),/ELECTRICAL_TERMINAL/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA['/S/BAT+']=[1])),/AC_PHASOR/);
   assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/cable/missing']=x.scenarios.M2.conditions['/cable/C0'])),/CONDITION_TARGET|REFERENCE/);
   assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/terminal/S/BAT+']={sectionMm2:999})),/SECTION_CONFLICT/)
  });

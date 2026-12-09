@@ -16,7 +16,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const d=run(mut(x=>{x.moduleTypes.PinNo=clone(x.moduleTypes.Pin);x.moduleTypes.PinNo.mountAccess={};x.moduleTypes.PinBoxNo=clone(x.moduleTypes.PinBox);x.moduleTypes.PinBoxNo.parts.K.type='PinNo';x.moduleTypes.HarnessNo=clone(x.moduleTypes.Harness);x.moduleTypes.HarnessNo.parts.L.type='PinBoxNo';x.moduleTypes.RackNo=clone(x.moduleTypes.Rack);x.moduleTypes.RackNo.parts.H.type='HarnessNo';x.nodes.X.type='RackNo'}));assert.equal(w(d).access,'FAIL');assert.equal(w(d,yw).access,'PASS');assert.deepEqual(net(d),net(r))
  });
  test('F02 own terminal internal side and no duplicate edge',()=>{
-  const x=mut(x=>{x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios))s.injectionsMa[k+'Lp'].terminal=[k,'H','out']}});
+  const x=mut(x=>{x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios)){const old='/'+k+'/H/L/K/p';s.injectionsMa['/'+k+'/H/out']=s.injectionsMa[old];delete s.injectionsMa[old]}}});
   const a=run(x);assert.equal(cable(a,cx).cores.p.access,'PASS');assert.deepEqual(cable(a,cx).cores.p.endpoints[0].boundaries,[{owner:['X','H'],side:'internal',verdict:'PASS'}]);
   assert.equal(a.base.attachments[out].minEnds,1);assert.equal(a.base.attachments[out].maxEnds,1);assert.deepEqual(a.base.attachments[out].known,[JSON.parse(edge)]);
   assert.deepEqual(net(a).relations.Xp.commonRelations,[JSON.parse(edge)]);assert.equal(net(a).checks[core].current.valueMa,'32000');assert.equal(net(a).checks[core].current.verdict,'FAIL');assert.equal(net(a).balance,'PASS');
@@ -76,7 +76,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  const combined=mut(x=>{
   x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];
-  for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios))s.injectionsMa[k+'Lp'].terminal=[k,'H','out']}
+  for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios)){const old='/'+k+'/H/L/K/p';s.injectionsMa['/'+k+'/H/out']=s.injectionsMa[old];delete s.injectionsMa[old]}}
   delete x.physical.places.R.originUm;x.physical.internalRoutes['/internal/X/H/L/W'].pointsMm[0]=[11,11,10];
  });
  const expected=run(combined),old=db.snapshot(reopened);

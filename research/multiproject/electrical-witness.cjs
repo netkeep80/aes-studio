@@ -1,6 +1,7 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
 const {geometry}=require('./spatial-witness.cjs');
+const {addressSegments}=require('./identity.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
@@ -35,9 +36,10 @@ function evidence(p,s,vertices){
  const dc=mode==='DC',inj=new Map(),volt=new Map(),terminal=a=>{
   if(!Array.isArray(a)||!vertices.has(key(a)))fail('ELECTRICAL_TERMINAL');return key(a)
  };
- for(const [,v] of dict(dc?s.injectionsMa:s.injectionsA)){
-  shape(v,['terminal','value']);const a=terminal(v.terminal);if(inj.has(a))fail('DUPLICATE_INJECTION');
-  inj.set(a,dc?[v.value===null?null:rat(BigInt(v.value),1000n),zero]:phasor(v.value))
+ for(const [id,v] of dict(dc?s.injectionsMa:s.injectionsA)){
+  const a=terminal(addressSegments(id));
+  if(dc&&v!==null&&!Number.isSafeInteger(v))fail('INTEGER');
+  inj.set(a,dc?[v===null?null:rat(BigInt(v),1000n),zero]:phasor(v))
  }
  for(const [,v] of dict(s.voltages)){
   shape(v,['ends',dc?'valueV':'value']);if(!Array.isArray(v.ends)||v.ends.length!==2)fail('PAIR');

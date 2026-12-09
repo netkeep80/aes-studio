@@ -1,4 +1,5 @@
 'use strict';
+const {addressKey}=require('./identity.cjs');
 const assert=require('node:assert/strict');
 const {analyze}=require('./electrical-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b);
@@ -15,14 +16,14 @@ function converter(){
  for(const [id,a,b] of [['1',['S','p'],['C','ip']],['2',['C','in'],['S','n']],['3',['C','op'],['L','p']],['4',['L','n'],['C','on']]])wire(p,id,a,b);
  const vals=[['S','p',8],['S','n',-8],['C','ip',-8],['C','in',8],['C','op',2],['C','on',-2],['L','p',-2],['L','n',2]];
  const volts=[['C','ip','in',24],['C','op','on',48]];
- p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vals.map(([n,k,i])=>[n+k,{terminal:[n,k],value:i*1000}])),voltages:Object.fromEntries(volts.map(([n,a,b,v])=>[a,{ends:[[n,a],[n,b]],valueV:v}]))};
- p.scenarios.A={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(vals.map(([n,k,i])=>[n+k,{terminal:[n,k],value:[i,0]}])),voltages:Object.fromEntries(volts.map(([n,a,b,v])=>[a,{ends:[[n,a],[n,b]],value:[v,0]}]))};
+ p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vals.map(([n,k,i])=>[addressKey([n,k]),i*1000])),voltages:Object.fromEntries(volts.map(([n,a,b,v])=>[a,{ends:[[n,a],[n,b]],valueV:v}]))};
+ p.scenarios.A={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(vals.map(([n,k,i])=>[addressKey([n,k]),[i,0]])),voltages:Object.fromEntries(volts.map(([n,a,b,v])=>[a,{ends:[[n,a],[n,b]],value:[v,0]}]))};
  return p
 }
 function three(){
  const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
- for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>x===0?0:-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
+ for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj[addressKey(['S',t])]=i[k];inj[addressKey(['L',t])]=i[k].map(x=>x===0?0:-x);if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p
 }
 
@@ -38,7 +39,7 @@ test('F01a injection inventory required for network inference',()=>{
  eq(v.multipoles[C].groups.input.power.activeW,r(192)); // explicit conditional evidence, not graph inference
 });
 test('F01b no implicit zero in incomplete topology',()=>{
- const p=converter(),s=p.scenarios.D;s.topologyComplete=false;delete s.injectionsMa.Cip;s.injectionsMa.Cin.value=0;
+ const p=converter(),s=p.scenarios.D;s.topologyComplete=false;delete s.injectionsMa['/C/ip'];s.injectionsMa['/C/in']=0;
  const v=one(p,'D');assert.equal(v.multipoles[C].groups.input.balance,'UNKNOWN');assert.equal(v.multipoles[C].groups.input.power,null);
  eq(v.multipoles[C].groups.output.power.activeW,r(-96))
 });

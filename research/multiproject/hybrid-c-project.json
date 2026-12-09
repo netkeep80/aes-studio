@@ -832,48 +832,12 @@
       "topologyComplete": true,
       "injectionsComplete": true,
       "injectionsMa": {
-        "SP": {
-          "terminal": [
-            "S",
-            "BAT+"
-          ],
-          "value": 32000
-        },
-        "SN": {
-          "terminal": [
-            "S",
-            "BAT-"
-          ],
-          "value": -32000
-        },
-        "H1P": {
-          "terminal": [
-            "H1",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H1N": {
-          "terminal": [
-            "H1",
-            "n"
-          ],
-          "value": 16000
-        },
-        "H2P": {
-          "terminal": [
-            "H2",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H2N": {
-          "terminal": [
-            "H2",
-            "n"
-          ],
-          "value": 16000
-        }
+        "/S/BAT+": 32000,
+        "/S/BAT-": -32000,
+        "/H1/p": -16000,
+        "/H1/n": 16000,
+        "/H2/p": -16000,
+        "/H2/n": 16000
       },
       "voltages": {
         "VM": {
@@ -1005,62 +969,14 @@
       "topologyComplete": true,
       "injectionsComplete": true,
       "injectionsMa": {
-        "SP": {
-          "terminal": [
-            "S",
-            "BAT+"
-          ],
-          "value": 32000
-        },
-        "SN": {
-          "terminal": [
-            "S",
-            "BAT-"
-          ],
-          "value": -32000
-        },
-        "H1P": {
-          "terminal": [
-            "H1",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H1N": {
-          "terminal": [
-            "H1",
-            "n"
-          ],
-          "value": 16000
-        },
-        "H2P": {
-          "terminal": [
-            "H2",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H2N": {
-          "terminal": [
-            "H2",
-            "n"
-          ],
-          "value": 16000
-        },
-        "A": {
-          "terminal": [
-            "A",
-            "L"
-          ],
-          "value": 32000
-        },
-        "B": {
-          "terminal": [
-            "B",
-            "R"
-          ],
-          "value": -32000
-        }
+        "/S/BAT+": 32000,
+        "/S/BAT-": -32000,
+        "/H1/p": -16000,
+        "/H1/n": 16000,
+        "/H2/p": -16000,
+        "/H2/n": 16000,
+        "/A/L": 32000,
+        "/B/R": -32000
       },
       "voltages": {
         "VM": {

@@ -1,6 +1,7 @@
 'use strict';
 // Final S2 gate: one C6 profile, native platform only, no product CRUD implementation.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const {addressKey}=require('./identity.cjs');
 const {run,blank}=require('./characteristics-witness.cjs'),F=require('./characteristics-project.json');
 const key=JSON.stringify,clone=v=>JSON.parse(key(v)),stamp='2026-01-01T00:00:00.000Z',ptr='/projects/P1',ref=(...p)=>key(p);
 const p=blank();p.name='Контроль S2 — одиночная цепь';
@@ -33,7 +34,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-02',()=>{assert.deepEqual(value(),p);assert.deepEqual(root().projects.P2,F);assert.deepEqual(root().library,library)});
  const w={core:['C1','p'],ends:[['K1','t'],['H1','t']]},c={type:'DC2',lengthM:12};
  const physical={places:{B:{kind:'building'}},rails:{},placements:{},cableRoutes:{C1:{frame:'B',pointsMm:[[0,0,0],[3000,0,0],[3000,4000,0]]}}};
- const scenario={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{S:{terminal:['K1','t'],value:16000},H:{terminal:['H1','t'],value:-16000}},voltages:{},conditions:{'/cable/C1':{ambientC:30,installation:'tray',groupedCables:1}}};
+ const scenario={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/K1/t':16000,'/H1/t':-16000},voltages:{},conditions:{'/cable/C1':{ambientC:30,installation:'tray',groupedCables:1}}};
  const wired=await commit([{op:'add',path:ptr+'/cables/C1',value:c},{op:'add',path:ptr+'/conductors/W1',value:w},{op:'replace',path:ptr+'/physical',value:physical},{op:'replace',path:ptr+'/scenarios/M1',value:scenario}]);
  test('S2-03',()=>{const r=run(value());assert.deepEqual(r.relations.E1.wires,[['external','W1']]);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.reverse[ref('external','W1')],['E1']);assert.equal(r.checks[ref('core','C1','p')].current.value,16);assert.equal(r.checks[ref('core','C1','n')].current.verdict,'UNKNOWN');assert.equal(r.lengths.C1,7);assert.equal(value().cables.C1.lengthM,12)});
  await commit([{op:'replace',path:ptr+'/nodes/K1/label',value:'Новое имя'},{op:'add',path:ptr+'/nodes/K2',value:{type:'T'}}]);
@@ -64,7 +65,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  await reject([{op:'add',path:ptr+'/scenarios/Second',value:second}],/CONDITION_TARGET/);
  test('S2-12',()=>{assert.deepEqual(value(),original)});
  // Intermediate dangling references allowed inside a compound command, final state must be valid.
- await commit([{op:'remove',path:ptr+'/nodes/K1'},{op:'remove',path:ptr+'/connections/E1'},{op:'remove',path:ptr+'/conductors/W1'},{op:'remove',path:ptr+'/scenarios/M1/injectionsMa/S'},{op:'replace',path:ptr+'/scenarios/M1/injectionsComplete',value:false}]);
+ await commit([{op:'remove',path:ptr+'/nodes/K1'},{op:'remove',path:ptr+'/connections/E1'},{op:'remove',path:ptr+'/conductors/W1'},{op:'remove',path:ptr+'/scenarios/M1/injectionsMa/~1K1~1t'},{op:'replace',path:ptr+'/scenarios/M1/injectionsComplete',value:false}]);
  test('S2-13',()=>{assert.equal(run(value(),null),true);assert.deepEqual(value().connections,{});assert.deepEqual(value().conductors,{});assert.deepEqual(root().projects.P3.nodes.K1.label,'Копия')});
  const currentBeforeDelete=root(),del=[{op:'test',path:'',value:currentBeforeDelete},{op:'remove',path:ptr}],oldSnap=db.snapshot(s),oldRev=db.revision(s),cancel=await db.preparePatch(s,h,del,{timestamp:stamp});db.cancel(cancel.stage);
  test('S2-14',()=>{assert.deepEqual(db.snapshot(s),oldSnap);assert.equal(db.revision(s),oldRev);assert.deepEqual(root(),currentBeforeDelete)});
@@ -80,7 +81,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const x=blank();x.sources=clone(F.sources);x.profiles=clone(F.profiles);x.conductorTypes=clone(F.conductorTypes);x.conductorTypes.Cu4.limits.L1.max=max;
   x.moduleTypes.T={ports:Object.fromEntries(vertices.map(v=>[v,{[v]:true}])),terminals:Object.fromEntries(vertices.map(v=>[v,{limits:{L1:clone(x.conductorTypes.Cu4.limits.L1)}}]))};x.nodes={X:{type:'T'}};
   x.conductors=Object.fromEntries(edges.map(([id,a,b])=>[id,{type:'Cu4',ends:[['X',a],['X',b]]}]));
-  x.scenarios={M1:{profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vertices.map((v,i)=>[v,{terminal:['X',v],value:values[i]}])),voltages:{}}};return x
+  x.scenarios={M1:{profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vertices.map((v,i)=>[addressKey(['X',v]),values[i]])),voltages:{}}};return x
  };
  const edge=(r,id)=>r.checks[ref('external',id)].current;
  test('S2-18 E01',()=>{

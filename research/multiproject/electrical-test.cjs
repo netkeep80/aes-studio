@@ -1,4 +1,5 @@
 'use strict';
+const {addressKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {analyze}=require('./electrical-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),z=r(0),eq=(a,b)=>assert.deepEqual(a,b);
@@ -12,8 +13,8 @@ function fixture(){
  const vals={SP:[['S','p'],[6,-8]],SN:[['S','n'],[-6,8]],L1P:[['L1','p'],[-3,4]],L1N:[['L1','n'],[3,-4]],L2P:[['L2','p'],[-3,4]],L2N:[['L2','n'],[3,-4]]};
  // Voltage is V(first)-V(second); no equality inferred from mere conductivity.
  const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[k,{ends:[[k,'p'],[k,'n']],value:[120,0]}]));
- p.scenarios.AC={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(Object.entries(vals).map(([k,[terminal,value]])=>[k,{terminal,value}])),voltages};
- p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.entries(vals).map(([k,[terminal,value]])=>[k,{terminal,value:value[0]*1000}])),voltages:Object.fromEntries(Object.entries(voltages).map(([k,v])=>[k,{ends:v.ends,valueV:48}]))};
+ p.scenarios.AC={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value])),voltages};
+ p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value[0]*1000])),voltages:Object.fromEntries(Object.entries(voltages).map(([k,v])=>[k,{ends:v.ends,valueV:48}]))};
  return p
 }
 const p=fixture(),mut=f=>{const x=clone(p);f(x);return x},bad=(f,re)=>assert.throws(f,re);
@@ -35,7 +36,7 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const cy=one(mut(q=>q.conductors.parallel=clone(q.conductors.L1)));eq(W(cy,'external','L1').currentA,[null,null]);eq(W(cy,'external','S').currentA,pair(6,-8))
  });
  test('S5B2A-04 unknown component and independent axis',()=>{
-  const t=one(mut(q=>q.scenarios.AC.injectionsA.L1P.value[1]=null));
+  const t=one(mut(q=>q.scenarios.AC.injectionsA['/L1/p'][1]=null));
   eq(W(t,'external','S').currentA,[r(6),null]);eq(W(t,'external','N1').currentA,pair(3,-4));eq(B(t,'L2').power.activeW,r(360));
   const inc=one(mut(q=>q.scenarios.AC.topologyComplete=false));eq(W(inc,'external','S').currentA,[null,null]);assert.equal(inc.compatibility,'UNKNOWN')
  });
@@ -44,11 +45,11 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   eq(B(one(y),'L1').power.activeW,r(360));
   y.scenarios.AC.voltages.Bad={ends:[['L1','p'],['L1','n']],value:[119,0]};
   const f=one(y);assert.equal(f.compatibility,'FAIL');eq(B(f,'L1').voltageV,[null,z]);eq(B(f,'L2').power.activeW,r(360));
-  const b=one(mut(q=>q.scenarios.AC.injectionsA.L1N.value=[1,-4]));assert.equal(B(b,'L1').balance,'FAIL');assert.equal(B(b,'L1').power,null)
+  const b=one(mut(q=>q.scenarios.AC.injectionsA['/L1/n']=[1,-4]));assert.equal(B(b,'L1').balance,'FAIL');assert.equal(B(b,'L1').power,null)
  });
  test('S5B2A-06 admission all scenarios and order',()=>{
-  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.L1P.terminal=['missing','p'])),/ELECTRICAL_TERMINAL/);
-  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.dup=clone(q.scenarios.AC.injectionsA.SP)),'DC'),/DUPLICATE_INJECTION/);
+  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA['/missing/p']=[1,0])),/ELECTRICAL_TERMINAL/);
+  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.dup=clone(q.scenarios.AC.injectionsA['/S/p'])),'DC'),/IDENTITY_ADDRESS/);
   bad(()=>one(mut(q=>q.scenarios.AC.voltages.L1.value=[1])),/AC_PHASOR/);
   bad(()=>one(mut(q=>q.profiles.ac.frequencyHz=0)),/AC_PROFILE/);
   const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
@@ -57,7 +58,7 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5B2A-07 finite independent KCL oracle',()=>{
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++)for(let l=-2;l<=2;l++){
    const q=mut(q=>{const v=q.scenarios.AC.injectionsA;
-    v.SP.value=[i+k,j+l];v.SN.value=[-i-k,-j-l];v.L1P.value=[-i,-j];v.L1N.value=[i,j];v.L2P.value=[-k,-l];v.L2N.value=[k,l]});
+    v['/S/p']=[i+k,j+l];v['/S/n']=[-i-k,-j-l];v['/L1/p']=[-i,-j];v['/L1/n']=[i,j];v['/L2/p']=[-k,-l];v['/L2/n']=[k,l]});
    const t=one(q);eq(W(t,'external','S').currentA,pair(i+k,j+l));eq(W(t,'external','S').rmsA2,r((i+k)**2+(j+l)**2));eq(W(t,'external','L1').currentA,pair(i,j));eq(B(t,'L2').power.activeW,r(120*k));eq(B(t,'L2').power.reactiveVar,r(-120*l));cases++
   }assert.equal(cases,625)
  });
