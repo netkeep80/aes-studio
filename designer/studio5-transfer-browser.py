@@ -52,7 +52,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P1")
     project=json.loads(frame.locator("#studio-document").text_content())
     project["cables"]["C0"]["lengthM"]=None
-    frame.locator("#studio-view").select_option("json")
+    frame.locator("#studio-nav-json").click()
     frame.get_by_text("Составная правка JSON",exact=True).click()
     frame.locator("#studio-edit-text").fill(json.dumps(project,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
@@ -65,7 +65,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expected_text=page.evaluate("p=>JSON.stringify({projects:{P1:p}},null,2)",project)
     downloads=[]
     page.on("download",lambda d:downloads.append(d.suggested_filename))
-    frame.locator("#studio-view").select_option("project")
+    frame.locator("#studio-nav-project").click()
     export=frame.locator("#studio-export")
     preview=page.locator("#json-export-preview")
     export.click()
@@ -108,7 +108,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(1,timeout=20000)
     status=frame.locator("#studio-status")
-    frame.locator("#studio-view").select_option("project")
+    frame.locator("#studio-nav-project").click()
     file=frame.locator("#studio-import-file")
     target=frame.locator("#studio-import-id")
     apply=frame.locator("#studio-import")
@@ -154,7 +154,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert open_file(saved)==new_head
     frame=launch()
     frame.locator("#studio-project").select_option("Imported/2~x",timeout=20000)
-    frame.locator("#studio-view").select_option("project")
+    frame.locator("#studio-nav-project").click()
     frame.locator("#studio-export").click()
     expect(page.locator("#json-export-preview")).to_be_visible()
     with page.expect_download() as download:

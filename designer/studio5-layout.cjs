@@ -56,6 +56,20 @@ function electricalRoutes(project,{modules,ports,boxes,right,bottom},manualPaths
  if(!Number.isSafeInteger(Math.ceil(width))||!Number.isSafeInteger(Math.ceil(height)))throw Error('LAYOUT_COORDINATE');
  return {modules,edges,width:Math.ceil(width),height:Math.ceil(height),right}
 }
+// A new arrangement is a presentation draft, never an implicit rewrite of stored positions/routes.
+function arrangeElectrical(modules){
+ if(!modules.length)return new Map();
+ const gap=96,width=modules.reduce((w,m)=>Math.max(w,m.width),0)+gap;
+ const total=modules.reduce((h,m)=>h+m.height+24,0);
+ const columns=Math.max(1,Math.min(modules.length,Math.ceil(Math.sqrt(1.5*total/width))));
+ const bottoms=Array(columns).fill(12),positions=new Map();
+ for(const m of modules){
+  const column=bottoms.indexOf(Math.min(...bottoms));
+  positions.set(addressKey(m.address),[12+column*width,bottoms[column]]);
+  bottoms[column]+=m.height+24
+ }
+ return positions
+}
 function electricalProjection(project,positions=new Map(),manualPaths=new Map()){
  return electricalRoutes(project,electricalCards(project,positions),manualPaths)
 }
@@ -145,4 +159,4 @@ function layoutSignature(value){
  const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses).map(([id,members])=>[id,ordered(members)])]);
  return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes])
 }
-module.exports={electricalProjection,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};
+module.exports={electricalProjection,arrangeElectrical,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};

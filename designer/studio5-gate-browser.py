@@ -25,7 +25,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
     select.select_option("P1")
-    frame.locator("#studio-view").select_option("json")
+    frame.locator("#studio-nav-json").click()
     frame.get_by_text("Составная правка JSON",exact=True).click()
     raw=frame.locator("#studio-edit-text")
     apply=frame.locator("#studio-apply-json")

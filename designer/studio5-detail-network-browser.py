@@ -19,7 +19,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P/2~x");doc=frame.locator("#studio-document")
     def project():return json.loads(doc.text_content())
     peer=project();select.select_option("P1");p=project();before=head()
-    frame.locator("#studio-view").select_option("network")
+    frame.locator("#studio-nav-network").click()
     mode=frame.locator("#studio-global-mode");mode.select_option("detail")
     layout=frame.locator("#studio-detail-layout");scale=frame.locator("#studio-global-scale")
     wire=frame.locator("#studio-detail-wire");term=frame.locator("#studio-detail-terminal")
@@ -60,7 +60,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as download:page.locator("#save").click()
     download.value.save_as(saved);frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-view").select_option("network");frame.locator("#studio-global-mode").select_option("detail")
+    frame.locator("#studio-nav-network").click();frame.locator("#studio-global-mode").select_option("detail")
     expect(frame.locator('[data-detail-card=\'["A","K"]\']')).to_have_attribute("x",str(oldx))
     assert not errors,errors
     print("S6C4GB1-B03 vertical/aggregate modes, project isolation and offline reopen PASS")

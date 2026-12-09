@@ -67,7 +67,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     peer=project()
     select.select_option("P1")
     p=project()
-    frame.locator("#studio-view").select_option("physical")
+    frame.locator("#studio-nav-physical").click()
     frame.locator("#studio-structure > summary").click()
     def create_structure(kind_,key_,parent_,origin_,size_):
         frame.locator("#studio-structure-mode").select_option("create")
@@ -169,7 +169,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-project").select_option("P1")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-view").select_option("physical")
+    frame.locator("#studio-nav-physical").click()
     frame.locator("#studio-board").select_option("DB2")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(1)
     assert not errors,errors

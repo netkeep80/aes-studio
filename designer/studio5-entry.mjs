@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Редактор /5 · инженерная модель, не монтажное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION);
  const about=el('button','studio-about','О Studio'),aboutDialog=el('dialog','studio-about-dialog'),aboutClose=el('button','studio-about-close','Закрыть');
  aboutDialog.append(el('h2',null,'AES Studio '+VERSION),el('p',null,'HTML_DBMS/5 · единственный целевой редактор'),aboutClose);
  about.onclick=()=>aboutDialog.showModal();aboutClose.onclick=()=>aboutDialog.close();
@@ -35,7 +35,7 @@ export async function main(db,mount){
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
  transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
- const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Цвет линии — графическое предпочтение, не маркировка жилы. Раскладка и цвета редактируются в одном черновике. Сохраните или отмените правку перед переходом к другим операциям.');
+ const scheme=el('section','studio-scheme'),schemeTitle=el('h2',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Цвет линии — графическое предпочтение, не маркировка жилы. Раскладка и цвета редактируются в одном черновике. Сохраните или отмените правку перед переходом к другим операциям.');
  const diagramHost=el('div','studio-diagram-host'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
  diagram.id='studio-diagram';diagram.setAttribute('role','group');diagram.setAttribute('aria-label','Электрические намерения проекта');diagramHost.append(diagram);
  const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
@@ -54,7 +54,7 @@ export async function main(db,mount){
  const segmentLabel=el('label',null,'Сегмент связи '),segmentSelect=el('select','studio-segment-select');
  segmentLabel.htmlFor=segmentSelect.id;
  const layoutSave=el('button','studio-layout-save','Сохранить раскладку'),layoutDiscard=el('button','studio-layout-discard','Отменить правку раскладки');
- const layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
+ const layoutArrange=el('button','studio-layout-arrange','Авторасстановка'),layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
  layoutStatus.setAttribute('role','status');scheme.append(nodeTools,colorLabel,colorInput,colorAuto,colorMode,el('br'),segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
  const physicalView=el('section','studio-physical'),physicalTitle=el('h2',null,'Физическое представление');
@@ -143,7 +143,7 @@ export async function main(db,mount){
   fit.onclick=()=>{const box=svgNode.viewBox.baseVal;if(box.width&&box.height)scale(Math.min(1,(host.clientWidth-4)/box.width,(host.clientHeight-4)/box.height))};
   // Rescale the existing SVG only; its geometric coordinates and stored routes are unchanged.
   const observer=new MutationObserver(()=>scale(zoom));observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox']});
-  tools.append(fit,minus,percent,plus,actual);panel.append(tools,host);return panel
+  tools.append(fit,minus,percent,plus,actual);if(svgNode===diagram)tools.append(layoutArrange);panel.append(tools,host);return panel
  };
  const sheet=(parent,canvas,inspect)=>{const row=el('div');row.className='studio-sheet';row.append(canvas,inspect);parent.append(row)};
  const hint=(target,paragraph)=>{const box=el('details');box.className='studio-help';box.append(el('summary',null,'Как работать'),paragraph);target.append(box)};
@@ -167,12 +167,10 @@ export async function main(db,mount){
  globalView.replaceChildren(globalTitle,globalBar,globalCoarse,detailPanel);hint(globalView,globalHelp);
  const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status');
  inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryStatus,inventoryTable);
- const navigation=el('select','studio-view'),nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
+ const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
  for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['project','Проекты'],['json','JSON проекта']]){
-  navigation.append(option(key,title));const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
+  const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
  }
- // The selector is the compact/mobile navigation and shares exactly the same activation path.
- navigation.setAttribute('aria-label','Раздел Studio');
  const projectPanel=el('section','studio-project-panel'),jsonPanel=el('section','studio-json-panel'),renameRow=el('fieldset','studio-rename-panel');
  renameRow.append(el('legend',null,'Название выбранного проекта'),nameLabel,name,rename);
  projectPanel.append(el('h2',null,'Управление проектом'),renameRow,actions,transfer);
@@ -181,7 +179,7 @@ export async function main(db,mount){
  let workspace='scheme';
  for(const [key,panel] of Object.entries(panels)){panel.classList.add('studio-panel');panel.hidden=key!==workspace}
  brand.append(menuButton,heading,about);bar.append(refresh,discard);
- top.append(brand,bar,status);side.append(el('h3',null,'Проект'),label,select,navigation,nav,el('h3',null,'Щиты проекта'),boardNav);
+ top.append(brand,bar,status);side.append(el('h3',null,'Проект'),label,select,nav,el('h3',null,'Щиты проекта'),boardNav);
  work.append(...Object.values(panels));body.append(side,work);shell.append(top,body,aboutDialog);
  mount.replaceChildren(style,shell);
  let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
@@ -196,16 +194,15 @@ export async function main(db,mount){
  const pending=()=>dirty()||layoutDirty()||networkDirty();
  function activateWorkspace(next){
   if(!own(panels,next))return false;
-  if(next===workspace){navigation.value=workspace;return true}
-  if(busy||pending()){navigation.value=workspace;status.textContent='Сохраните или явно отмените правку перед сменой раздела';return false}
-  panels[workspace].hidden=true;workspace=next;panels[workspace].hidden=false;navigation.value=workspace;
+  if(next===workspace)return true
+  if(busy||pending()){status.textContent='Сохраните или явно отмените правку перед сменой раздела';return false}
+  panels[workspace].hidden=true;workspace=next;panels[workspace].hidden=false;
   if(workspace==='physical')refreshPhysical();
   if(workspace==='network')refreshGlobal();
   if(workspace==='inventory')refreshInventory();
   side.classList.remove('expanded');menuButton.setAttribute('aria-expanded','false');
   refreshBoardNav();controls();work.scrollTop=0;return true
  }
- navigation.onchange=()=>activateWorkspace(navigation.value);
  function refreshBoardNav(){
   boardNav.replaceChildren();
   const p=selected();if(!p)return;
@@ -346,6 +343,10 @@ export async function main(db,mount){
   mountBoard.value=boardSelect.value;
   mountOrigin.value=!create&&n&&!n.rail?n.originUm?.join(', ')??'':'';
   mountInfo.textContent=n?'Выбран '+JSON.stringify(n.address.slice(1))+(create?'; размещение отсутствует':n.rail?'; исходная рейка '+JSON.stringify(n.rail[1]):'; свободное размещение'):'Выберите аппарат.';
+  for(const g of boardSvg.querySelectorAll('[data-board-node]')){
+   const active=!create&&n&&g.getAttribute('data-board-node')===portKey(n.address);
+   g.setAttribute('aria-pressed',String(!!active));g.firstElementChild.setAttribute('stroke-width',active?'2.5':'1')
+  }
   mountControls()
  }
  function cancelMountDrag(){
@@ -589,7 +590,7 @@ export async function main(db,mount){
   let scale=null;
   if(known){
    const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);routeScale=scale;
-   boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,fill:'#fff',stroke:'#475569'}))
+   boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,rx:4,fill:'#e5e9e3',stroke:'#89978c','stroke-width':1.5}))
   }
   for(const x of b.places??[]){
    const id=portKey(x.address);row('Место '+id+'; положение: '+vector(x.originUm)+'; размеры: '+vector(x.sizeUm),{'data-common-place':id});
@@ -603,7 +604,7 @@ export async function main(db,mount){
    row('Рейка '+id+'; положение: '+vector(x.originUm)+'; размеры: '+vector(x.sizeUm)+'; границы: '+x.bounds,{'data-physical-rail':id});
    if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
     const [u,v]=x.originUm.map(Number),len=Number(x.sizeUm[0]);
-    const line=svg('line',{'data-board-rail':id,x1:20+u*scale,x2:20+(u+len)*scale,y1:20+v*scale,y2:20+v*scale,stroke:'#64748b','stroke-width':3});line.append(svg('title',{},id));boardSvg.append(line)
+    const line=svg('line',{'data-board-rail':id,x1:20+u*scale,x2:20+(u+len)*scale,y1:20+v*scale,y2:20+v*scale,stroke:'#83918b','stroke-width':5});line.append(svg('title',{},id));boardSvg.append(line)
    }
   }
   for(const x of b.nodes){
@@ -612,8 +613,19 @@ export async function main(db,mount){
    if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
     const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
     const box={x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale};
-    const g=svg('g',{'data-board-node':id});g.append(svg('rect',{...box,fill:'#e2e8f0',stroke:x.bounds==='FAIL'?'#b91c1c':'#475569'}),svg('title',{},id));boardSvg.append(g);
-    if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
+    const g=svg('g',{'data-board-node':id}),outline=svg('rect',{...box,rx:2,fill:'#f8faf5',stroke:x.bounds==='FAIL'?'#b91c1c':'#64748b'});
+    g.append(outline,svg('title',{},id));
+    const label=x.address.slice(1).join(' / ');
+    if(box.width>=20&&box.height>=15){
+     const font=Math.min(12,Math.max(7,box.width/(label.length*.65+1)),box.height/3);
+     g.append(svg('text',{x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20),'text-anchor':'middle','font-size':font,'font-weight':650,fill:'#263633','pointer-events':'none'},label))
+    }
+    boardSvg.append(g);
+    if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){
+     g.style.cursor=x.rail?'ew-resize':'move';g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Выбрать '+label);
+     g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box));
+     g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(busy||pending())return;mountMode.value='edit';mountSelect.value=mountAddress(x);mountChoice()}})
+    }
    }
   }
   for(const x of b.routes){
@@ -624,6 +636,10 @@ export async function main(db,mount){
     boardSvg.append(routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})}));
     if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
    }
+  }
+  for(const t of b.terminals??[]){
+   const id=portKey(t.address);row('Клемма '+id+'; положение: '+vector(t.pointUm),{'data-physical-terminal':id});
+   if(scale!==null&&t.pointUm!==null){const [u,v]=t.pointUm.map(Number),dot=svg('circle',{'data-board-terminal':id,cx:20+u*scale,cy:20+v*scale,r:3,fill:'#f5ca82',stroke:'#5b655b','stroke-width':1});dot.append(svg('title',{},id));boardSvg.append(dot)}
   }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
   if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
@@ -650,7 +666,7 @@ export async function main(db,mount){
   const p=selected();
   const unsaved=layoutDirty(),subjectBlocked=blocked||unsaved;
   layoutSave.disabled=layoutDiscard.disabled=blocked||!unsaved;
-  layoutReset.disabled=blocked||(!positions.size&&!manualPaths.size&&!colors.size);
+  layoutArrange.disabled=blocked||!currentLayout?.modules.length;layoutReset.disabled=blocked||(!positions.size&&!manualPaths.size&&!colors.size);
   nodeType.disabled=blocked||!nodeType.options.length;nodeId.disabled=blocked;
   nodeAdd.disabled=subjectBlocked||!nodeId.value.length||!nodeType.options.length;
   nodeRemove.disabled=subjectBlocked||chosenNode===null||!p||!own(p.nodes,chosenNode);
@@ -748,6 +764,14 @@ export async function main(db,mount){
   }
  });
  for(const event of ['pointercancel','lostpointercapture'])diagram.addEventListener(event,e=>{if(drag&&drag.pointerId===e.pointerId){cancelDrag();layoutStatus.textContent='Перемещение отменено'}});
+ layoutArrange.onclick=()=>{
+  if(layoutArrange.disabled)return;
+  try{
+   const next=gate.arrangeElectrical(currentLayout.modules),candidate=electricalProjection(selected(),next,new Map());
+   positions=next;manualPaths=new Map();drawDiagram(true,candidate);controls();
+   layoutStatus.textContent='Авторасстановка: маршруты перестроены; черновик не сохранён. Цвета сохранены. Сохраните или отмените правку.';
+  }catch(e){layoutStatus.textContent='Авторасстановка отклонена: '+String(e.message||e)}
+ };
  layoutReset.onclick=()=>{
   if(layoutReset.disabled)return;
   positions.clear();manualPaths.clear();colors.clear();drawDiagram(true);controls();layoutStatus.textContent=layoutDirty()?'Автоматическая раскладка (черновик не сохранён)':'Автоматическая раскладка'
@@ -1014,7 +1038,7 @@ export async function main(db,mount){
   drawPhysical();refreshBoardNav();work.scrollTop=0
  };
  function controls(){
-  const p=selected();navigation.disabled=busy;for(const [key,b] of navButtons){b.disabled=busy;b.setAttribute('aria-pressed',String(key===workspace))}select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty()||networkDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty()||networkDirty();
+  const p=selected();for(const [key,b] of navButtons){b.disabled=busy;b.setAttribute('aria-pressed',String(key===workspace))}select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty()||networkDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty()||networkDirty();
   rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty()||networkDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty()||networkDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||pending();
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();

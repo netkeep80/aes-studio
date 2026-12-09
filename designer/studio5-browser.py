@@ -36,8 +36,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         if capture_dir:
             directory=Path(capture_dir);directory.mkdir(parents=True,exist_ok=True)
             page.screenshot(path=str(directory/(name+".png")),animations="disabled")
-    menu=frame.locator("#studio-view")
-    expect(menu).to_have_value("scheme")
+    expect(frame.locator("#studio-nav-scheme")).to_have_attribute("aria-pressed","true")
     expect(frame.locator("#studio-scheme")).to_be_visible()
     for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-project-panel","#studio-json-panel"):
         expect(frame.locator(panel)).to_be_hidden()
@@ -52,7 +51,20 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-electrical-canvas-percent")).to_have_text("83%")
     assert graphic.get_attribute("viewBox")==before
     frame.locator("#studio-electrical-canvas-actual").click()
+    original_svg=graphic.evaluate("e => e.innerHTML")
+    original_document=frame.locator("#studio-document").text_content()
+    frame.locator("#studio-layout-arrange").click()
+    expect(frame.locator("#studio-layout-status")).to_contain_text("черновик не сохранён")
+    assert graphic.evaluate("e => new Set([...e.querySelectorAll('[data-occurrence]>rect')].map(r=>r.getAttribute('x'))).size")>1
+    assert frame.locator("#studio-document").text_content()==original_document
+    assert page.locator("#head").input_value()==initial
+    frame.locator("#studio-electrical-canvas-fit").click()
     capture("01-electrical")
+    frame.locator("#studio-electrical-canvas-actual").click()
+    frame.locator("#studio-layout-discard").click()
+    assert graphic.evaluate("e => e.innerHTML")==original_svg
+    assert page.locator("#head").input_value()==initial
+    print("UI-R2 actual automatic arrangement, no transaction and exact discard PASS")
     frame.locator("#studio-nav-inventory").click()
     expect(frame.locator("#studio-inventory-panel")).to_be_visible()
     expect(frame.locator("#studio-inventory-table table")).to_have_count(4)
@@ -60,16 +72,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     capture("06-inventory")
     assert page.locator("#head").input_value()==initial
     print("UI-R2 actual sidebar, zoom without geometry changes and addressable inventory PASS")
-    frame.locator("#studio-view").select_option("network")
+    frame.locator("#studio-nav-network").click()
     expect(frame.locator("#studio-global")).to_be_visible()
     expect(frame.locator("#studio-scheme")).to_be_hidden()
     capture("02-network")
-    frame.locator("#studio-view").select_option("json")
+    frame.locator("#studio-nav-json").click()
     expect(frame.locator("#studio-json-panel")).to_be_visible()
     frame.get_by_text("Составная правка JSON",exact=True).click()
     expect(frame.locator("#studio-edit-text")).to_be_visible()
     capture("03-json")
-    frame.locator("#studio-view").select_option("scheme")
+    frame.locator("#studio-nav-scheme").click()
     assert page.locator("#head").input_value() == initial
     print("UI-R1 workspace navigation, one visible panel and no write PASS")
     expect(select.locator("option").filter(has_text="Контрольный проект")).to_have_count(2)
@@ -83,20 +95,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-board")).to_have_value("DB")
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
+    expect(frame.locator("#studio-board-svg [data-board-node] text")).to_have_count(2)
+    expect(frame.locator("#studio-board-list [data-physical-terminal]")).not_to_have_count(0)
     expect(frame.locator("#studio-board-list")).to_contain_text('["node","P"]; положение: неизвестно')
     expect(frame.locator("#studio-board-info")).to_contain_text("400000 × 300000 × 200000 мкм")
     capture("04-physical")
     select.select_option("P/2~x")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
     select.select_option("P1")
-    frame.locator("#studio-view").select_option("project")
+    frame.locator("#studio-nav-project").click()
     expect(frame.locator("#studio-project-panel")).to_be_visible()
     capture("05-project")
     assert page.locator("#head").input_value() == initial
     name = frame.locator("#studio-name")
     name.fill("Принятая правка")
-    frame.locator("#studio-view").select_option("scheme")
-    expect(menu).to_have_value("project")
+    frame.locator("#studio-nav-scheme").click()
+    expect(frame.locator("#studio-nav-project")).to_have_attribute("aria-pressed","true")
     expect(frame.locator("#studio-project-panel")).to_be_visible()
     expect(name).to_have_value("Принятая правка")
     select.select_option("__proto__")

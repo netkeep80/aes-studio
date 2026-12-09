@@ -21,7 +21,7 @@ function admitProject(project){admittedPhysical(project);return true}
 function inventoryView(project){const {inventory,markingChoices}=admittedPhysical(project);return {inventory,markingChoices}}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
- const {geometry:g,markingChoices}=validatedPhysical(project);
+ const {geometry:g,inventory,markingChoices}=validatedPhysical(project);
  if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
  const mounts=project.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
@@ -34,7 +34,15 @@ function physicalView(project){
    const pair=JSON.parse(k);
    return pair.every(a=>addresses.has(key(a)))?[{pair,verdict:g.collisions[k]}]:[]
   });
-  return {id,frame,nodes,rails,collisions,...wireBoardView(project,g,id)}
+  const terminals=nodes.flatMap(n=>{
+   const path=n.address.slice(1),type=inventory.nodes[JSON.stringify(path)].type;
+   return Object.keys(project.moduleTypes[type].terminals).sort().map(key=>{
+    const point=project.moduleTypes[type].terminals[key].pointUm;
+    const local=translateToPlace(g,n,id,Array.isArray(point)?point.map(BigInt):null);
+    return {address:[...path,key],pointUm:local?.map(String)??null}
+   })
+  });
+  return {id,frame,nodes,rails,terminals,collisions,...wireBoardView(project,g,id)}
  });
  return {boards,unplaced,owners:internalOwnerViews(project,g),commonPlaces:commonPlaceViews(project,g),markingChoices}
 }
