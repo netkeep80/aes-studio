@@ -283,6 +283,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert json.loads(document.text_content())==before_library
     assert json.loads(editor.input_value())==value
     print("UI-R2 catalogue edit via actual host, guarded draft, cancellation and local isolation PASS")
+    frame.locator("#studio-library-edit-mode").select_option("create")
+    frame.locator("#studio-library-edit-key").fill("New/~terminal")
+    frame.locator('[data-library-new-key=\'["terminals"]\']').fill("T")
+    frame.locator('[data-library-add=\'["terminals"]\']').click()
+    frame.locator('[data-library-new-key=\'["ports"]\']').fill("P")
+    frame.locator('[data-library-add=\'["ports"]\']').click()
+    frame.locator('[data-library-new-key=\'["ports","P"]\']').select_option("T")
+    frame.locator('[data-library-add=\'["ports","P"]\']').click()
+    assert json.loads(editor.input_value())=={"ports":{"P":{"T":True}},"terminals":{"T":{}}}
+    before_create=page.locator("#head").input_value()
+    frame.locator("#studio-library-edit-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    assert page.locator("#head").input_value()!=before_create and json.loads(document.text_content())==before_library
+    print("UI-R2 actual structured catalogue creation with canonical terminal and port keys PASS")
     capture("07-library")
     print("UI-R2 actual library template, cancellation and scoped inclusion PASS")
     assert not errors, errors

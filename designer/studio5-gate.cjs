@@ -871,14 +871,29 @@ function emptyProject(name){
 const libraryKinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
 // Catalogue owns templates; included project definitions are independent copies.
 // Edit an existing leaf of the single strict JSON draft. No implicit field creation.
-function editDefinitionField(raw,path,value){
+function editDefinitionField(raw,path,value,operation='edit'){
  const draft=db.parseJson(raw);db.assertJson(value);
- if(!Array.isArray(path)||!path.length)fail('LIBRARY_FIELD');
+ if(!Array.isArray(path)||!path.length||!['edit','add','remove'].includes(operation))fail('LIBRARY_FIELD');
  let obj=draft;
- for(const k of path.slice(0,-1)){if(obj===null||typeof obj!=='object'||!own(obj,k))fail('LIBRARY_FIELD');obj=obj[k]}
+ const put=(o,k,v)=>Object.defineProperty(o,k,{value:v,writable:true,enumerable:true,configurable:true});
+ for(const k of path.slice(0,-1)){
+  if(obj===null||typeof obj!=='object')fail('LIBRARY_FIELD');
+  if(!own(obj,k)){
+   if(operation!=='add'||Array.isArray(obj)||typeof k!=='string'||!k.length)fail('LIBRARY_FIELD');
+   put(obj,k,{})
+  }
+  obj=obj[k]
+ }
  const last=path.at(-1);
- if(obj===null||typeof obj!=='object'||!own(obj,last))fail('LIBRARY_FIELD');
- Object.defineProperty(obj,last,{value,writable:true,enumerable:true,configurable:true});
+ if(obj===null||typeof obj!=='object')fail('LIBRARY_FIELD');
+ if(operation==='add'){
+  if(Array.isArray(obj)||typeof last!=='string'||!last.length||own(obj,last))fail('LIBRARY_FIELD');
+  put(obj,last,value)
+ }else{
+  if(!own(obj,last))fail('LIBRARY_FIELD');
+  if(operation==='remove'){if(Array.isArray(obj))fail('LIBRARY_FIELD');delete obj[last]}
+  else put(obj,last,value)
+ }
  db.assertJson(draft);return JSON.stringify(draft,null,2)
 }
 function planLibraryEdit(view,kind,key,mode,raw){
