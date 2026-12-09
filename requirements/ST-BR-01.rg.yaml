@@ -102,3 +102,11 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/S6-C3c.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C3d-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-layout-persistence-witness.cjs"

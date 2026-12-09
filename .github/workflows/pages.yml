@@ -51,6 +51,7 @@ jobs:
           node designer/studio5-diagram-test.cjs platform
           node designer/studio5-operations-test.cjs platform
           node designer/studio5-layout-test.cjs platform
+          node designer/studio5-layout-persistence-witness.cjs platform
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
           cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
