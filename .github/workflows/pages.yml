@@ -62,6 +62,7 @@ jobs:
           node designer/studio5-common-route-test.cjs platform
           node designer/studio5-marking-test.cjs platform
           node designer/studio5-global-network-test.cjs platform
+          node designer/studio5-detail-network-test.cjs platform
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
           cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
@@ -73,6 +74,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
           "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/studio5.html"

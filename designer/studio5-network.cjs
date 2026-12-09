@@ -60,4 +60,68 @@ function aggregate(p,g,inventory,markingChoices,scale){
  });
  return {scale,nodes,edges,internal,incomplete,free,total:subjects.length,width:Math.max(300,300+16*edges.length),height:Math.max(80,y),electricalContraction:false}
 }
-module.exports={aggregate};
+// The same physical incidence is expanded into actual occurrence cards
+// and actual terminal addresses. Coordinates below are only screen units.
+const ortho=require('./ortho.js');
+function detailed(p,g,inventory,markingChoices,scale,positions=new Map()){
+ const coarse=aggregate(p,g,inventory,markingChoices,scale);
+ const subjects=coarse.edges.flatMap(x=>x.members).concat(coarse.internal,coarse.incomplete,coarse.free).sort((a,b)=>cmp(key(a.address),key(b.address)));
+ const allTerminals=Object.keys(g.terminals).sort().map(k=>JSON.parse(k));
+ if(coarse.nodes.reduce((sum,n)=>sum+n.members.length,0)>128||subjects.length>512||allTerminals.length>2048)throw Error('NETWORK_RESOURCE_LIMIT');
+ if(!(positions instanceof Map))throw Error('NETWORK_POSITIONS');
+ const byNode=new Map();
+ for(const a of allTerminals){
+  const k=key(a.slice(0,-1));
+  if(!byNode.has(k))byNode.set(k,[]);
+  byNode.get(k).push(a)
+ }
+ const cards=[],ports=new Map(),used=new Set();
+ let y=12,right=312,bottom=80;
+ for(const group of coarse.nodes){
+  for(const a of group.members){
+   const k=key(a),pos=positions.get(k)??[12,y],height=38+Math.max(1,byNode.get(k)?.length??0)*22,width=300;
+   if(!Array.isArray(pos)||pos.length!==2||!pos.every(v=>Number.isSafeInteger(v)&&v>=12&&v<=49000)||pos[0]+width>50000||pos[1]+height>50000)throw Error('NETWORK_POSITION');
+   const [x,v]=pos;used.add(k);
+   const terminals=(byNode.get(k)??[]).map((address,i)=>{
+    const t={address,x:x+width,y:v+42+22*i,pointKnown:g.terminals[key(address)].pointUm!==null};
+    ports.set(key(address),t);return t
+   });
+   cards.push({address:a,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,x,y:v,width,height,terminals});
+   right=Math.max(right,x+width);bottom=Math.max(bottom,v+height);y+=height+16
+  }
+  if(group.members.length)y+=18
+ }
+ for(const k of positions.keys())if(!used.has(k))throw Error('NETWORK_NODE_REFERENCE');
+ if(ports.size!==allTerminals.length)throw Error('NETWORK_TERMINAL_REFERENCE');
+ const boxes=cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}));
+ for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(ortho.overlapCard(boxes[i],boxes[j],12))throw Error('NETWORK_OVERLAP');
+ let far=right,low=bottom;
+ const toPoint=t=>({x:t.x,y:t.y}),clear=path=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,boxes);
+ const conductors=subjects.map((s,i)=>{
+  const ends=(s.ends??[null,null]).map(a=>a===null?null:ports.get(key(a)));
+  if(ends.some(x=>x===undefined))throw Error('NETWORK_TERMINAL_REFERENCE');
+  const [a,b]=ends;
+  let points=null,stub=false;
+  if(a&&b){
+   const u=toPoint(a),v=toPoint(b),lane=right+24+12*i;
+   let path;
+   if(a===b){
+    // A real repeated endpoint, not an invented second terminal.
+    path=[u,{x:u.x+8,y:u.y},{x:u.x+8,y:u.y+5},{x:u.x,y:u.y+5},u]
+   }else{
+    const preferred=ortho.cleanPath([u,{x:lane,y:u.y},{x:lane,y:v.y},v]);
+    path=clear(preferred)?preferred:ortho.orthogonalRoute({...u,dx:1,dy:0},{...v,dx:1,dy:0},boxes,null,i)
+   }
+   if(!clear(path))throw Error('NETWORK_NO_ROUTE '+key(s.address));
+   points=path.map(q=>[q.x,q.y])
+  }else if(a||b){
+   const u=toPoint(a??b),v={x:u.x+8,y:u.y},path=a?[u,v]:[v,u];
+   if(!clear(path))throw Error('NETWORK_NO_ROUTE '+key(s.address));
+   points=path.map(q=>[q.x,q.y]);stub=true
+  }
+  for(const q of points??[]){far=Math.max(far,q[0]);low=Math.max(low,q[1])}
+  return {...s,points,stub}
+ });
+ return {scale,cards,terminals:[...ports.values()].sort((a,b)=>cmp(key(a.address),key(b.address))),conductors,total:subjects.length,width:Math.max(520,far+30,right+120),height:Math.max(100,low+16),electricalContraction:false}
+}
+module.exports={aggregate,detailed};
