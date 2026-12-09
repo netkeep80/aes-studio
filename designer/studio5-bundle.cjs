@@ -48,6 +48,7 @@ function bundle(platform,version){
   assert.match(body,/module\.exports\s*=/);
   if(id.endsWith('/inventory-witness.cjs'))assert.ok(!/\b(?:deriveInventory|totals|grouped|byType)\b/.test(body),'Native inventory aggregation in browser subject');
   if(/\/(?:integrated|cable|characteristics|internal-cable|connection-limits|electrical)-witness\.cjs$/.test(id))assert.ok(!/\b(?:analyzeGraph|prepareCable|prepareCharacteristics|bridgeCurrents|worlds|groupStatus|validateElectrical)\b/.test(body),'Native report calculation in browser '+id);
+  if(/\/(?:integrated|cable)-witness\.cjs$/.test(id))assert.ok(!/\b(?:typedCables|ratingRows|currentLimits|insulationLimits|cableConditions|researchGraphProfile)\b/.test(body),'Historical scalar or inline cable profile in browser '+id);
   factories.push([id,body])
  }
  assert.ok(factories.every(([,s])=>!s.includes('digestSha256')&&!s.includes('NATIVE_RESEARCH_ONLY')),'Native computation in browser subject');

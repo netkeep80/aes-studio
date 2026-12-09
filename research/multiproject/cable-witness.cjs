@@ -12,27 +12,22 @@ const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
-function admitCable(m,runtime){
- const rows=runtime.ratingRows===true;
+function admitCable(m,runtime,checkType=t=>fields(t,['cores','limits']),checkLimits=()=>{},graphProfile,readConditions=()=>new Map()){
  for(const [,t] of dict(m.cableTypes)){
-  fields(t,rows?['cores','limits']:['cores','currentLimits','insulationLimits']);
+  checkType(t);
   const es=dict(t.cores);if(!es.length||es.length>64)fail('CORE_COUNT');
   for(const [,c] of es){fields(c,['type']);get(m.conductorTypes,c.type)}
-  if(!rows&&t.currentLimits!==null){const l=fields(t.currentLimits,['profile','maxCurrentA','when']);get(m.profiles,l.profile);optional(l.maxCurrentA,nn);
-   const w=fields(l.when,['ambientC','installation','maxGroupedCables','maxLoadedCores']);const [a,b]=pair(w.ambientC);if(num(a)>num(b))fail('AMBIENT_RANGE');str(w.installation);posint(w.maxGroupedCables);if(posint(w.maxLoadedCores)>es.length)fail('LOADED_CORES');
-  }
-  if(!rows&&t.insulationLimits!==null){const l=fields(t.insulationLimits,['profile','maxCoreToEarthV','maxCoreToCoreV']);get(m.profiles,l.profile);optional(l.maxCoreToEarthV,nn);optional(l.maxCoreToCoreV,nn)}
+  checkLimits(t,es);
  }
  const types=new Map();let pairCount=0;
  function register(address,t){const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');types.set(key(address),t)}
  for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);}
  for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
  function evidence(v){fields(v,['kind','maxAbsV',...(runtime.documentRatings?['basis']:[])]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const graph=admitGraph(m,graphRuntime);
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),};const graph=admitGraph(m,graphRuntime,graphProfile);
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
-  const conditions=new Map(),values=new Map();
-  for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
+  const conditions=readConditions(s),values=new Map();
   function admitVoltage(c,v){
    const t=types.get(c);if(!t)fail('VOLTAGE_TARGET');fields(v,[],['toEarth','betweenCores']);const earth=new Map(),between=bag(v.betweenCores);
    for(const [k,x] of dict(bag(v.toEarth))){get(t.cores,k);evidence(x);earth.set(k,x)}
@@ -49,7 +44,7 @@ function admitCable(m,runtime){
 }
 module.exports={admitCable};
 // NATIVE_RESEARCH_ONLY
-const {analyzeGraph,withinCurrent}=require('./integrated-witness.cjs');
+const {analyzeGraph,withinCurrent,researchGraphProfile}=require('./integrated-witness.cjs');
 function analyzeCable({types,data,graph,runtime}){
  const analyze=analyzeGraph(graph);
  return function evaluate(mode,onEvidence=null){
@@ -80,7 +75,21 @@ function analyzeCable({types,data,graph,runtime}){
  return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
  }
 }
-function prepareCable(m,runtime={}){return analyzeCable(admitCable(m,runtime))}
+function prepareCable(m,runtime={}){
+ const context={...runtime,typedCables:true};
+ if(runtime.ratingRows===true)return analyzeCable(admitCable(m,context));
+ const checkType=t=>fields(t,['cores','currentLimits','insulationLimits']);
+ const checkLimits=(t,es)=>{
+  if(t.currentLimits!==null){const l=fields(t.currentLimits,['profile','maxCurrentA','when']);get(m.profiles,l.profile);optional(l.maxCurrentA,nn);
+   const w=fields(l.when,['ambientC','installation','maxGroupedCables','maxLoadedCores']);const [a,b]=pair(w.ambientC);if(num(a)>num(b))fail('AMBIENT_RANGE');str(w.installation);posint(w.maxGroupedCables);if(posint(w.maxLoadedCores)>es.length)fail('LOADED_CORES');
+  }
+  if(t.insulationLimits!==null){const l=fields(t.insulationLimits,['profile','maxCoreToEarthV','maxCoreToCoreV']);get(m.profiles,l.profile);optional(l.maxCoreToEarthV,nn);optional(l.maxCoreToCoreV,nn)}
+ };
+ const readConditions=s=>{const conditions=new Map();
+  for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
+ return conditions};
+ return analyzeCable(admitCable(m,context,checkType,checkLimits,researchGraphProfile(m,context),readConditions))
+}
 Object.assign(module.exports,{prepareCable,analyzeCable});
 function report(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-3')fail('FORMAT');const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
 Object.assign(module.exports,{report});

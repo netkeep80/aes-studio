@@ -197,5 +197,14 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   }
   eq(key(p),before)
  });
- assert.equal(n,15);console.log('S6-B and KVM native subject gate 15/15 PASS')
+ test('KVM rejects historical scalar and inline cable profiles',()=>{
+  const bad=fn=>assert.throws(()=>gate.admitProject(mut(p,fn)));
+  const cableId=Object.keys(p.cables)[0],typeId=p.cables[cableId].type;
+  bad(x=>{x.cables[cableId].cores=x.cableTypes[typeId].cores;delete x.cables[cableId].type});
+  bad(x=>{delete x.cableTypes[typeId].limits;x.cableTypes[typeId].currentLimits=null;x.cableTypes[typeId].insulationLimits=null});
+  bad(x=>{x.scenarios[Object.keys(x.scenarios)[0]].cableConditions={}});
+  bad(x=>{x.conductorTypes[Object.keys(x.conductorTypes)[0]].limits={profile:Object.keys(x.profiles)[0],maxCurrentA:32}});
+  eq(key(p),before)
+ });
+ assert.equal(n,16);console.log('S6-B and KVM native subject gate 16/16 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -11,12 +11,16 @@ const num=x=>{if(!Number.isFinite(x))fail('NUMBER');return x}, positive=x=>{if(n
 const int=x=>{if(!Number.isSafeInteger(x))fail('INTEGER');return x}, nonnegative=x=>{if(num(x)<0)fail('NONNEGATIVE');return x};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const bag=x=>x===undefined?{}:x, ep=(a,b)=>{if(key(a)===key(b))fail('SELF_EDGE');return [a,b]};
-function admitGraph(m,runtime={}){
- const typed=runtime.typedCables===true,rows=runtime.ratingRows===true,{behavior,mounting,attachments,geometry,electrical,documentRatings}=runtime,internal=runtime.internalCables!==undefined;
- fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[]),...(behavior?['initial']:[])],documentRatings?['layout']:[]);
+function rowGraphProfile(m,internal){
+ return {rootFields:['cableTypes','sources'],scenarioFields:['cableVoltages','conditions','conductorVoltages',...(internal?['internalCableVoltages']:[])],
+  limit:()=>{},rating:()=>null,terminalRated:()=>true,cores:c=>{fields(c,['type','lengthM','assignments']);return get(m.cableTypes,c.type).cores}}
+}
+function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCables!==undefined)){
+ const {behavior,mounting,attachments,geometry,electrical,documentRatings}=runtime,internal=runtime.internalCables!==undefined;
+ const {limit,rating,terminalRated,cores}=profile;
+ fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...profile.rootFields,...(behavior?['initial']:[])],documentRatings?['layout']:[]);
  text(m.name);
  const types=m.moduleTypes, adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
- const limit=(v,field)=>{if(rows||v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])};
  for(const [,p] of dict(m.profiles)){const ac=electrical&&['AC1','AC3'].includes(p.currentKind);fields(p,['currentKind','description','source',...(ac?['frequencyHz']:[])]);if(!ac&&p.currentKind!=='DC'||p.source!=='synthetic')fail('PROFILE');text(p.description);if(ac)positive(p.frequencyHz)}
  for(const [,c] of dict(m.conductorTypes)){fields(c,['material','sectionMm2','limits']);text(c.material);positive(c.sectionMm2);limit(c.limits,'maxCurrentA')}
  const ordered=[],done=new Set(),active=new Set();
@@ -41,13 +45,12 @@ function admitGraph(m,runtime={}){
    else fail('UNIT');
   }
  }
- const rating=v=>rows?null:v;
  let complete=true;
  for(const [,v] of dict(m.nodes)){fields(v,['type'],['label']);if(own(v,'label'))text(v.label)}
  const scopes=runtime.occurrences??occurrenceTypes(m);
  for(const [address,id] of scopes){
   const path=JSON.parse(address),t=get(types,id);
-  for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(rows||own(v,'limits'))terminalLimits.set(p,rating(v.limits))}
+  for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(terminalRated(v))terminalLimits.set(p,rating(v.limits))}
  }
  function scope(p){if(!Array.isArray(p)||!p.length||!scopes.has(key(p)))fail('SCOPE '+key(p));return get(types,scopes.get(key(p)))}
  function terminal(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');get(scope(p.slice(0,-1)).terminals,p.at(-1));return key(p)}
@@ -71,10 +74,8 @@ function admitGraph(m,runtime={}){
   if(a===null||b===null){complete=false;incompleteWires.set(key(address),limits)}else add(address,a,b,limits,true)
  }
  for(const [id,c] of dict(m.cables)){
-  fields(c,[typed?'type':'cores','lengthM','assignments']);if(c.lengthM!==null)nonnegative(c.lengthM);
-  const cores=typed?get(m.cableTypes,c.type).cores:c.cores;
-  if(!typed){if(!dict(cores).length)fail('EMPTY_CORES');for(const [,r] of dict(cores)){fields(r,['type']);get(m.conductorTypes,r.type)}}
-  for(const [k,v] of dict(c.assignments)){fields(v,['ends']);wire(['core',id,k],v.ends,get(cores,k).type)}
+  const definition=cores(c);if(c.lengthM!==null)nonnegative(c.lengthM);
+  for(const [k,v] of dict(c.assignments)){fields(v,['ends']);wire(['core',id,k],v.ends,get(definition,k).type)}
  }
  for(const [id,c] of runtime.internalCables??[]){
   const address=JSON.parse(id),ct=get(m.cableTypes,c.type);
@@ -99,7 +100,7 @@ function admitGraph(m,runtime={}){
  const modes=new Map();
  for(const [id,s] of dict(m.scenarios)){
   const ac=electrical&&s.profile!==null&&['AC1','AC3'].includes(get(m.profiles,s.profile).currentKind);
-  fields(s,['profile','topologyComplete','injectionsComplete',ac?'injectionsA':'injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages',...(internal?['internalCableVoltages']:[])]:typed?['cableConditions','cableVoltages']:[]);
+  fields(s,['profile','topologyComplete','injectionsComplete',ac?'injectionsA':'injectionsMa','voltages'],profile.scenarioFields);
   if(s.profile!==null)get(m.profiles,s.profile);if(typeof s.topologyComplete!=='boolean'||typeof s.injectionsComplete!=='boolean')fail('BOOLEAN');
   const inj=new Map(),vs=ac?{}:s.voltages;
   if(!ac){
@@ -168,8 +169,17 @@ function analyzeGraph({runtime,types,adj,edges,insulation,terminalLimits,incompl
  return {relations,separation,reverse,current,terminalCurrent,currentMa,terminalCurrentMa,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,portConnectivity};
  }
 }
-function prepare(m,runtime={}){return analyzeGraph(admitGraph(m,runtime))}
-Object.assign(module.exports,{prepare,analyzeGraph,withinCurrent});
+function researchGraphProfile(m,runtime){
+ const typed=runtime.typedCables===true,rows=runtime.ratingRows===true;
+ const current=rowGraphProfile(m,runtime.internalCables!==undefined);
+ return {...current,rootFields:[...(typed?['cableTypes']:[]),...(rows?['sources']:[])],
+  scenarioFields:rows?current.scenarioFields:typed?['cableConditions','cableVoltages']:[],
+  limit:(v,field)=>{if(rows||v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])},
+  rating:v=>rows?null:v,terminalRated:v=>rows||own(v,'limits'),
+  cores:typed?current.cores:c=>{fields(c,['cores','lengthM','assignments']);const es=dict(c.cores);if(!es.length)fail('EMPTY_CORES');for(const [,r] of es){fields(r,['type']);get(m.conductorTypes,r.type)}return c.cores}}
+}
+function prepare(m,runtime={}){return analyzeGraph(admitGraph(m,runtime,researchGraphProfile(m,runtime)))}
+Object.assign(module.exports,{prepare,analyzeGraph,withinCurrent,researchGraphProfile});
 function inspect(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-1')fail('FORMAT');const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
 Object.assign(module.exports,{inspect});
 if(require.main===module)(async()=>{
