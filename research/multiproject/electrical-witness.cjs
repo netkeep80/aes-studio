@@ -1,7 +1,7 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
 const {geometry}=require('./spatial-witness.cjs');
-const {addressSegments}=require('./identity.cjs');
+const {addressSegments,pairSegments}=require('./identity.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
@@ -41,11 +41,9 @@ function evidence(p,s,vertices){
   if(dc&&v!==null&&!Number.isSafeInteger(v))fail('INTEGER');
   inj.set(a,dc?[v===null?null:rat(BigInt(v),1000n),zero]:phasor(v))
  }
- for(const [,v] of dict(s.voltages)){
-  shape(v,['ends',dc?'valueV':'value']);if(!Array.isArray(v.ends)||v.ends.length!==2)fail('PAIR');
-  const [a,b]=v.ends.map(terminal);if(a===b)fail('SELF_PAIR');
-  const k=key(sort([a,b]));if(volt.has(k))fail('DUPLICATE_VOLTAGE');
-  volt.set(k,{a,b,x:dc?[finite(v.valueV),zero]:phasor(v.value)})
+ for(const [id,v] of dict(s.voltages)){
+  const [a,b]=pairSegments(id).map(terminal);
+  volt.set(id,{a,b,x:dc?[finite(v),zero]:phasor(v)})
  }
  return {mode,inj,volt,complete:s.injectionsComplete}
 }

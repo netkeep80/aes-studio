@@ -1,5 +1,5 @@
 'use strict';
-const {addressKey}=require('./identity.cjs');
+const {addressKey,pairKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {evaluateProtection,sourceSet}=require('./protection-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
@@ -11,9 +11,9 @@ function fixture(){
  wire('S',['S','p'],['R','a']);wire('R',['R','b'],['J','a']);wire('L1',['J','b'],['L1','p']);wire('L2',['J','c'],['L2','p']);wire('N1',['L1','n'],['S','n']);wire('N2',['L2','n'],['S','n']);
  const vals={SP:[['S','p'],[6,-8]],SN:[['S','n'],[-6,8]],L1P:[['L1','p'],[-3,4]],L1N:[['L1','n'],[3,-4]],L2P:[['L2','p'],[-3,4]],L2N:[['L2','n'],[3,-4]]};
  // Voltage is V(first)-V(second); no equality inferred from mere conductivity.
- const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[k,{ends:[[k,'p'],[k,'n']],value:[120,0]}]));
+ const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[pairKey([k,'n'],[k,'p']),[-120,0]]));
  p.scenarios.AC={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value])),voltages};
- p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value[0]*1000])),voltages:Object.fromEntries(Object.entries(voltages).map(([k,v])=>[k,{ends:v.ends,valueV:48}]))};
+ p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value[0]*1000])),voltages:Object.fromEntries(Object.keys(voltages).map(k=>[k,-48]))};
  return p
 }
 

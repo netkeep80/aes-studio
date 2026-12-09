@@ -17,4 +17,18 @@ function memberKeys(value,error='IDENTITY_SET'){
  if(value===null||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!k.length||v!==true))throw Error(error);
  return Object.keys(value).sort()
 }
-module.exports={addressKey,addressSegments,memberKeys};
+// Pair key is an address of two canonical address strings, sorted by UTF-16
+// code units. A voltage value means V(first)-V(second).
+function pairKey(a,b){
+ const ends=[addressKey(a),addressKey(b)].sort();
+ if(ends[0]===ends[1])throw Error('SELF_PAIR');
+ return addressKey(ends)
+}
+function pairSegments(id){
+ const ends=addressSegments(id);
+ if(ends.length!==2)throw Error('PAIR');
+ if(ends[0]===ends[1])throw Error('SELF_PAIR');
+ if(ends[0]>ends[1])throw Error('PAIR_ORDER');
+ return ends.map(addressSegments)
+}
+module.exports={addressKey,addressSegments,memberKeys,pairKey,pairSegments};

@@ -1,5 +1,5 @@
 'use strict';
-const {addressKey}=require('./identity.cjs');
+const {addressKey,pairKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const {parameterClaimKey,parameterClaimDigest}=require('./characteristic-evidence.cjs');
@@ -113,7 +113,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    paths[k]=[['external','S'+k],a,['external','L'+k]];
    const value=[[6,0],[-6,-6],[0,6],[0,0]][j];
    inj[addressKey(['S',term])]=value;inj[addressKey(['L',term])]=value.map(x=>x===0?0:-x);
-   if(j<3)for(const x of ['S','L'])volts[x+k]={ends:[[x,term],[x,'zero']],value:[[120,0],[-120,-120],[0,120]][j]}
+   if(j<3)for(const x of ['S','L'])volts[pairKey([x,term],[x,'zero'])]=[[120,0],[-120,-120],[0,120]][j]
   }
   for(const x of Object.values(p.conductorTypes.Cu4.limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
   p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages:volts};
@@ -281,7 +281,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
   }
   p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
-  for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[id].value=val
+  for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[pairKey(['L',({LA:'u',LB:'v',LC:'w'})[id]],['L','zero'])]=val
  });
  const jointM=mut(altM,m=>{
   for(const [type,z] of [['Cu2',r(1,5)],['Cu6',r(1,20)],['Cu10',r(1,20)],['CuUnknown',r(1,5)]]){
@@ -317,7 +317,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const x=joint(jointP,jointM,jointG,normal,{large:jc('Relay','Cu6')});eq(x.alternatives.large.worlds[0].protection.cases.ABC.checks.breakingCapacity,'FAIL');
   const n=mut(normal,n=>n.model.impedances[key(['conductorTypes','Cu6'])].value=[r(1,20),0]);
   const y=joint(jointP,jointM,jointG,n,{large:jc('Slow','Cu6')});eq(y.alternatives.large.worlds[0].normalPaths.A.checks.agreement,'FAIL');eq(y.alternatives.large.conditionalVerdict,'FAIL');
-  eq(jointP.scenarios.T.voltages.LA.value,[118.5,0])
+  eq(jointP.scenarios.T.voltages[pairKey(["L","u"],["L","zero"])],[118.5,0])
  });
  test('S5C2B2B2-32 strict scope, known rating objective and deterministic selection',()=>{
   assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:mut(jc('Relay','Cu4'),c=>delete c.wires.SA)}),/ALTERNATIVE_SCOPE/);
@@ -348,7 +348,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,[x/1000,0]]));delete sc.injectionsMa
   }
   const normalDrop=single?3.375:3.75;
-  sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([k,ends,val])=>[k,mode==='DC'?{ends,valueV:val}:{ends,value:[val,0]}]));
+  sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([,ends,val])=>{const x=addressKey(ends[0])<addressKey(ends[1])?val:-val;return [pairKey(...ends),mode==='DC'?x:[x,0]]}));
   sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:48,basis}]));
   const imp={},norm={};
   function add(definition,kind,z,nz){const k=key(definition);imp[k]={definition,kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}

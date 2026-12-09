@@ -1,5 +1,5 @@
 'use strict';
-const {memberKeys,addressSegments}=require('./identity.cjs');
+const {memberKeys,addressKey,addressSegments,pairKey,pairSegments}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
 const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
@@ -87,11 +87,10 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  function intent(v){fields(v,['ends']);const [a,b]=pair(v.ends);ep(a,b);return [port(a),port(b)]}
  const intents=Object.fromEntries(dict(m.connections).map(([k,v])=>[k,intent(v)])), separate=Object.fromEntries(dict(m.separate).map(([k,v])=>[k,intent(v)]));
  const modes=new Map();
- function vkey(a,b){return key([a,b].sort())}
  for(const [id,s] of dict(m.scenarios)){fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages']);if(s.profile!==null)get(m.profiles,s.profile);if(typeof s.topologyComplete!=='boolean'||typeof s.injectionsComplete!=='boolean')fail('BOOLEAN');
-  const inj=new Map(),vs=new Map();
+  const inj=new Map(),vs=s.voltages;
   for(const [id,v] of dict(s.injectionsMa))inj.set(terminal(addressSegments(id)),v===null?null:int(v));
-  for(const [,v] of dict(s.voltages)){fields(v,['ends','valueV']);const [a,b]=pair(v.ends).map(terminal);ep(a,b);const k=vkey(a,b);if(vs.has(k))fail('DUPLICATE_VOLTAGE');vs.set(k,v.valueV===null?null:num(v.valueV))}
+  for(const [id,v] of dict(vs)){pairSegments(id).forEach(terminal);if(v!==null)num(v)}
   modes.set(id,{s,inj,vs})
  }
  // Admission validates all declared scenarios without running any analysis.
@@ -130,7 +129,7 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  const current=Object.fromEntries([...edges].map(([k,e])=>[k,check(amp(currentMa[k]),e.limits,'maxCurrentA',currentMa[k])]).concat([...incompleteWires].map(([k,l])=>[k,check(null,l,'maxCurrentA')])));
  const terminalCurrentMa=Object.create(null);
  const terminalCurrent=Object.fromEntries([...terminalLimits].map(([k,l])=>{const es=adj.get(k);let ma=null;if(closed&&s.injectionsComplete&&!(inj.has(k)&&inj.get(k)===null)&&es.length&&es.every(e=>currents.has(key(e.id)))){const incoming=es.map(e=>(e.b===k?1n:-1n)*currents.get(key(e.id)));incoming.push(BigInt(inj.get(k)??0));if(incoming.reduce((a,b)=>a+b,0n)===0n)ma=String(incoming.reduce((a,b)=>a+(b>0n?b:0n),0n))}terminalCurrentMa[k]=ma;return [k,check(amp(ma),l,'maxCurrentA',ma)]}));
- const voltage=Object.fromEntries([...insulation].map(([k,r])=>[k,check(vs.get(vkey(r.a,r.b)),r.limits,'maxWorkingVoltageV')]));
+ const voltage=Object.fromEntries([...insulation].map(([k,r])=>{const a=JSON.parse(r.a),b=JSON.parse(r.b),v=vs[pairKey(a,b)];return [k,check(v==null?null:addressKey(a)<addressKey(b)?v:-v,r.limits,'maxWorkingVoltageV')]}));
  const verdicts=[...Object.values(current),...Object.values(terminalCurrent),...Object.values(voltage)].map(x=>x.verdict);
  const checked=verdicts.includes('FAIL')?'FAIL':closed&&s.injectionsComplete&&balances.every(v=>v==='PASS')&&verdicts.length&&verdicts.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  // This verdict covers only declared limits, not the complete electrical installation.
@@ -145,7 +144,7 @@ module.exports={inspect,withinCurrent};
  test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('external','WP0')].value,32);assert.equal(r.checked,'FAIL')});
  test('C1-03',()=>{const r=inspect(mutate(m=>m.connections.Duplicate=clone(m.connections.E1)));assert.deepEqual(r.current,inspect(F).current)});
  test('C1-04',()=>{bad(()=>inspect(mutate(m=>m.scenarios.M1.injectionsMa['/S/BAT+']={terminal:['S','BAT+'],value:16000})),/INTEGER/);bad(()=>inspect(mutate(m=>m.scenarios.M1.injectionsMa['S'] = 1)),/IDENTITY_ADDRESS/);const r=inspect(mutate(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0}));assert.deepEqual(r.current[e('fixed','P','M','F0')],{value:16,max:25,verdict:'PASS'});assert.equal(r.checked,'PASS')});
- test('C1-05',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.voltages.VM.valueV=-65;m.moduleTypes.Cross.fixed.F0.limits=null}));assert.deepEqual(r.voltage[e('insulation','P','M','D1')],{value:-65,max:60,verdict:'FAIL'});assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.checked,'FAIL')});
+ test('C1-05',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.voltages[pairKey(['P','M','a'],['P','M','PE'])]=65;m.moduleTypes.Cross.fixed.F0.limits=null}));assert.deepEqual(r.voltage[e('insulation','P','M','D1')],{value:-65,max:60,verdict:'FAIL'});assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.checked,'FAIL')});
  test('C1-06',()=>{const r=inspect(mutate(m=>m.scenarios.M1.profile=null));assert.equal(r.checked,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F0')].value,32)});
  test('C1-07',()=>{const r=inspect(mutate(m=>m.scenarios.M1.injectionsMa['/H2/p']=null));assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.relations.E1.verdict,'PASS')});
  test('C1-08',()=>{const r=inspect(mutate(m=>m.scenarios.M1.injectionsMa['/S/BAT+']=31000));assert.ok(r.balances.includes('FAIL'));assert.equal(r.current[e('fixed','P','M','F0')].value,null)});
@@ -176,6 +175,6 @@ module.exports={inspect,withinCurrent};
  test('C1-23',()=>{assert.deepEqual(db.snapshot(dest),after);assert.equal(db.revision(dest),newRev)});
  test('C1-24',()=>{const r=inspect(mutate(m=>m.moduleTypes.Cross.terminals.a.limits.maxCurrentA=30));assert.deepEqual(r.terminalCurrent[e('P','M','a')],{value:32,max:30,verdict:'FAIL'});assert.deepEqual(r.terminalCurrent[e('P','N','b')],{value:16,max:16,verdict:'PASS'})});
  test('C1-25',()=>{const r=inspect(mutate(m=>{m.moduleTypes.Cross.terminals.a.limits=null;m.conductors.Parallel={type:'Cu4',ends:[['P','M','a'],['P','M','j']]}}));assert.equal(r.terminalCurrent[e('P','M','a')].verdict,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F1')].value,16)});
- test('C1-26',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0;delete m.scenarios.M1.voltages.VM}));assert.equal(r.voltage[e('insulation','P','M','D1')].verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
+ test('C1-26',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0;delete m.scenarios.M1.voltages[pairKey(['P','M','a'],['P','M','PE'])]}));assert.equal(r.voltage[e('insulation','P','M','D1')].verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
  assert.equal(n,26);console.log('B2c.1 26/26 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

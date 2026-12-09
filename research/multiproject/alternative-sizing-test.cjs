@@ -26,7 +26,7 @@ function simple(){
  const p=shell();p.moduleTypes.T=T(['p','n']);p.nodes={S:{type:'T'},L:{type:'T'}};
  wire(p,'P',['S','p'],['L','p']);wire(p,'N',['S','n'],['L','n']);
  p.conductors.P.lengthM=20;p.conductors.N.lengthM=10;
- p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{S:{ends:[['S','p'],['S','n']],valueV:48},L:{ends:[['L','p'],['L','n']],valueV:45}}};
+ p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{[pairKey(["S","p"],["S","n"])]:-48,[pairKey(["L","p"],["L","n"])]:-45}};
  return decorate(p)
 }
 const def=['conductorTypes','Cu4'],entry=(definition,kind,value,when={})=>({definition,kind,value,when,source:'SYN'});
@@ -66,7 +66,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2A-03 impedance and immutable observations',()=>{
   const m=mut(z,x=>x.impedances[key(['conductorTypes','Cu6'])].value=[r(1,200),0]);
   const x=run(p,{x:c('Cu6')},m);eq(at(x,'x').path.drop.receivingV,[r(93,2),r(0)]);assert.equal(at(x,'x').path.checks.agreement,'FAIL');assert.equal(x.verdict,'FAIL');
-  assert.equal(p.scenarios.D.voltages.L.valueV,45)
+  assert.equal(p.scenarios.D.voltages[pairKey(["L","n"],["L","p"])],-45)
  });
  test('S5C2B2A-04 strict finite alternatives',()=>{
   bad(()=>run(p,{x:c('Cu4'),y:{...c('Cu6'),wires:{P:'Cu6'}}}),/ALTERNATIVE_SCOPE/);
@@ -79,7 +79,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const q=mut(p,p=>{
    p.cableTypes={Old:{cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}},New:{cores:{p:{type:'Cu6'},n:{type:'Cu6'}},limits:{I:limit(12),U:limit(70,'voltageToEarth'),V:limit(100,'voltageBetweenCores')}},Bad:{cores:{p:{type:'Cu6'}},limits:{}}};
    p.cables.C={type:'Old',lengthM:20};for(const [id,k] of [['P','p'],['N','n']]){delete p.conductors[id].type;delete p.conductors[id].lengthM;p.conductors[id].core=['C',k]}
-   delete p.scenarios.D.conductorVoltages;p.scenarios.D.voltages.L.valueV=44;
+   delete p.scenarios.D.conductorVoltages;p.scenarios.D.voltages[pairKey(["L","n"],["L","p"])]=-44;
    p.scenarios.D.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:48,basis:'DC_ABS'},n:{kind:'exact',maxAbsV:0,basis:'DC_ABS'}},betweenCores:{'/n/p':{kind:'exact',maxAbsV:48,basis:'DC_ABS'}}}}
   });
   const req2=mut(req,r=>{r.outgoing=[['core','C','p']];r.returning=[['core','C','n']];r.budgetV=4});

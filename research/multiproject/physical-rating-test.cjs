@@ -1,5 +1,5 @@
 'use strict';
-const {addressKey}=require('./identity.cjs');
+const {addressKey,pairKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {assessProject}=require('./physical-rating-witness.cjs'),{claimDigest}=require('./characteristic-evidence.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
@@ -11,9 +11,9 @@ function fixture(){
  wire('S',['S','p'],['R','a']);wire('R',['R','b'],['J','a']);wire('L1',['J','b'],['L1','p']);wire('L2',['J','c'],['L2','p']);wire('N1',['L1','n'],['S','n']);wire('N2',['L2','n'],['S','n']);
  const vals={SP:[['S','p'],[6,-8]],SN:[['S','n'],[-6,8]],L1P:[['L1','p'],[-3,4]],L1N:[['L1','n'],[3,-4]],L2P:[['L2','p'],[-3,4]],L2N:[['L2','n'],[3,-4]]};
  // Voltage is V(first)-V(second); no equality inferred from mere conductivity.
- const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[k,{ends:[[k,'p'],[k,'n']],value:[120,0]}]));
+ const voltages=Object.fromEntries(['S','L1','L2'].map(k=>[pairKey([k,'n'],[k,'p']),[-120,0]]));
  p.scenarios.AC={profile:'ac',topologyComplete:true,injectionsComplete:true,injectionsA:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value])),voltages};
- p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value[0]*1000])),voltages:Object.fromEntries(Object.entries(voltages).map(([k,v])=>[k,{ends:v.ends,valueV:48}]))};
+ p.scenarios.DC={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(Object.values(vals).map(([terminal,value])=>[addressKey(terminal),value[0]*1000])),voltages:Object.fromEntries(Object.keys(voltages).map(k=>[k,-48]))};
  return p
 }
 
@@ -25,7 +25,7 @@ const U=(a,b)=>({domain:'real',unit:'V',across:[a,b]}),I=(a,positive='into')=>({
 function three(){
  const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
- for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj[addressKey(['S',t])]=i[k];inj[addressKey(['L',t])]=i[k].map(x=>x===0?0:-x);if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
+ for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj[addressKey(['S',t])]=i[k];inj[addressKey(['L',t])]=i[k].map(x=>x===0?0:-x);if(k<3)for(const n of ['S','L'])voltages[pairKey([n,t],[n,'N'])]=u[k]}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p
 }
 
@@ -50,7 +50,7 @@ ac.moduleTypes.Cross.terminals.a.limits.A=limit(10,'ac',{sectionMm2:[4,4]});
 ac.moduleTypes.Cross.terminals.j.limits={A:limit(50)};
 ac.moduleTypes.Relay.behavior.contacts.K.limits.A=limit(9);
 ac.moduleTypes.Cross.insulation.D1.limits.A=limit(60,'ac',{},'workingVoltage');
-ac.scenarios.AC.voltages.J={ends:[['J','a'],['J','PE']],value:[48,0]};
+ac.scenarios.AC.voltages[pairKey(["J","PE"],["J","a"])]=[-48,0];
 ac.conductorTypes.Cu4.limits.A=limit(10);
 tr.conductorTypes.Cu4.limits.A=limit(4,'three');
 const C=(v,a,q='current')=>v.checks[key(a)].quantities[q],one=(p,s,m=new Map(),ad=new Map())=>assessProject(p,s,m,ad).worlds[0],closed=new Map([[key(['A','K']),['closed']],[key(['B','K']),['closed']]]);
