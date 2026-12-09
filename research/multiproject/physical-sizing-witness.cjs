@@ -74,7 +74,7 @@ function compareCoordinates(a,b){
 function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,ranges=false){
  db.assertJson(req);db.assertJson(model);validateRequest(req);
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,params=definitions(p,model,profile,mode,admittedRows,ranges),reports=[];
- const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,index,result,contacts})=>{
+ const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
   const vertices=new Set(ctx.g.vertices.map(key)),w=ctx.world;
   for(const a of [...req.source,...req.receiving])if(!vertices.has(key(a)))fail('PATH_TERMINAL');
   const paths={},diagnostics={},usedRelations=new Set(),statuses=[];
