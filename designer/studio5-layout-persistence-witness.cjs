@@ -50,9 +50,12 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  eq(admitted.projection.edges.find(e=>e.id==='E1').points,manual);
  assert.equal(JSON.stringify(candidate),baseline);
  eq(admit(p).projection,initial);
- assert.throws(()=>validateProject(candidate));
+ // Engineering admission no longer splits off layout. The Studio gate owns layout validation.
+ eq(validateProject(candidate),true);
+ assert.throws(()=>validateProject({...candidate,unknownAuthority:{}}),/SHAPE/);
+ assert.throws(()=>gate.admitProject({...candidate,layout:null}));
  eq(gate.parseProject(gate.encodeProject('P1',candidate)),{id:'P1',project:candidate});
- console.log('S6C3D-B01 sparse positions, nested identity, exact reconstruction, real gate and strict engineering boundary PASS');
+ console.log('S6C3D-B01 sparse positions, nested identity, exact reconstruction, real gate and direct engineering admission PASS');
  const bad=mutate=>{const x=clone(candidate);mutate(x);assert.throws(()=>admit(x))};
  bad(x=>{x.layout=null});
  bad(x=>{x.layout={positions:{},routes:{}}});
