@@ -22,9 +22,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         previous=head()
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         page.locator("#tx-confirm").click()
-        expect(page.locator("#head")).not_to_have_value(previous,timeout=20000)
-        expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
-        expect(page.locator("#tx-preview")).not_to_be_visible()
+        try:
+            expect(page.locator("#head")).not_to_have_value(previous,timeout=20000)
+            expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+            expect(page.locator("#tx-preview")).not_to_be_visible()
+        except AssertionError as exc:
+            raise AssertionError((str(exc),frame.locator("#studio-status").text_content(),head(),previous)) from exc
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
@@ -34,15 +37,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     peer=project()
     select.select_option("P1")
     p=project()
-    p["physical"]["places"]["DB2"]={"kind":"board","parent":"R","originUm":[800000,100000,1000000],"sizeUm":[250000,200000,150000]}
-    p["physical"]["rails"]["R2"]={"place":"DB2","lengthUm":140000,"originUm":[20000,20000,10000]}
-    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
-    frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
-    frame.locator("#studio-apply-json").click()
-    confirm()
-    assert project()==p
     frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-structure > summary").click()
+    def create_structure(kind_,key_,parent_,origin_,size_):
+        frame.locator("#studio-structure-mode").select_option("create")
+        frame.locator("#studio-structure-kind").select_option(kind_)
+        frame.locator("#studio-structure-key").fill(key_)
+        frame.locator("#studio-structure-parent").select_option(parent_)
+        frame.locator("#studio-structure-origin").fill(origin_)
+        frame.locator("#studio-structure-size").fill(size_)
+        frame.locator("#studio-structure-apply").click()
+        confirm()
+    create_structure("board","DB2","R","800000,100000,1000000","250000,200000,150000")
+    p["physical"]["places"]["DB2"]={"kind":"board","parent":"R","originUm":[800000,100000,1000000],"sizeUm":[250000,200000,150000]}
+    assert project()==p,(project(),p)
+    create_structure("rail","R2","DB2","20000,20000,10000","140000")
+    p["physical"]["rails"]["R2"]={"place":"DB2","lengthUm":140000,"originUm":[20000,20000,10000]}
+    assert project()==p,(project(),p)
+    frame.locator("#studio-structure > summary").click()
     boards=frame.locator("#studio-board")
+    boards.select_option("DB")
+    print("S6C4DB-B00 integrated structure setup, exact document PASS")
     graph=frame.locator("#studio-board-svg")
     mounts=frame.locator("#studio-mount-node")
     mode=frame.locator("#studio-mount-mode")
