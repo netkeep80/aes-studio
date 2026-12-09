@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),db=require(require('node:path').resol
 const {planDefinitions,refs,blank:oldBlank}=require('./closure-witness.cjs'),{report}=require('./cable-witness.cjs'),F=require('./cable-project.json'),L=require('./integrated-library.json');
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const kinds=['profiles','conductorTypes','cableTypes','moduleTypes'];
-const blank=()=>({...oldBlank(),format:'AES/research-b2c-2',cableTypes:{}});
+const blank=()=>({...oldBlank(),format:'AES/research-b2c-3',cableTypes:{}});
 const put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
 const entries=o=>Object.keys(o).sort().map(k=>[k,o[k]]);
 function references(kind,v){

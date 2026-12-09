@@ -1,5 +1,5 @@
 {
-  "format": "AES/research-b2c-2",
+  "format": "AES/research-b2c-3",
   "name": "Щит DC — синтетический контроль",
   "profiles": {
     "dc-test": {

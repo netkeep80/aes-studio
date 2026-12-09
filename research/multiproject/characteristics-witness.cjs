@@ -80,7 +80,7 @@ function validate(m){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
   delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
- report(q,null,true);
+ report(q,null);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -124,7 +124,7 @@ function validate(m){
 function run(m,mode='M1',onEvidence=null){
  const {q,subjects,data}=validate(m);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
- const r=report(q,mode,true,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
+ const r=report(q,mode,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};
@@ -169,7 +169,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity};
 if(require.main===module)(async()=>{
  test('C6-01',()=>{const r=run(F);assert.equal(V(r,['fixed','P','M','F0']),'FAIL');assert.equal(V(r,['fixed','P','M','F1']),'PASS');assert.equal(V(r,['terminal','P','M','a']),'PASS');assert.equal(V(r,['binding','P','pIn']),'PASS');assert.equal(V(r,['insulation','P','M','D1'],'workingVoltage'),'PASS');assert.equal(V(r,['cableCore','C0','p']),'FAIL');assert.equal(V(r,['core','C0','p']),'PASS');assert.equal(V(r,['cablePair','C0','n','p'],'voltageBetweenCores'),'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
- test('C6-02',()=>{const r=run(F),v=report(old,'M1',true);for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
+ test('C6-02',()=>{const r=run(F),v=report(old,'M1');for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
  test('C6-03',()=>{const r=run(mut(m=>delete m.scenarios.M1.conditions['/fixed/P/M/F0']));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,null);assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(V(r,['fixed','P','N','F0']),'FAIL');assert.equal(r.checked,'FAIL')});
  test('C6-04',()=>{const r=run(mut(m=>m.scenarios.M1.conditions['/fixed/P/M/F0'].ambientC=51));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.verdict,'NOT_APPLICABLE');assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN')});
  test('C6-05',()=>{const r=run(mut(m=>{const x=m.moduleTypes.Cross.fixed.F0.limits;x.L2={...clone(x.L1),max:40,when:{}}}));assert.equal(C(r,['fixed','P','M','F0']).rows.L2.verdict,'PASS');assert.equal(V(r,['fixed','P','M','F0']),'FAIL')});
