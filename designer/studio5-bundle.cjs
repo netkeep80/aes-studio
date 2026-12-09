@@ -27,6 +27,10 @@ function bundle(platform,version){
  'const cache=new Map();function load(id){if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(factories,id))throw Error("UNLINKED_SUBJECT_MODULE "+id);const m={exports:{}};cache.set(id,m);const require=name=>{if(!Object.hasOwn(links[id],name))throw Error("UNAVAILABLE_SUBJECT_DEPENDENCY "+name);return load(links[id][name])};factories[id](m,m.exports,require);return m.exports}return Object.freeze(load("designer/studio5-gate.cjs"))})();\n';
  const entry=fs.readFileSync(path.join(__dirname,'studio5-entry.mjs'),'utf8'),importLine="import gate from './studio5-gate.cjs';";
  assert.equal(entry.split(importLine).length,2);
- return prelude+entry.replace(importLine,'').replace('/*{{VERSION}}*/',version)
+ const geometryImport="import geometry from './ortho.js';";
+ assert.equal(entry.split(geometryImport).length,2);
+ const geometrySource=fs.readFileSync(path.join(__dirname,'ortho.js'),'utf8');
+ const geometryPrelude='const geometry=(()=>{const module={exports:{}};\n'+geometrySource+'\nreturn Object.freeze(module.exports)})();\n';
+ return prelude+geometryPrelude+entry.replace(importLine,'').replace(geometryImport,'').replace('/*{{VERSION}}*/',version)
 }
 module.exports={bundle};
