@@ -14,16 +14,29 @@ const eq=assert.deepEqual,key=JSON.stringify,clone=x=>db.parseJson(key(x));
  assert.notEqual(gate.addressKey(['A/B','K']),gate.addressKey(['A','B/K']));
  const permuted=clone(a);permuted.layout.network.board.buses['BUS-1']=Object.fromEntries(Object.entries(memberSet).reverse());
  gate.admitProject(permuted);eq(gate.layoutSignature(permuted.layout),gate.layoutSignature(a.layout));
- // Every member uses a distinct horizontal track inside the actual drawn corridor.
- const corridor=model.buses[0].corridor,tracks=new Set(),ortho=require('./ortho.js');
- for(const w of model.conductors.filter(w=>members.some(a=>key(a)===key(w.address)))){
-  const track=w.points.findIndex((a,i)=>i+1<w.points.length&&a[0]===corridor.x+10&&w.points[i+1][0]===corridor.x+110&&a[1]===w.points[i+1][1]&&a[1]>corridor.y&&a[1]<corridor.y+corridor.height);
-  assert(track>=0);assert(!tracks.has(w.points[track][1]));tracks.add(w.points[track][1]);
-  eq(w.points[0],[model.terminals.find(t=>key(t.address)===key(w.ends[0])).x,model.terminals.find(t=>key(t.address)===key(w.ends[0])).y]);
-  eq(w.points.at(-1),[model.terminals.find(t=>key(t.address)===key(w.ends[1])).x,model.terminals.find(t=>key(t.address)===key(w.ends[1])).y]);
-  assert(ortho.clearPath(w.points.map(([x,y])=>({x,y})),model.cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}))))
+ // Corridors have separate full-width tracks, and no foreign wire
+ // or branch of their own members penetrates any corridor interior.
+ const ortho=require('./ortho.js');
+ function checkCorridors(model){
+  for(const bus of model.buses){
+   const c=bus.corridor,box={x:c.x,y:c.y,w:c.width,h:c.height},tracks=new Set(),members=new Set(bus.members.map(w=>key(w.address)));
+   for(const w of model.conductors.filter(w=>w.points)){
+    const path=w.points.map(([x,y])=>({x,y}));
+    if(members.has(key(w.address))){
+     const at=path.findIndex((a,i)=>i+1<path.length&&a.x===c.x&&path[i+1].x===c.x+c.width&&a.y===path[i+1].y&&a.y>c.y&&a.y<c.y+c.height);
+     assert(at>=0);assert(!tracks.has(path[at].y));tracks.add(path[at].y);
+     assert(ortho.clearPath(path.slice(0,at+1),[box]));assert(ortho.clearPath(path.slice(at+1),[box]));
+     for(const i of [0,1]){const t=model.terminals.find(t=>key(t.address)===key(w.ends[i]));eq(w.points[i===0?0:w.points.length-1],[t.x,t.y])}
+    }else assert(ortho.clearPath(path,[box]));
+    assert(ortho.clearPath(path,model.cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}))))
+   }
+   eq(tracks.size,members.size)
+  }
  }
- eq(tracks.size,2);
+ checkCorridors(model);
+ const others=m.conductors.filter(w=>Array.isArray(w.ends)&&w.ends.every(a=>a!==null)&&!members.some(a=>key(a)===key(w.address))).slice(0,2);
+ eq(others.length,2);
+ checkCorridors(gate.detailedPhysicalNetwork(a,'board',positions,new Map([...buses,['BUS-2',Object.fromEntries(others.map(w=>[gate.addressKey(w.address),true]))]])));
  eq(model.electricalContraction,false);eq(model.buses[0].electricalContraction,false);
  eq(model.cards.find(c=>key(c.address)===key(card.address)).x,card.x+80);
  const vertical=gate.detailedPhysicalNetwork(a,'board',new Map(),buses);eq(vertical.cards,m.cards);

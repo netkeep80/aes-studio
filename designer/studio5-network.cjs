@@ -98,7 +98,7 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  const boxes=cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}));
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(ortho.overlapCard(boxes[i],boxes[j],12))throw Error('NETWORK_OVERLAP');
  let far=right,low=bottom;
- const toPoint=t=>({x:t.x,y:t.y}),clear=path=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,boxes);
+ const toPoint=t=>({x:t.x,y:t.y}),clear=(path,obstacles=boxes)=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,obstacles);
  const groups=visualBuses(subjects,buses),tracks=new Map();
  // The bus corridor is outside all occurrence rectangles. Each conductor
  // traverses its own parallel track; the corridor is not a graph vertex.
@@ -106,9 +106,10 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  for(const b of groups){
   const x=right+24,height=20+12*b.members.length;
   b.corridor={x,y:busY,width:120,height};
-  for(const [i,w] of b.members.entries())tracks.set(key(w.address),{a:{x:x+10,y:busY+14+12*i},b:{x:x+110,y:busY+14+12*i}});
+  for(const [i,w] of b.members.entries())tracks.set(key(w.address),{a:{x,y:busY+14+12*i},b:{x:x+120,y:busY+14+12*i}});
   busY+=height+36;far=Math.max(far,x+120);low=Math.max(low,busY-36)
  }
+ const blocked=boxes.concat(groups.map(b=>({x:b.corridor.x,y:b.corridor.y,w:b.corridor.width,h:b.corridor.height})));
  const conductors=subjects.map((s,i)=>{
   const ends=(s.ends??[null,null]).map(a=>a===null?null:ports.get(key(a)));
   if(ends.some(x=>x===undefined))throw Error('NETWORK_TERMINAL_REFERENCE');
@@ -119,21 +120,21 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
    let path;
    const track=tracks.get(key(s.address));
    if(track){
-    const left=ortho.orthogonalRoute({...u,dx:1,dy:0},{...track.a,dx:-1,dy:0},boxes,null,i),rightPath=ortho.orthogonalRoute({...track.b,dx:1,dy:0},{...v,dx:1,dy:0},boxes,null,i);
-    if(!left.length||!rightPath.length)throw Error('NETWORK_NO_ROUTE '+key(s.address));
+    const left=ortho.orthogonalRoute({...u,dx:1,dy:0},{...track.a,dx:-1,dy:0},blocked,null,i),rightPath=ortho.orthogonalRoute({...track.b,dx:1,dy:0},{...v,dx:1,dy:0},blocked,null,i);
+    if(!clear(left,blocked)||!clear(rightPath,blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
     path=[...left, ...rightPath];
    }else if(a===b){
     // A real repeated endpoint, not an invented second terminal.
     path=[u,{x:u.x+8,y:u.y},{x:u.x+8,y:u.y+5},{x:u.x,y:u.y+5},u]
    }else{
     const preferred=ortho.cleanPath([u,{x:lane,y:u.y},{x:lane,y:v.y},v]);
-    path=clear(preferred)?preferred:ortho.orthogonalRoute({...u,dx:1,dy:0},{...v,dx:1,dy:0},boxes,null,i)
+    path=clear(preferred,blocked)?preferred:ortho.orthogonalRoute({...u,dx:1,dy:0},{...v,dx:1,dy:0},blocked,null,i)
    }
-   if(!clear(path))throw Error('NETWORK_NO_ROUTE '+key(s.address));
+   if(!clear(path,track?boxes:blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
    points=path.map(q=>[q.x,q.y])
   }else if(a||b){
    const u=toPoint(a??b),v={x:u.x+8,y:u.y},path=a?[u,v]:[v,u];
-   if(!clear(path))throw Error('NETWORK_NO_ROUTE '+key(s.address));
+   if(!clear(path,blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
    points=path.map(q=>[q.x,q.y]);stub=true
   }
   for(const q of points??[]){far=Math.max(far,q[0]);low=Math.max(low,q[1])}

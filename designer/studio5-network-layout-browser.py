@@ -48,7 +48,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     tracks=set()
     for line in svg.locator('[data-bus-selected="true"]').all():
         points=[tuple(map(int,q.split(","))) for q in line.get_attribute("points").split()]
-        track=[a[1] for a,b in zip(points,points[1:]) if a[0]==cx+10 and b[0]==cx+cw-10 and a[1]==b[1] and cy<a[1]<cy+ch]
+        track=[a[1] for a,b in zip(points,points[1:]) if a[0]==cx and b[0]==cx+cw and a[1]==b[1] and cy<a[1]<cy+ch]
         assert len(track)==1
         tracks.add(track[0])
     assert len(tracks)==2
