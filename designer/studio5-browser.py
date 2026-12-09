@@ -204,6 +204,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
     before_library["nodes"]["Library/Pin"]={"type":"Pin"}
     assert json.loads(document.text_content())==before_library
+    frame.locator("#studio-library-edit > summary").click()
+    frame.locator("#studio-library-edit-existing").select_option("Pin")
+    editor=frame.locator("#studio-library-edit-text")
+    value=json.loads(editor.input_value());value["sizeUm"][0]+=1000
+    before_edit=page.locator("#head").input_value()
+    editor.fill(json.dumps(value))
+    frame.locator("#studio-nav-scheme").click()
+    expect(frame.locator("#studio-nav-library")).to_have_attribute("aria-pressed","true")
+    frame.locator("#studio-library-edit-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert page.locator("#head").input_value()==before_edit
+    assert json.loads(editor.input_value())==value
+    frame.locator("#studio-library-edit-apply").click()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    assert json.loads(document.text_content())==before_library
+    assert json.loads(editor.input_value())==value
+    print("UI-R2 catalogue edit via actual host, guarded draft, cancellation and local isolation PASS")
     capture("07-library")
     print("UI-R2 actual library template, cancellation and scoped inclusion PASS")
     assert not errors, errors

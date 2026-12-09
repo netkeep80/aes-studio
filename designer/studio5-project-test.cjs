@@ -38,5 +38,19 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  eq(state().projects.P1.nodes.NewPin,{type:'Pin'});eq(state().library,libraryBefore);
  await assert.rejects(gate.includeLibraryInstance(api,blankView,'P1','moduleTypes','Pin','Other'),/STALE_PROJECT_VIEW/);
  pass('UI-R2 typed library closure, transitive collisions, reuse, atomic cancellation and stale guard');
- eq(n,6);console.log('MPR-C native project operations 6/6 PASS')
+ const editView=await view(),editBefore=clone(state()),editSnapshot=db.snapshot(store);
+ const definition=clone(editBefore.library.moduleTypes.Pin);definition.sizeUm=definition.sizeUm.map(v=>v+1000);
+ const planEdit=gate.planLibraryEdit(editView,'moduleTypes','Pin','edit',JSON.stringify(definition));
+ const stagedEdit=await db.preparePatch(store,head,planEdit);db.cancel(stagedEdit.stage);eq(db.snapshot(store),editSnapshot);
+ await gate.editLibrary(api,editView,'moduleTypes','Pin','edit',JSON.stringify(definition));
+ eq(state().projects,editBefore.projects);eq(state().settings,editBefore.settings);eq(state().library.moduleTypes.Pin,definition);
+ await assert.rejects(gate.editLibrary(api,editView,'moduleTypes','Pin','edit',JSON.stringify(definition)),/STALE_PROJECT_VIEW/);
+ assert.throws(()=>gate.planLibraryEdit(editView,'sources','SYN','remove',''),/REFERENCE/);
+ assert.throws(()=>gate.planLibraryEdit(editView,'moduleTypes','Pin','create','{}'),/LIBRARY_KEY/);
+ assert.throws(()=>gate.planLibraryEdit(editView,'moduleTypes','Pin','edit','{"ports":{},"ports":{}}'));
+ await gate.editLibrary(api,await view(),'moduleTypes','Copy/~Pin','create',JSON.stringify(definition));
+ await gate.editLibrary(api,await view(),'moduleTypes','Copy/~Pin','remove','');
+ eq(state().projects,editBefore.projects);
+ pass('UI-R2 catalogue edit/create/remove, strict JSON, reference refusal, cancellation and isolation');
+ eq(n,7);console.log('MPR-C native project operations 7/7 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

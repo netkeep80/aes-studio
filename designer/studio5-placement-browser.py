@@ -161,6 +161,18 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(mode).to_have_value("edit");expect(mounts).to_have_value("")
     select.select_option("P1");assert project()==p
     print("S6C4DB-B03 both mount kinds, collision refusal, cross-board, no-op, isolation PASS")
+    boards.select_option("DB")
+    mounts.select_option('/P/M')
+    hit=graph.locator('[data-rail-target=\'["rail","R1"]\']')
+    expect(hit).to_have_count(1)
+    hit.scroll_into_view_if_needed()
+    box=hit.bounding_box()
+    x=box["x"]+box["width"]*.85;y=box["y"]+box["height"]/2
+    page.mouse.click(x,y)
+    expect(frame.locator("#studio-mount-info")).to_contain_text("Выбрана позиция на рейке")
+    assert int(offset.input_value())>70000 and head()==before and project()==p
+    boards.select_option("DB2")
+    print("UI-R2 direct rail position selection without implicit transaction PASS")
     saved=Path(tmp)/"placement.html"
     with page.expect_download() as download:
         page.locator("#save").click()

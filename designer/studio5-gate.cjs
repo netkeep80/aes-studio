@@ -53,7 +53,7 @@ function physicalView(project){
  const unplaced=ordered(g.nodes).filter(n=>!own(mounts,mountKey(n))).map(n=>({address:n.address,sizeUm:n.sizeUm}));
  const boards=Object.keys(project.physical.places).sort().filter(id=>project.physical.places[id].kind==='board').map(id=>{
   const frame=g.places[id],direct=x=>key(x.parent)===key(frame.address);
-  const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,...(x.rail?{startUm:mounts[mountKey(x)].startUm}:{})})),rails=ordered(g.rails).filter(direct);
+  const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,type:inventory.nodes[key(x.address.slice(1))].type,...(x.rail?{startUm:mounts[mountKey(x)].startUm}:{})})),rails=ordered(g.rails).filter(direct);
   const addresses=new Set(nodes.map(x=>key(x.address)));
   const collisions=Object.keys(g.collisions).sort().flatMap(k=>{
    const pair=JSON.parse(k);
@@ -716,6 +716,23 @@ function emptyProject(name){
 }
 // The only dependency locations are fields of the current row-rated /5 format.
 const libraryKinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
+// Catalogue owns templates; included project definitions are independent copies.
+function planLibraryEdit(view,kind,key,mode,raw){
+ if(!libraryKinds.includes(kind)||typeof key!=='string'||!key.length||!['create','edit','remove'].includes(mode))fail('LIBRARY_EDIT');
+ const old=clone(view.library),next=clone(old),group=next[kind]??{},exists=own(group,key);
+ if(mode==='create'?exists:!exists)fail('LIBRARY_KEY');
+ const pairs=dict(group).filter(([k])=>k!==key);
+ if(mode!=='remove'){
+  if(typeof raw!=='string')fail('LIBRARY_TEXT');
+  pairs.push([key,db.parseJson(raw)])
+ }
+ if(pairs.length)next[kind]=Object.fromEntries(pairs);else delete next[kind];
+ admitShared({},next);
+ return [{op:'test',path:'/library',value:old},{op:'replace',path:'/library',value:next}]
+}
+async function editLibrary(api,view,kind,key,mode,raw){
+ return submit(api,view.head,planLibraryEdit(view,kind,key,mode,raw))
+}
 function libraryReferences(kind,v){
  const out=[],add=(kind,o,field)=>out.push({kind,o,field}),rows=o=>{
   for(const [,r] of dict(o.limits??{})){add('profiles',r,'profile');if(r.source!==null)add('sources',r,'source')}
@@ -840,7 +857,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}
