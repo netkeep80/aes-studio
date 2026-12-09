@@ -1,4 +1,4 @@
-"""S6-C3b: free placement and actual pointer drags without engineering changes."""
+"""S6-C3c: all segment selection and actual pointer drags without engineering changes."""
 import json, os, re, shutil, sys, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -70,7 +70,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert geometry()==moved
     print("S6C3B-BROWSER-01 apparatus drag, reroute, collision rejection PASS")
     frame.locator("#studio-edge-select").select_option("E1")
-    handle=graph.locator('[data-layout-edge="E1"]')
+    handle=graph.locator('[data-layout-edge="E1"]:visible')
     expect(handle).to_be_visible()
     drag(handle,40,0)
     expect(status).to_contain_text("Раскладка изменена")
@@ -117,5 +117,47 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert read(save("reset.html"),initial)==before
     assert not errors,errors
     print("S6C3B-BROWSER-03 side-by-side placement, obstacle oracle, reset, project switch, no writes PASS")
-    print("S6-C3b browser layout 3/3 PASS")
+    # Explicit indices disambiguate coincident geometry. One active marker.
+    frame.locator("#studio-edge-select").select_option("E1")
+    segment=frame.locator("#studio-segment-select")
+    initial_path=points(dict(geometry()["edges"])["E1"])
+    def options():
+        return segment.locator("option").evaluate_all("(os)=>os.map(o=>Number(o.value))")
+    assert options()==[i for i,(a,b) in enumerate(zip(initial_path,initial_path[1:])) if a!=b]
+    segment.select_option("0")
+    expect(handle).to_have_count(1)
+    expect(handle).to_have_attribute("data-segment-index","0")
+    stable=geometry()
+    drag(handle,15,0)
+    expect(status).to_have_text("Раскладка не изменена")
+    assert geometry()==stable
+    drag(handle,0,18)
+    expect(status).to_contain_text("Раскладка изменена")
+    after_first=points(dict(geometry()["edges"])["E1"])
+    assert after_first[0]==initial_path[0] and after_first[-1]==initial_path[-1]
+    assert any(a[1]==b[1]==initial_path[0][1]+18 and a[0]!=b[0] for a,b in zip(after_first,after_first[1:]))
+    assert len(after_first)>len(initial_path)
+    assert options()==[i for i,(a,b) in enumerate(zip(after_first,after_first[1:])) if a!=b]
+    last=len(after_first)-2
+    segment.select_option(str(last))
+    expect(handle).to_have_attribute("data-segment-index",str(last))
+    drag(handle,0,-18)
+    expect(status).to_contain_text("Раскладка изменена")
+    after_last=points(dict(geometry()["edges"])["E1"])
+    assert after_last[0]==initial_path[0] and after_last[-1]==initial_path[-1]
+    assert any(a[1]==b[1]==initial_path[-1][1]-18 and a[0]!=b[0] for a,b in zip(after_last,after_last[1:]))
+    # Move a newly introduced inner horizontal segment (not a terminal).
+    idx=next(i for i,(a,b) in enumerate(zip(after_last,after_last[1:])) if i>0 and i<len(after_last)-2 and a[1]==b[1] and a[0]!=b[0])
+    segment.select_option(str(idx))
+    expect(handle).to_have_attribute("data-segment-index",str(idx))
+    drag(handle,0,5)
+    expect(status).to_contain_text("Раскладка изменена")
+    final_path=points(dict(geometry()["edges"])["E1"])
+    assert final_path[0]==initial_path[0] and final_path[-1]==initial_path[-1]
+    assert any(a[1]==b[1]==after_last[idx][1]+5 and a[0]!=b[0] for a,b in zip(final_path,final_path[1:]))
+    assert page.locator("#head").input_value()==initial
+    assert read(save("segments.html"),initial)==before
+    assert not errors,errors
+    print("S6C3C-BROWSER-04 exact selector, tangential no-op, first/last/internal horizontal drags and unchanged store PASS")
+    print("S6-C3c browser layout 4/4 PASS")
     browser.close()

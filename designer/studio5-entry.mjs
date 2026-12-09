@@ -51,7 +51,7 @@ export function electricalProjection(project,positions=new Map(),manualPaths=new
   if(!Number.isSafeInteger(lane+30))throw Error('LAYOUT_COORDINATE');
   const saved=manualPaths.get(id),savedPath=Array.isArray(saved)?saved.map(([x,y])=>({x,y})):null;
   const manual=validScreenPath(savedPath,a,b,boxes);
-  const preferred=[{x:a.x,y:a.y},{x:lane,y:a.y},{x:lane,y:b.y},{x:b.x,y:b.y}];
+  const preferred=geometry.cleanPath([{x:a.x,y:a.y},{x:lane,y:a.y},{x:lane,y:b.y},{x:b.x,y:b.y}]);
   // Retain the cheap outer corridor when clear; otherwise use the exact
   // shared A* kernel, not a second implementation of obstacle search.
   const path=manual?savedPath:validScreenPath(preferred,a,b,boxes)?preferred:
@@ -71,9 +71,19 @@ function validScreenPath(path,a,b,boxes){
   &&path[0].x===a.x&&path[0].y===a.y&&path.at(-1).x===b.x&&path.at(-1).y===b.y
   &&geometry.clearPath(path,boxes)
 }
+export function electricalSegments(edge){
+ const result=[];
+ for(let index=0;index<edge.points.length-1;index++){
+  const [x,y]=edge.points[index],[u,v]=edge.points[index+1];
+  if(x===u&&y===v)continue;
+  if(x!==u&&y!==v)throw Error('LAYOUT_SEGMENT');
+  result.push({index,horizontal:y===v,length:Math.abs(u-x)+Math.abs(v-y)})
+ }
+ return result
+}
 export function slideElectricalSegment(layout,edgeId,index,delta){
  const edge=layout.edges.find(e=>e.id===edgeId);
- if(!edge||!Number.isInteger(index)||index<0||index>=edge.points.length-1||!Number.isFinite(delta))throw Error('LAYOUT_SEGMENT');
+ if(!edge||!Number.isInteger(index)||!Number.isFinite(delta)||!electricalSegments(edge).some(s=>s.index===index))throw Error('LAYOUT_SEGMENT');
  const path=edge.points.map(([x,y])=>({x,y})),boxes=layout.modules.map(m=>({x:m.x,y:m.y,w:m.width,h:m.height}));
  const moved=geometry.slideSegment(path,index,delta,boxes);
  if(!validScreenPath(moved,path[0],path.at(-1),boxes))throw Error('LAYOUT_ROUTE_COLLISION');
@@ -81,7 +91,7 @@ export function slideElectricalSegment(layout,edgeId,index,delta){
 }
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C3b · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C3c · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -95,7 +105,7 @@ export async function main(db,mount){
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
  transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
- const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Перетаскивайте маркер аппарата или вертикального сегмента выбранной связи. Экранная раскладка временная.');
+ const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Экранная раскладка временная.');
  const diagramHost=el('div','studio-diagram-host'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
  diagram.id='studio-diagram';diagram.setAttribute('role','group');diagram.setAttribute('aria-label','Электрические намерения проекта');diagramHost.style.maxHeight='520px';diagramHost.style.overflow='auto';diagramHost.append(diagram);
  const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
@@ -108,8 +118,10 @@ export async function main(db,mount){
  const edgeLabel=el('label',null,'Электрическая связь '),edgeSelect=el('select','studio-edge-select'),edgeRemove=el('button','studio-edge-remove','Удалить выбранную связь');
  edgeLabel.htmlFor=edgeSelect.id;nodeSelection.setAttribute('aria-live','polite');
  nodeTools.append(nodeLegend,nodeTypeLabel,nodeType,nodeIdLabel,nodeId,nodeAdd,nodeSelection,nodeRemove,el('br'),edgeLabel,edgeSelect,edgeRemove,el('p',null,'Удаление не удаляет зависимости автоматически. Аппарат с обязательным начальным состоянием требует составной правки.'));
+ const segmentLabel=el('label',null,'Сегмент связи '),segmentSelect=el('select','studio-segment-select');
+ segmentLabel.htmlFor=segmentSelect.id;
  const layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
- layoutStatus.setAttribute('role','status');scheme.append(nodeTools,layoutReset,layoutStatus);
+ layoutStatus.setAttribute('role','status');scheme.append(nodeTools,segmentLabel,segmentSelect,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
@@ -117,7 +129,7 @@ export async function main(db,mount){
  status.setAttribute('role','status');details.append(summary,data);
  mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,transfer,status,details,editor);
  let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
- let positions=new Map(),manualPaths=new Map(),currentLayout=null,drag=null;
+ let positions=new Map(),manualPaths=new Map(),currentLayout=null,drag=null,segmentRecord=null;
  const selected=()=>view&&id!==null&&own(view.projects,id)?view.projects[id]:null;
  const serialized=()=>selected()?JSON.stringify(selected(),null,2):'';
  const nameDirty=()=>!!selected()&&name.value!==selected().name;
@@ -139,10 +151,24 @@ export async function main(db,mount){
    const active=key===chosenNode;group.setAttribute('aria-pressed',String(active));group.setAttribute('aria-disabled',String(blocked));group.setAttribute('tabindex',blocked?'-1':'0');
    rect.setAttribute('fill',active?'#dcfce7':'#f8fafc');
   }
-  for(const {line,key,handle} of edgeElements){
+  const record=edgeElements.find(e=>e.key===edgeSelect.value)||null;
+  if(segmentRecord!==record){
+   segmentRecord=record;
+   const segments=record?.segments||[];
+   segmentSelect.replaceChildren(...segments.map(s=>{
+    const option=el('option',null,(s.index+1)+' · '+(s.horizontal?'H — горизонтальный':'V — вертикальный'));
+    option.value=String(s.index);return option
+   }));
+   // The previous longest-vertical default remains convenient, but all
+   // nonzero segments are explicitly selectable, including terminal leads.
+   const defaultSegment=segments.reduce((best,s)=>!s.horizontal&&(!best||s.length>best.length)?s:best,null)||segments[0];
+   if(defaultSegment)segmentSelect.value=String(defaultSegment.index)
+  }
+  segmentSelect.disabled=blocked||!segmentSelect.options.length;
+  for(const {line,key,segments} of edgeElements){
    const active=key===edgeSelect.value;
    line.setAttribute('stroke',active?'#15803d':'#2563eb');
-   if(handle)handle.setAttribute('display',active?'inline':'none')
+   for(const s of segments)s.handle.setAttribute('display',!blocked&&active&&String(s.index)===segmentSelect.value?'inline':'none')
   }
   connectionId.disabled=blocked;graphAdd.disabled=blocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
   graphSelection.textContent=chosen.length?chosen.map(portKey).join(' → '):'Порты не выбраны';
@@ -174,7 +200,7 @@ export async function main(db,mount){
   const start=screenPoint(e),ghost=kind==='node'
    ?svg('rect',{x:item.x,y:item.y,width:item.width,height:item.height,fill:'none',stroke:'#15803d','stroke-dasharray':'5 3','stroke-width':2,'pointer-events':'none'})
    :svg('line',{x1:item.points[index][0],y1:item.points[index][1],x2:item.points[index+1][0],y2:item.points[index+1][1],stroke:'#15803d','stroke-dasharray':'5 3','stroke-width':2,'pointer-events':'none'});
-  diagram.append(ghost);drag={kind,key,item,index,start,ghost,pointerId:e.pointerId};
+  diagram.append(ghost);drag={kind,key,item,index,start,ghost,horizontal:kind==='edge'&&item.points[index][1]===item.points[index+1][1],pointerId:e.pointerId};
   try{diagram.setPointerCapture(e.pointerId)}catch(err){cancelDrag();layoutStatus.textContent='Перемещение недоступно: '+String(err.message||err);return}
   layoutStatus.textContent='Перемещение…'
  }
@@ -185,17 +211,19 @@ export async function main(db,mount){
   if(!drag||drag.pointerId!==e.pointerId)return;
   const d=drag,[dx,dy]=delta(d,e);
   if(d.kind==='node'){d.ghost.setAttribute('x',d.item.x+dx);d.ghost.setAttribute('y',d.item.y+dy)}
+  else if(d.horizontal){const y=d.item.points[d.index][1]+dy;d.ghost.setAttribute('y1',y);d.ghost.setAttribute('y2',y)}
   else{const x=d.item.points[d.index][0]+dx;d.ghost.setAttribute('x1',x);d.ghost.setAttribute('x2',x)}
  });
  diagram.addEventListener('pointerup',e=>{
   if(!drag||drag.pointerId!==e.pointerId)return;
   const d=drag,[dx,dy]=delta(d,e);cancelDrag();
   if(busy||dirty()||!selected()){layoutStatus.textContent='Перемещение отменено';return}
-  if(!dx&&(d.kind==='edge'||!dy)){layoutStatus.textContent='Раскладка не изменена';return}
+  const shift=d.horizontal?dy:dx;
+  if(d.kind==='edge'?!shift:!dx&&!dy){layoutStatus.textContent='Раскладка не изменена';return}
   const nextPositions=new Map(positions),nextPaths=new Map(manualPaths);
   try{
    if(d.kind==='node')nextPositions.set(d.key,[d.item.x+dx,d.item.y+dy]);
-   else nextPaths.set(d.key,slideElectricalSegment(currentLayout,d.key,d.index,dx));
+   else nextPaths.set(d.key,slideElectricalSegment(currentLayout,d.key,d.index,shift));
    const candidate=electricalProjection(selected(),nextPositions,nextPaths);
    positions=nextPositions;manualPaths=new Map(candidate.edges.filter(e=>e.manual).map(e=>[e.id,e.points]));drawDiagram(true,candidate);graphControls();
    layoutStatus.textContent='Раскладка изменена; инженерная модель не изменена'
@@ -210,7 +238,7 @@ export async function main(db,mount){
   positions.clear();manualPaths.clear();drawDiagram(true);graphControls();layoutStatus.textContent='Автоматическая раскладка'
  };
  function drawDiagram(preserve=false,prepared=null){
-  cancelDrag();portElements=[];nodeElements=[];edgeElements=[];diagram.replaceChildren();
+  cancelDrag();portElements=[];nodeElements=[];edgeElements=[];segmentRecord=null;segmentSelect.replaceChildren();diagram.replaceChildren();
   if(!preserve){
    positions=new Map();manualPaths=new Map();chosen=[];chosenNode=null;connectionId.value='';nodeId.value='';
    const options=keys=>keys.sort().map(key=>{const o=el('option',null,key);o.value=key;return o});
@@ -225,19 +253,15 @@ export async function main(db,mount){
   for(const edge of layout.edges){
    const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':1.5});
    line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line);
-   let index=-1,length=0;
-   for(let i=0;i<edge.points.length-1;i++){
-    const [x,y]=edge.points[i],[u,v]=edge.points[i+1],n=Math.abs(v-y);
-    if(x===u&&n>length){index=i;length=n}
-   }
-   let handle=null;
-   if(index>=0){
-    const b=edge.points[index],c=edge.points[index+1];
-    handle=svg('circle',{cx:b[0],cy:(b[1]+c[1])/2,r:7,fill:'#fff',stroke:'#15803d','stroke-width':2,'data-layout-edge':edge.id,'data-segment-index':index,display:'none'});
-    handle.style.cursor='ew-resize';handle.append(svg('title',{},'Переместить вертикальный сегмент '+JSON.stringify(edge.id)));
-    handle.addEventListener('pointerdown',e=>startDrag(e,'edge',edge.id,edge,index))
-   }
-   edgeElements.push({line,key:edge.id,handle});
+   const segments=electricalSegments(edge).map(segment=>{
+    const {index,horizontal}=segment,b=edge.points[index],c=edge.points[index+1];
+    const handle=svg('circle',{cx:(b[0]+c[0])/2,cy:(b[1]+c[1])/2,r:7,fill:'#fff',stroke:'#15803d','stroke-width':2,'data-layout-edge':edge.id,'data-segment-index':index,display:'none'});
+    handle.style.cursor=horizontal?'ns-resize':'ew-resize';
+    handle.append(svg('title',{},'Переместить '+(horizontal?'горизонтальный':'вертикальный')+' сегмент '+JSON.stringify(edge.id)+' №'+(index+1)));
+    handle.addEventListener('pointerdown',e=>startDrag(e,'edge',edge.id,edge,index));
+    return {...segment,handle}
+   });
+   edgeElements.push({line,key:edge.id,segments});
    const hit=svg('polyline',{points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'transparent','stroke-width':12,'pointer-events':'stroke','aria-hidden':'true'});
    hit.addEventListener('click',()=>{if(busy||dirty())return;edgeSelect.value=edge.id;graphControls()});diagram.append(hit)
   }
@@ -266,7 +290,7 @@ export async function main(db,mount){
    grip.addEventListener('pointerdown',e=>startDrag(e,'node',portKey(m.address),m));
    g.append(grip);diagram.append(g)
   }
-  for(const {handle} of edgeElements)if(handle)diagram.append(handle);
+  for(const {segments} of edgeElements)for(const {handle} of segments)diagram.append(handle);
   if(!layout.modules.length)diagram.append(svg('text',{x:16,y:40,fill:'#475569','font-size':14},'Нет аппаратов для отображения.'));
  }
  function controls(){
@@ -298,7 +322,7 @@ export async function main(db,mount){
   id=select.value;show();status.textContent='Ревизия: '+view.head
  };
  name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=nodeId.oninput=controls;
- nodeType.onchange=edgeSelect.onchange=controls;
+ nodeType.onchange=edgeSelect.onchange=segmentSelect.onchange=controls;
  discard.onclick=()=>{show();status.textContent='Правка отменена'};
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
