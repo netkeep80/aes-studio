@@ -86,6 +86,7 @@ function contactOccurrences(occ,assignment=null){
 }
 module.exports={admitBehavior,contactOccurrences,shape,dict,get,clone,own,fail};
 // NATIVE_RESEARCH_ONLY
+const {run}=require('./characteristics-witness.cjs');
 const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 function admit(p,runtime={}){if(p.format!=='AES/research-s3-a')fail('FORMAT');return admitBehavior(p,runtime)}
 function value(e,env){return evalExpr(e,exactEnv(env))}
