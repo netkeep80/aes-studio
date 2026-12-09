@@ -90,3 +90,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-layout-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C3b.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/ortho.js"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-bundle.cjs"
