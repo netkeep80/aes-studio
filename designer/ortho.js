@@ -114,4 +114,4 @@ function slideSegment(path,index,delta,boxes){
   return points.length<=256&&points.every(p=>p.x>=0&&p.y>=0&&p.x<=51000&&p.y<=51000)&&clearPath(points,boxes)?points:null;
 }
 // The target native entry and static browser bundle use this same geometry.
-if(typeof module==='object'&&module.exports)module.exports={overlapCard,clearPath,orthogonalRoute,slideSegment};
+if(typeof module==='object'&&module.exports)module.exports={overlapCard,clearPath,cleanPath,orthogonalRoute,slideSegment};

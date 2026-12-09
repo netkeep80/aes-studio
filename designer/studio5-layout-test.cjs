@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.cjs');
 (async()=>{
- const {electricalProjection,slideElectricalSegment}=await import('./studio5-entry.mjs'),p=fixture(),before=JSON.stringify(p),initial=electricalProjection(p);
+ const {electricalProjection,slideElectricalSegment,electricalSegments}=await import('./studio5-entry.mjs'),p=fixture(),before=JSON.stringify(p),initial=electricalProjection(p);
  const key=JSON.stringify(initial.modules[0].address),m=initial.modules[0],edge=initial.edges[0].id;
  // Independent geometric oracle: each segment has zero intersection with the
  // open interior of every rectangle, including its endpoint's rectangle.
@@ -56,5 +56,29 @@ const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.
  assert(!stale.edges[0].manual);assert.notDeepEqual(stale.edges[0].points[0],e.points[0]);
  assert.deepEqual(electricalProjection(p),initial);assert.deepEqual([...positions],[[key,[m.x+80,m.y]]]);assert.deepEqual([...paths],[[edge,manual]]);
  console.log('S6C3B-03 actual obstacle detour, stale manual path, deterministic reset PASS');
- console.log('S6-C3b native layout 3/3 PASS')
+ // An independent synthetic polyline proves the selected indices, axis
+ // and endpoint doglegs for every segment, including a one-segment path.
+ const testLayout={modules:[],edges:[{id:'e',ends:[['A','p'],['B','p']],points:[[30,40],[100,40],[100,110],[180,110]]}]};
+ const input=JSON.stringify(testLayout),testEdge=testLayout.edges[0];
+ assert.deepEqual(electricalSegments(testEdge),[{index:0,horizontal:true,length:70},{index:1,horizontal:false,length:70},{index:2,horizontal:true,length:80}]);
+ function verifySlide(layout,index,delta){
+  const before=layout.edges[0].points,result=slideElectricalSegment(layout,'e',index,delta);
+  assert.deepEqual(result[0],before[0]);assert.deepEqual(result.at(-1),before.at(-1));
+  assert(result.every((p,i)=>!i||p[0]===result[i-1][0]||p[1]===result[i-1][1]));
+  const a=before[index],b=before[index+1],h=a[1]===b[1],coordinate=a[h?1:0]+delta;
+  assert(result.some((p,i)=>i>0&&p[h?1:0]===coordinate&&result[i-1][h?1:0]===coordinate&&p[h?0:1]!==result[i-1][h?0:1]));
+  return result
+ }
+ for(const i of [0,1,2])verifySlide(testLayout,i,18);
+ const single={modules:[],edges:[{id:'e',points:[[30,40],[180,40]]}]};
+ assert.equal(verifySlide(single,0,20).length,6);
+ const singleV={modules:[],edges:[{id:'e',points:[[30,40],[30,180]]}]};
+ assert.equal(verifySlide(singleV,0,20).length,6);
+ const degenerate={modules:[],edges:[{id:'e',points:[[30,40],[30,40],[180,40]]}]};
+ assert.deepEqual(electricalSegments(degenerate.edges[0]).map(s=>s.index),[1]);
+ assert.throws(()=>slideElectricalSegment(degenerate,'e',0,10),/LAYOUT_SEGMENT/);
+ assert.throws(()=>slideElectricalSegment(testLayout,'e',3,10),/LAYOUT_SEGMENT/);
+ assert.equal(JSON.stringify(testLayout),input);
+ console.log('S6C3C-04 all indices, terminal and single-segment doglegs, degenerate refusal PASS');
+ console.log('S6-C3c native layout 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
