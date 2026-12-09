@@ -107,7 +107,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  eq(await gate.saveLayout(api,await gate.readView(api),'P1',null),{head});eq(calls,2);
  const preserved=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(preserved,savedHead)).status,'complete');eq(db.readState(preserved,savedHead),expected);
  // Isolated apparatus with a saved position must not disappear implicitly.
- const isolated=gate.emptyProject('Isolated');isolated.moduleTypes.Pin=clone(p.moduleTypes.Pin);isolated.nodes.K={type:'Pin'};
+ const isolated=gate.emptyProject('Isolated');isolated.moduleTypes.Pin=clone(p.moduleTypes.Pin);isolated.sources=clone(p.sources);isolated.nodes.K={type:'Pin'};
  isolated.layout={positions:{'["K"]':[90,12]},routes:{}};
  await gate.admitProject(isolated);
  await gate.replaceProject(api,await gate.readView(api),'P1',isolated);
