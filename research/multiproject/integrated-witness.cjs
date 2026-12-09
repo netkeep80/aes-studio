@@ -129,7 +129,7 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  const current=Object.fromEntries([...edges].map(([k,e])=>[k,check(amp(currentMa[k]),e.limits,'maxCurrentA',currentMa[k])]).concat([...incompleteWires].map(([k,l])=>[k,check(null,l,'maxCurrentA')])));
  const terminalCurrentMa=Object.create(null);
  const terminalCurrent=Object.fromEntries([...terminalLimits].map(([k,l])=>{const es=adj.get(k);let ma=null;if(closed&&s.injectionsComplete&&!(inj.has(k)&&inj.get(k)===null)&&es.length&&es.every(e=>currents.has(key(e.id)))){const incoming=es.map(e=>(e.b===k?1n:-1n)*currents.get(key(e.id)));incoming.push(BigInt(inj.get(k)??0));if(incoming.reduce((a,b)=>a+b,0n)===0n)ma=String(incoming.reduce((a,b)=>a+(b>0n?b:0n),0n))}terminalCurrentMa[k]=ma;return [k,check(amp(ma),l,'maxCurrentA',ma)]}));
- const voltage=Object.fromEntries([...insulation].map(([k,r])=>{const a=JSON.parse(r.a),b=JSON.parse(r.b),v=vs[pairKey(a,b)];return [k,check(v==null?null:addressKey(a)<addressKey(b)?v:-v,r.limits,'maxWorkingVoltageV')]}));
+ const voltage=Object.fromEntries([...insulation].map(([k,r])=>{const a=JSON.parse(r.a),b=JSON.parse(r.b),v=vs[pairKey(a,b)];return [k,check(v==null?null:v===0||addressKey(a)<addressKey(b)?v:-v,r.limits,'maxWorkingVoltageV')]}));
  const verdicts=[...Object.values(current),...Object.values(terminalCurrent),...Object.values(voltage)].map(x=>x.verdict);
  const checked=verdicts.includes('FAIL')?'FAIL':closed&&s.injectionsComplete&&balances.every(v=>v==='PASS')&&verdicts.length&&verdicts.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  // This verdict covers only declared limits, not the complete electrical installation.

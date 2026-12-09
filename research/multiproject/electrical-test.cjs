@@ -48,6 +48,11 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const b=one(mut(q=>q.scenarios.AC.injectionsA['/L1/n']=[1,-4]));assert.equal(B(b,'L1').balance,'FAIL');assert.equal(B(b,'L1').power,null)
  });
  test('S5B2A-06 admission all scenarios and order',()=>{
+  const {pairSegments}=require('./identity.cjs');
+  const p1=['x/y','~a'],p2=['x','y','~a'],id=pairKey(p1,p2);
+  eq(pairKey(p2,p1),id);eq(pairSegments(id),[p2,p1].sort((a,b)=>addressKey(a)<addressKey(b)?-1:1));
+  assert.notEqual(id,pairKey(['x','y/~a'],p2));
+  bad(()=>pairSegments(addressKey([addressKey(p2),addressKey(p1)].sort().reverse())),/PAIR_ORDER/);
   bad(()=>one(mut(q=>q.scenarios.AC.injectionsA['/missing/p']=[1,0])),/ELECTRICAL_TERMINAL/);
   bad(()=>one(mut(q=>q.scenarios.AC.injectionsA['/S/p']={terminal:['S','p'],value:[1,0]})),/AC_PHASOR/);
   bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.dup=clone(q.scenarios.AC.injectionsA['/S/p'])),'DC'),/IDENTITY_ADDRESS/);
