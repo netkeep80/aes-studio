@@ -112,4 +112,30 @@ async function addConnection(api,view,projectId,connectionId,ends){
  project.connections=Object.fromEntries([...dict(project.connections),[connectionId,value]]);
  return replaceProject(api,view,projectId,project)
 }
-module.exports={addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+// Only exact dictionary members are edited. The common gate checks all
+// remaining references; no implicit cascade or invented initial state.
+function selectedProject(view,id){
+ if(typeof id!=='string'||!own(view.projects,id))fail('PROJECT_REFERENCE');
+ return clone(view.projects[id])
+}
+async function addNode(api,view,projectId,nodeId,type){
+ const p=selectedProject(view,projectId);
+ if(typeof nodeId!=='string'||!nodeId.length)fail('NODE_ID');
+ if(own(p.nodes,nodeId))fail('NODE_ID_OCCUPIED '+JSON.stringify(nodeId));
+ if(typeof type!=='string'||!own(p.moduleTypes,type))fail('MODULE_TYPE_REFERENCE '+JSON.stringify(type));
+ p.nodes=Object.fromEntries([...dict(p.nodes),[nodeId,{type}]]);
+ return replaceProject(api,view,projectId,p)
+}
+async function removeNode(api,view,projectId,nodeId){
+ const p=selectedProject(view,projectId);
+ if(typeof nodeId!=='string'||!own(p.nodes,nodeId))fail('NODE_REFERENCE '+JSON.stringify(nodeId));
+ delete p.nodes[nodeId];
+ return replaceProject(api,view,projectId,p)
+}
+async function removeConnection(api,view,projectId,connectionId){
+ const p=selectedProject(view,projectId);
+ if(typeof connectionId!=='string'||!own(p.connections,connectionId))fail('CONNECTION_REFERENCE '+JSON.stringify(connectionId));
+ delete p.connections[connectionId];
+ return replaceProject(api,view,projectId,p)
+}
+module.exports={addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
