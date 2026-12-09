@@ -9,7 +9,7 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  eq(gate.internalRouteCandidate(p,x,'W','internal',direct),p);
  const a=gate.internalRouteCandidate(p,x,'W','internal',manual),expected=clone(p);
  expected.physical.internalRoutes.XW.pointsMm=manual;eq(a,expected);eq(p,original);
- const b=gate.internalRouteCandidate(a,y,'W','internal',manual),target=['internal',...y,'W'],key=JSON.stringify(target);expected.physical.internalRoutes[key]={target,pointsMm:manual};eq(b,expected);
+ const b=gate.internalRouteCandidate(a,y,'W','internal',manual),target=['internal',...y,'W'],key=gate.addressKey(target);assert.equal(key,'/internal/Y/H/L/W');expected.physical.internalRoutes[key]={target,pointsMm:manual};eq(b,expected);
  const conflict=clone(p);conflict.physical.internalRoutes[key]=conflict.physical.internalRoutes.XW;delete conflict.physical.internalRoutes.XW;
  const c=gate.internalRouteCandidate(conflict,y,'W','internal',manual);eq(c.physical.internalRoutes[key],conflict.physical.internalRoutes[key]);eq(c.physical.internalRoutes[key+'#1'],{target,pointsMm:manual});
  console.log('S6C4EC2-01 exact nested occurrences, existing key, creation, occupied-key protection and no-op PASS');

@@ -459,8 +459,9 @@ function internalRouteCandidate(project,owner,id,kind,points){
  db.assertJson(points);routePolyline(points);
  if(ends)for(const a of ends)localInternalTerminal(project,g,owner,a);
  const p=clone(project);
- let k=stored?.key??address;
- if(!stored){let suffix=0;while(own(routes,k))k=address+'#'+(++suffix)}
+ const baseKey=addressKey(target);
+ let k=stored?.key??baseKey;
+ if(!stored){let suffix=0;while(own(routes,k))k=baseKey+'#'+(++suffix)}
  const value={target,pointsMm:clone(points)},same=stored&&JSON.stringify(stored.record.pointsMm)===JSON.stringify(points);
  if(!same)p.physical.internalRoutes=Object.fromEntries(stored?dict(routes).map(([id,v])=>[id,id===k?value:clone(v)]):[...dict(routes).map(([id,v])=>[id,clone(v)]),[k,value]]);
  admitProject(p);

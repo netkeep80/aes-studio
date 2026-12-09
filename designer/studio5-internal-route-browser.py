@@ -79,7 +79,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     owner.select_option('["Y","H","L"]');wire.select_option("W")
     expect(points).to_have_value("")
     auto.click();before=head();apply.click();confirm(before)
-    target=["internal","Y","H","L","W"];key=json.dumps(target,separators=(",",":"))
+    target=["internal","Y","H","L","W"];key="/internal/Y/H/L/W"
     p["physical"]["internalRoutes"][key]={"target":target,"pointsMm":[[10,11,10],[40,11,10]]}
     assert project()==p
     print("S6C4EC2-B01 exact owner selection, independent occurrence, auto, cancel and commit PASS")
