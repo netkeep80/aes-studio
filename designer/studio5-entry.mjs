@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4a · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4b · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -54,11 +54,17 @@ export async function main(db,mount){
  const layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
  layoutStatus.setAttribute('role','status');scheme.append(nodeTools,colorLabel,colorInput,colorAuto,colorMode,el('br'),segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
+ const physicalView=el('details','studio-physical'),physicalTitle=el('summary',null,'Физическое представление щита');
+ const boardLabel=el('label',null,'Щит '),boardSelect=el('select','studio-board'),boardInfo=el('p','studio-board-info'),boardList=el('ul','studio-board-list');
+ boardLabel.htmlFor=boardSelect.id;boardInfo.setAttribute('role','status');
+ const boardSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ boardSvg.id='studio-board-svg';boardSvg.setAttribute('role','img');boardSvg.setAttribute('aria-label','Локальная проекция щита XY');boardSvg.setAttribute('viewBox','0 0 640 460');boardSvg.setAttribute('width','640');boardSvg.style.maxWidth='100%';
+ physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,boardList);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
  status.setAttribute('role','status');details.append(summary,data);
- mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,transfer,status,details,editor);
+ mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,physicalView,transfer,status,details,editor);
  let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
  let positions=new Map(),manualPaths=new Map(),colors=new Map(),currentLayout=null,drag=null,segmentRecord=null;
  const selected=()=>view&&id!==null&&own(view.projects,id)?view.projects[id]:null;
@@ -72,6 +78,52 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
+ let boards=[];
+ const vector=v=>v===null?'неизвестно':v.join(' × ')+' мкм';
+ function drawPhysical(){
+  boardSvg.replaceChildren();boardList.replaceChildren();
+  const b=boards.find(x=>x.id===boardSelect.value);
+  boardSelect.disabled=!b;
+  if(!b){boardInfo.textContent='В выбранном проекте нет щитов';return}
+  const frame=b.frame,known=frame.sizeUm!==null;
+  boardInfo.textContent='Размеры щита: '+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
+  const row=(text,attrs={})=>{const n=el('li',null,text);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);boardList.append(n)};
+  let scale=null;
+  if(known){
+   const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);
+   boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,fill:'#fff',stroke:'#475569'}))
+  }
+  for(const x of b.rails){
+   const id=portKey(x.address);
+   row('Рейка '+id+'; положение: '+vector(x.originUm)+'; размеры: '+vector(x.sizeUm)+'; границы: '+x.bounds,{'data-physical-rail':id});
+   if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
+    const [u,v]=x.originUm.map(Number),len=Number(x.sizeUm[0]);
+    const line=svg('line',{'data-board-rail':id,x1:20+u*scale,x2:20+(u+len)*scale,y1:20+v*scale,y2:20+v*scale,stroke:'#64748b','stroke-width':3});line.append(svg('title',{},id));boardSvg.append(line)
+   }
+  }
+  for(const x of b.nodes){
+   const id=portKey(x.address);
+   row('Аппарат '+id+'; положение: '+vector(x.originUm)+'; размеры: '+vector(x.sizeUm)+'; границы: '+x.bounds,{'data-physical-node':id});
+   if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
+    const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
+    const g=svg('g',{'data-board-node':id});g.append(svg('rect',{x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale,fill:'#e2e8f0',stroke:x.bounds==='FAIL'?'#b91c1c':'#475569'}),svg('title',{},id));boardSvg.append(g)
+   }
+  }
+  for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
+  if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
+  if(!b.nodes.length)row('Нет аппаратов, размещённых непосредственно в этом щите.');
+ }
+ function refreshPhysical(){
+  const previous=boardSelect.value;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  if(!physicalView.open)return;
+  try{
+   if(selected())boards=gate.physicalBoards(selected());
+   for(const b of boards){const option=el('option',null,b.id);option.value=b.id;boardSelect.append(option)}
+   if(boards.some(b=>b.id===previous))boardSelect.value=previous;
+   drawPhysical()
+  }catch(e){boards=[];boardSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e)}
+ }
+ physicalView.ontoggle=refreshPhysical;boardSelect.onchange=drawPhysical;
  function graphControls(){
   const blocked=busy||!selected()||dirty();
   const p=selected();
@@ -247,7 +299,7 @@ export async function main(db,mount){
   importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls()
  }
  function show(){
-  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();controls()
+  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();controls()
  }
  function render(){
   const keys=Object.keys(view.projects).sort();
