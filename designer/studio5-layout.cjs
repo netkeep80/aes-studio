@@ -77,12 +77,29 @@ function slideElectricalSegment(layout,edgeId,index,delta){
  return moved.map(q=>[q.x,q.y])
 }
 
+// Presentation palette only: deliberately unrelated to physical coreColors.
+const connectionPalette=Object.freeze(['#22738c','#ab6026','#7563aa','#2d8262','#b44c65','#4874ae','#95802c','#966095','#317e77','#97524a']);
+const isConnectionColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/.test(value);
+function connectionColor(id,colors=new Map()){
+ if(colors.has(id))return colors.get(id);
+ // Stable FNV-1a over the exact UTF-16 code units of the local key.
+ // Palette collisions have no engineering meaning.
+ let hash=2166136261;
+ for(let i=0;i<id.length;i++)hash=Math.imul(hash^id.charCodeAt(i),16777619)>>>0;
+ return connectionPalette[hash%connectionPalette.length]
+}
 function layoutState(document){
   const engineering=document,layout=document.layout;
-  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),projection:electricalProjection(engineering)};
-  shape(layout,['positions','routes']);
+  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),projection:electricalProjection(engineering)};
+  shape(layout,['positions','routes'],['colors']);
   const positions=new Map(dict(layout.positions)),routes=new Map(dict(layout.routes));
-  if(!positions.size&&!routes.size)reject('LAYOUT_EMPTY');
+  const colors=own(layout,'colors')?new Map(dict(layout.colors)):new Map();
+  if(own(layout,'colors')&&!colors.size)reject('LAYOUT_COLORS_EMPTY');
+  if(!positions.size&&!routes.size&&!colors.size)reject('LAYOUT_EMPTY');
+  for(const [id,color] of colors){
+   if(!own(engineering.connections,id))reject('LAYOUT_COLOR_REFERENCE '+id);
+   if(!isConnectionColor(color))reject('LAYOUT_COLOR '+id)
+  }
   for(const [key,p] of positions)
    if(!point(p,n=>Number.isSafeInteger(n)&&n>=12))reject('LAYOUT_POSITION '+key);
   // Compute endpoint positions without requiring a successful automatic route.
@@ -107,18 +124,20 @@ function layoutState(document){
    // disappear via automatic fallback during validation.
    if(!edge?.manual||JSON.stringify(edge.points)!==JSON.stringify(path))reject('LAYOUT_ROUTE_INVALID '+id)
   }
-  return {positions,manualPaths,projection}
+  return {positions,manualPaths,colors,projection}
  }
  // Store only explicit preferences, never derived port coordinates.
-function layoutValue(positions,manualPaths){
- if(!positions.size&&!manualPaths.size)return null;
+function layoutValue(positions,manualPaths,colors=new Map()){
+ if(!positions.size&&!manualPaths.size&&!colors.size)return null;
  const ordered=map=>[...map.keys()].sort().map(key=>[key,map.get(key)]);
- return {positions:Object.fromEntries(ordered(positions).map(([k,p])=>[k,p.slice()])),
-  routes:Object.fromEntries(ordered(manualPaths).map(([k,path])=>[k,path.slice(1,-1).map(p=>p.slice())]))}
+ const value={positions:Object.fromEntries(ordered(positions).map(([k,p])=>[k,p.slice()])),
+  routes:Object.fromEntries(ordered(manualPaths).map(([k,path])=>[k,path.slice(1,-1).map(p=>p.slice())]))};
+ if(colors.size)value.colors=Object.fromEntries(ordered(colors));
+ return value
 }
 function layoutSignature(value){
  if(value==null)return 'null';
  const ordered=x=>Object.keys(x).sort().map(k=>[k,x[k]]);
- return JSON.stringify([ordered(value.positions),ordered(value.routes)])
+ return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{})])
 }
-module.exports={electricalProjection,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature};
+module.exports={electricalProjection,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};

@@ -66,6 +66,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
         page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+dx,y+dy,steps=6);page.mouse.up()
     original=geometry()
+    def edge_ink(key):
+        line=graph.locator("[data-connection="+json.dumps(key)+"]")
+        return (line.get_attribute("stroke"),line.get_attribute("data-color-mode"))
+    initial_ink=edge_ink("E1")
+    assert initial_ink[1]=="auto"
     layout_status=frame.locator("#studio-layout-status")
     status=frame.locator("#studio-status")
     layout_save=frame.locator("#studio-layout-save")
@@ -80,7 +85,20 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     drafted=geometry()
     key,x,y,_,_=drafted["boxes"][0]
     path=[list(map(float,p.split(","))) for p in dict(drafted["edges"])["E1"].split()]
-    layout={"positions":{key:[x,y]},"routes":{"E1":path[1:-1]}}
+    color=frame.locator("#studio-connection-color")
+    auto_color=frame.locator("#studio-connection-auto")
+    color.fill("#123abc")
+    expect(frame.locator("#studio-connection-color-mode")).to_have_text("Ручной цвет")
+    assert edge_ink("E1")==("#123abc","manual")
+    frame.locator("#studio-edge-select").select_option("E2")
+    assert edge_ink("E1")==("#123abc","manual")
+    frame.locator("#studio-edge-select").select_option("E1")
+    expect(color).to_have_value("#123abc")
+    auto_color.click()
+    assert edge_ink("E1")==initial_ink and geometry()==drafted
+    color.fill("#123abc")
+    assert edge_ink("E1")==("#123abc","manual")
+    layout={"positions":{key:[x,y]},"routes":{"E1":path[1:-1]},"colors":{"E1":"#123abc"}}
     candidate={**before["root"]["projects"]["P1"],"layout":layout}
     expect(layout_save).to_be_enabled()
     expect(frame.locator("#studio-export")).to_be_disabled()
@@ -92,7 +110,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
     page.locator("#tx-cancel").click()
     expect(status).to_contain_text("Отменено")
-    assert geometry()==drafted and read_root(save("cancelled.html"),initial)==before
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual") and read_root(save("cancelled.html"),initial)==before
     layout_save.click()
     confirm(status)
     current=page.locator("#head").input_value()
@@ -106,20 +124,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert historical['root']==before['root']
     assert historical['store']==exact['store'] and historical['count']==exact['count']
     print("S6C3D-BROWSER-01 draft, navigation guard, trusted cancel/save, exact one commit and history PASS")
-    select.select_option("P/2~x");select.select_option("P1")
-    assert geometry()==drafted
+    select.select_option("P/2~x")
+    assert edge_ink("E1")==initial_ink
+    select.select_option("P1")
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     assert open_file(saved)==current
     frame=launch();select=frame.locator("#studio-project")
     select.select_option("P1",timeout=20000)
     graph=frame.locator("#studio-diagram")
     status=frame.locator("#studio-status")
-    assert geometry()==drafted
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     layout_save=frame.locator("#studio-layout-save")
     layout_discard=frame.locator("#studio-layout-discard")
     reset=frame.locator("#studio-layout-reset")
     expect(layout_save).to_be_disabled()
     reset.click()
-    assert geometry()==original
+    assert geometry()==original and edge_ink("E1")==initial_ink
     expect(layout_save).to_be_enabled()
     layout_save.click()
     expect(page.locator("#tx-preview")).to_be_visible()
@@ -127,7 +147,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(status).to_contain_text("Отменено")
     assert read_root(save("cancel-reset.html"),current)==exact
     layout_discard.click()
-    assert geometry()==drafted
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     expect(layout_save).to_be_disabled()
     # Real file export, not a synthetic reserialization.
     frame.locator("#studio-export").click()
@@ -144,7 +164,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     after=read_root(reset_file,final)
     assert after["root"]==before["root"] and after["count"]==before["count"]+2
     assert read_root(reset_file,current)["root"]==expected
-    assert geometry()==original
+    assert geometry()==original and edge_ink("E1")==initial_ink
     print("S6C3D-BROWSER-02 switch/reopen, reset draft/cancel/discard, real export and confirmed reset PASS")
     dest_root={**before["root"],"projects":{"P1":before["root"]["projects"]["P1"]}}
     dest,dest_head=carrier("destination.html",dest_root)
@@ -159,7 +179,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm(status)
     expect(select).to_have_value("Imported/2~x")
     graph=frame.locator("#studio-diagram")
-    assert geometry()==drafted
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     imported_head=page.locator("#head").input_value()
     imported_file=save("imported.html")
     imported=read_root(imported_file,imported_head)
@@ -168,8 +188,34 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert open_file(imported_file)==imported_head
     frame=launch();frame.locator("#studio-project").select_option("Imported/2~x",timeout=20000)
     graph=frame.locator("#studio-diagram")
-    assert geometry()==drafted
+    assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
+    print("S6C3D-BROWSER-03 actual file import into independent carrier, exact geometry, manual color and offline reopen PASS")
+    # Only auto-color reset, not a geometry reset. Other layout preferences stay.
+    status=frame.locator("#studio-status")
+    frame.locator("#studio-edge-select").select_option("E1")
+    frame.locator("#studio-connection-auto").click()
+    assert geometry()==drafted and edge_ink("E1")==initial_ink
+    frame.locator("#studio-layout-save").click()
+    confirm(status)
+    uncolored_head=page.locator("#head").input_value()
+    uncolored=read_root(save("auto-color.html"),uncolored_head)
+    expected_uncolored={**candidate,"layout":{"positions":layout["positions"],"routes":layout["routes"]}}
+    assert uncolored["root"]["projects"]["Imported/2~x"]==expected_uncolored
+    assert uncolored["root"]["projects"]["P1"]==dest_root["projects"]["P1"]
+    assert uncolored["count"]==3 and geometry()==drafted
+    # A preference in isolation needs neither positions nor manual paths.
+    frame.locator("#studio-project").select_option("P1")
+    graph=frame.locator("#studio-diagram")
+    frame.locator("#studio-edge-select").select_option("E1")
+    frame.locator("#studio-connection-color").fill("#010203")
+    assert edge_ink("E1")==("#010203","manual")
+    frame.locator("#studio-layout-save").click();confirm(status)
+    color_head=page.locator("#head").input_value()
+    color_root=read_root(save("color-only.html"),color_head)
+    assert color_root["root"]["projects"]["P1"]=={**dest_root["projects"]["P1"],"layout":{"positions":{},"routes":{},"colors":{"E1":"#010203"}}}
+    assert color_root["root"]["projects"]["Imported/2~x"]==expected_uncolored
+    assert color_root["count"]==4 and geometry()==original
     assert not errors,errors
-    print("S6C3D-BROWSER-03 actual file import into independent carrier, exact geometry and offline reopen PASS")
-    print("S6-C3d-B browser persistence 3/3 PASS")
+    print("S6C4A-BROWSER-04 selected color, auto reset preserves geometry, color-only commit and project isolation PASS")
+    print("S6-C4a browser persistence and color 4/4 PASS")
     browser.close()
