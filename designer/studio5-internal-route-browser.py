@@ -27,13 +27,21 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
         assert candidate!=previous,(candidate,previous)
-        page.locator("#tx-confirm").click()
+        button=page.locator("#tx-confirm")
+        button.focus()
+        expect(button).to_be_focused()
+        page.evaluate("""() => {
+            window.__txEvents=[];
+            document.addEventListener('click',e=>window.__txEvents.push({id:e.target.id,trusted:e.isTrusted}),true);
+        }""")
+        button.press("Space")
         try:
             expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
             expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
             expect(page.locator("#tx-preview")).not_to_be_visible()
+            assert any(e["id"]=="tx-confirm" and e["trusted"] for e in page.evaluate("window.__txEvents"))
         except AssertionError as exc:
-            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible()})) from exc
+            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible(),"events":page.evaluate("window.__txEvents")})) from exc
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)

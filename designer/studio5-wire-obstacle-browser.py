@@ -8,21 +8,41 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     browser=pw.chromium.launch(executable_path=chrome)
     ctx=browser.new_context(accept_downloads=True,offline=True,viewport={"width":1800,"height":1200})
     page=ctx.new_page()
-    errors=[]
+    errors=[];dialogs=[]
+    def on_dialog(d):
+        dialogs.append(d.message)
+        if d.message.startswith("Запустить JavaScript приложения"):
+            d.accept()
+        else:
+            d.dismiss()
+    page.on("dialog",on_dialog)
     page.on("pageerror",lambda e:errors.append(str(e)))
     def launch(path):
         page.goto(path.as_uri())
         page.wait_for_function("document.getElementById('head').value.length===64")
-        page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
         page.locator("#launch-entry").click()
         return page.frame_locator("#entry-area iframe")
     def head(): return page.locator("#head").input_value()
     def confirm(previous):
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
-        page.locator("#tx-confirm").click()
-        expect(frame.locator("#studio-status")).to_contain_text("Сохранено",timeout=20000)
-        assert head()!=previous,(head(),previous,frame.locator("#studio-status").text_content())
-        expect(page.locator("#tx-preview")).not_to_be_visible()
+        candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
+        assert candidate!=previous
+        button=page.locator("#tx-confirm")
+        button.scroll_into_view_if_needed()
+        # Observe events only; never invoke the handler or dispatch a synthetic click.
+        page.evaluate("""() => {
+            window.__txEvents=[];
+            for(const type of ['pointerdown','pointerup','click','keydown','keyup'])
+              document.addEventListener(type,e=>window.__txEvents.push({type,id:e.target.id,tag:e.target.tagName,trusted:e.isTrusted,key:e.key??null}),true);
+        }""")
+        try:
+            button.click()
+            expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
+            expect(frame.locator("#studio-status")).to_contain_text("Сохранено",timeout=20000)
+            expect(page.locator("#tx-preview")).not_to_be_visible()
+            assert any(e["type"]=="click" and e["id"]=="tx-confirm" and e["trusted"] for e in page.evaluate("window.__txEvents"))
+        except Exception as exc:
+            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible(),"events":page.evaluate("window.__txEvents")})) from exc
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
