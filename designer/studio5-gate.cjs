@@ -22,9 +22,10 @@ function physicalBoards(project){
  const engineering=engineeringProject(project),g=validatedGeometry(engineering);
  if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
+ const mounts=new Map(dict(engineering.physical.placements).filter(([,p])=>own(p,'rail')).map(([id,p])=>[key(['node',...p.node]),{placementKey:id,startUm:p.startUm}]));
  return Object.keys(engineering.physical.places).sort().filter(id=>engineering.physical.places[id].kind==='board').map(id=>{
   const frame=g.places[id],direct=x=>key(x.parent)===key(frame.address);
-  const nodes=ordered(g.nodes).filter(direct),rails=ordered(g.rails).filter(direct);
+  const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,...mounts.get(key(x.address))})),rails=ordered(g.rails).filter(direct);
   const addresses=new Set(nodes.map(x=>key(x.address)));
   const collisions=Object.keys(g.collisions).sort().flatMap(k=>{
    const pair=JSON.parse(k);
@@ -32,6 +33,33 @@ function physicalBoards(project){
   });
   return {id,frame,nodes,rails,collisions}
  })
+}
+// Only an existing rail mounting is moved. Electrical identity and every other
+// fact remain unchanged; the existing S4 model performs the actual checks.
+function railMoveCandidate(project,boardId,placementKey,targetRail,startUm){
+ admitProject(project);
+ const p=clone(project),ph=p.physical;
+ if(typeof boardId!=='string'||!own(ph.places,boardId)||ph.places[boardId].kind!=='board')fail('BOARD_REFERENCE');
+ if(typeof placementKey!=='string'||!own(ph.placements,placementKey))fail('PLACEMENT_REFERENCE');
+ const m=ph.placements[placementKey];
+ if(!own(m,'rail')||ph.rails[m.rail].place!==boardId)fail('PLACEMENT_BOARD');
+ if(typeof targetRail!=='string'||!own(ph.rails,targetRail))fail('RAIL_REFERENCE');
+ if(!Number.isSafeInteger(startUm)||startUm<0)fail('RAIL_START');
+ if(m.rail===targetRail&&m.startUm===startUm)return p;
+ m.rail=targetRail;m.startUm=startUm;
+ const board=physicalBoards(p).find(b=>b.id===ph.rails[targetRail].place),key=JSON.stringify(['node',...m.node]);
+ const moved=board.nodes.find(n=>JSON.stringify(n.address)===key);
+ if(moved.bounds!=='PASS')fail('PLACEMENT_BOUNDS '+moved.bounds);
+ if(board.collisions.some(c=>c.verdict==='FAIL'&&c.pair.some(a=>JSON.stringify(a)===key)))fail('PLACEMENT_COLLISION');
+ return p
+}
+async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,startUm){
+ const old=selectedProject(view,id),next=railMoveCandidate(old,boardId,placementKey,targetRail,startUm);
+ if(JSON.stringify(old)===JSON.stringify(next)){
+  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
+  return {head:view.head}
+ }
+ return replaceProject(api,view,id,next)
 }
 async function saveLayout(api,view,id,value){
  const p=selectedProject(view,id);
@@ -173,4 +201,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,railMoveCandidate,moveRailPlacement,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

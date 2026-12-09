@@ -42,3 +42,15 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/inventory-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4c.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-mount-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-mount-browser.py"
