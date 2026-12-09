@@ -6,8 +6,8 @@ const reject=code=>{throw Error(code)};
 const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
 // Read-only layout of an already admitted document. Addresses are arrays;
 // layout coordinates are transient screen coordinates, not physical geometry.
-function electricalProjection(project,positions=new Map(),manualPaths=new Map()){
- const modules=[],ports=new Map(),edges=[],used=new Set();
+function electricalCards(project,positions){
+ const modules=[],ports=new Map(),used=new Set();
  const coordinate=n=>Number.isSafeInteger(n)&&n>=12;
  let defaultY=12,right=440,bottom=12;
  function visit(nodes,path){
@@ -31,7 +31,10 @@ function electricalProjection(project,positions=new Map(),manualPaths=new Map())
  const boxes=modules.map(m=>({x:m.x,y:m.y,w:m.width,h:m.height}));
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)
   if(geometry.overlapCard(boxes[i],boxes[j],12))throw Error('LAYOUT_OVERLAP');
- let far=right,low=bottom;
+ return {modules,ports,boxes,right,bottom}
+}
+function electricalRoutes(project,{modules,ports,boxes,right,bottom},manualPaths){
+ const edges=[];let far=right,low=bottom;
  for(const id of Object.keys(project.connections).sort()){
   const ends=project.connections[id].ends,a=ports.get(JSON.stringify(ends[0])),b=ports.get(JSON.stringify(ends[1]));
   if(!a||!b)throw Error('PROJECTION_REFERENCE '+JSON.stringify(id));
@@ -52,7 +55,9 @@ function electricalProjection(project,positions=new Map(),manualPaths=new Map())
  const width=Math.max(520,right+40,far+30),height=Math.max(120,low+12);
  if(!Number.isSafeInteger(Math.ceil(width))||!Number.isSafeInteger(Math.ceil(height)))throw Error('LAYOUT_COORDINATE');
  return {modules,edges,width:Math.ceil(width),height:Math.ceil(height),right}
-
+}
+function electricalProjection(project,positions=new Map(),manualPaths=new Map()){
+ return electricalRoutes(project,electricalCards(project,positions),manualPaths)
 }
 function validScreenPath(path,a,b,boxes){
  return !!path&&path.length>=2&&path.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0)
@@ -90,35 +95,32 @@ function connectionColor(id,colors=new Map()){
  return connectionPalette[hash%connectionPalette.length]
 }
 function layoutState(document){
-  const engineering=document,layout=document.layout;
-  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),projection:electricalProjection(engineering)};
+  const layout=document.layout;
+  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),projection:electricalProjection(document)};
   shape(layout,['positions','routes'],['colors','network']);
   const positions=new Map(dict(layout.positions)),routes=new Map(dict(layout.routes));
   const colors=own(layout,'colors')?new Map(dict(layout.colors)):new Map();
   if(own(layout,'colors')&&!colors.size)reject('LAYOUT_COLORS_EMPTY');
   if(!positions.size&&!routes.size&&!colors.size&&!own(layout,'network'))reject('LAYOUT_EMPTY');
   for(const [id,color] of colors){
-   if(!own(engineering.connections,id))reject('LAYOUT_COLOR_REFERENCE '+id);
+   if(!own(document.connections,id))reject('LAYOUT_COLOR_REFERENCE '+id);
    if(!isConnectionColor(color))reject('LAYOUT_COLOR '+id)
   }
   for(const [key,p] of positions)
    if(!point(p,n=>Number.isSafeInteger(n)&&n>=12))reject('LAYOUT_POSITION '+key);
-  // Compute endpoint positions without requiring a successful automatic route.
-  // This is a temporary input to the pure geometry function, not an engineering
-  // document submitted to the gate and not a stored second representation.
-  const cards=electricalProjection({...engineering,connections:{}},positions);
-  const ports=new Map(cards.modules.flatMap(m=>m.ports).map(p=>[JSON.stringify(p.address),[p.x,p.y]]));
+  // Compute card and port geometry once; reuse it for routing.
+  const cards=electricalCards(document,positions);
   const manualPaths=new Map();
   for(const [id,bends] of routes){
-   if(!own(engineering.connections,id))reject('LAYOUT_CONNECTION_REFERENCE '+id);
+   if(!own(document.connections,id))reject('LAYOUT_CONNECTION_REFERENCE '+id);
    if(!Array.isArray(bends)||bends.length>254||!bends.every(p=>point(p,n=>Number.isFinite(n)&&n>=0&&n<=51000)))reject('LAYOUT_ROUTE_POINTS '+id);
-   const [a,b]=engineering.connections[id].ends.map(e=>ports.get(JSON.stringify(e)));
+   const [a,b]=document.connections[id].ends.map(e=>{const p=cards.ports.get(JSON.stringify(e));return p?[p.x,p.y]:undefined});
    const path=[a,...bends,b];
    if(!path.every(p=>point(p,n=>Number.isFinite(n)&&n>=0&&n<=51000)))reject('LAYOUT_ROUTE_POINTS '+id);
    if(path.some((p,i)=>i>0&&p[0]===path[i-1][0]&&p[1]===path[i-1][1]))reject('LAYOUT_DEGENERATE '+id);
    manualPaths.set(id,path)
   }
-  const projection=electricalProjection(engineering,positions,manualPaths);
+  const projection=electricalRoutes(document,cards,manualPaths);
   for(const [id,path] of manualPaths){
    const edge=projection.edges.find(e=>e.id===id);
    // Unlike interactive temporary preferences, persisted data must not

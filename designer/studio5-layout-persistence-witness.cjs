@@ -44,6 +44,10 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const candidate={...clone(p),layout};
  const baseline=JSON.stringify(candidate),admitted=admit(candidate);
  const state=gate.layoutState(candidate);
+ // A read counter is a native witness only; layout must traverse cards once.
+ let nodeReads=0;
+ const measured=new Proxy(candidate,{get(target,key,receiver){if(key==='nodes')nodeReads++;return Reflect.get(target,key,receiver)}});
+ eq(gate.layoutState(measured),state);assert.equal(nodeReads,1);
  eq(gate.layoutValue(state.positions,state.manualPaths,state.colors),layout);
  assert.equal(gate.connectionColor('E1',state.colors),'#123abc');
  eq(admitted.engineering,p);
