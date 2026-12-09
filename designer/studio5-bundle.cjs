@@ -13,7 +13,33 @@ const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
  const core=fs.readFileSync(path.join(platform,'src/core.js'),'utf8'),end=core.lastIndexOf('\nexport {');
  assert.ok(end>0&&/^export \{[^}]+\};\s*$/.test(core.slice(end+1)),'Unexpected platform export boundary');
- const platformSource=core.slice(0,end);
+ // Select the original /5 JSON declarations, not the database engine.
+ // The release commit/tree are pinned by studio5-build.cjs; markers fail closed.
+ function span(from,to){
+  const a=core.indexOf(from),b=core.indexOf(to);
+  assert.ok(a>=0&&b>a&&core.indexOf(from,a+from.length)<0,'Unexpected /5 JSON source boundary '+from);
+  return core.slice(a,b)
+ }
+ const platformSource=[
+  span("const VERSION='HTML_DBMS/5'","const encoder="),
+  span('const LIMITS=','const units='),
+  span('function spend(','function temporary('),
+  span('const own =','function sizeCheck('),
+  span('function quotedBytes(','function cloneMeasured('),
+  span('function classify(','function strictBytes(')
+ ].join('\n');
+ assert.ok(!/\b(?:newStore|patchModel|compress|openDatabase|crypto)\b/.test(platformSource),'Non-JSON platform code in subject runtime');
+ // Compare the extracted exact declarations against the pinned native module.
+ const native=require(path.join(platform,'src/core-node.cjs')),probe={exports:{}};
+ new Function('module',platformSource+'\nmodule.exports={assertJson,parseJson};')(probe);
+ function result(fn){try{return {value:fn()}}catch(e){return {code:e.code,message:e.message}}}
+ for(const raw of ['{"a":1,"__proto__":{}}','{"a":1,"a":2}','{"a":1,"\\u0061":2}','-0','1e400','1e-400','9007199254740993','[1,null,"текст"]','{"x":','"\\ud800"']){
+  assert.deepEqual(result(()=>probe.exports.parseJson(raw)),result(()=>native.parseJson(raw)))
+ }
+ for(const v of [null,{},[1,null],{x:undefined},NaN,-0,9007199254740992,Array(2),Object.create(null)]){
+  assert.deepEqual(result(()=>probe.exports.assertJson(v)),result(()=>native.assertJson(v)))
+ }
+ console.log('S6 /5 JSON-only subject runtime bytes='+Buffer.byteLength(platformSource)+' of '+Buffer.byteLength(core));
  const factories=[[runtime,platformSource+'\nmodule.exports=Object.freeze({assertJson,parseJson,digestSha256(){throw Error("BROWSER_DIGEST_UNAVAILABLE")}});']];
  for(const id of ids){
   const source=fs.readFileSync(path.join(root,id),'utf8'),guard=source.lastIndexOf('if(require.main===module)');
