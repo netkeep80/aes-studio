@@ -43,7 +43,7 @@ function validate(m,runtime){
    values.set(c,{earth,between})
   }
   for(const [c,v] of dict(bag(s.cableVoltages))){get(m.cables,c);admitVoltage(key(['cable',c]),v)}
-  for(const [c,v] of dict(runtime.internalVoltages?.get(id)??{})){
+  for(const [c,v] of dict(runtime.internalVoltages?.has(id)?runtime.internalVoltages.get(id):{})){
    const address=addressSegments(c);if(address[0]!=='internalCable')fail('VOLTAGE_TARGET');admitVoltage(key(address),v)
   }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
