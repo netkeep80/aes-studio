@@ -148,7 +148,7 @@ function validatedPhysical(p){
  for(const [,s] of dict(p.scenarios))for(const [,v] of entries(s.conditions))
   if(v.target[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,v.target,v);
  const subjects=validateMarkings(p,inventory);
- return {geometry:physical.geometry,markingChoices:[...subjects].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,x])=>({
+ return {geometry:physical.geometry,inventory,markingChoices:[...subjects].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,x])=>({
   address:clone(x.address),type:x.type,assignment:x.assignment??null,marking:own(p.physical.markings??{},k)?clone(p.physical.markings[k]):null
  }))}
 }
