@@ -33,7 +33,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-02',()=>{assert.deepEqual(value(),p);assert.deepEqual(root().projects.P2,F);assert.deepEqual(root().library,library)});
  const w={core:['C1','p'],ends:[['K1','t'],['H1','t']]},c={type:'DC2',lengthM:12};
  const physical={places:{B:{kind:'building'}},rails:{},placements:{},cableRoutes:{C1:{frame:'B',pointsMm:[[0,0,0],[3000,0,0],[3000,4000,0]]}}};
- const scenario={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{S:{terminal:['K1','t'],value:16000},H:{terminal:['H1','t'],value:-16000}},voltages:{},conditions:{C1:{target:['cable','C1'],ambientC:30,installation:'tray',groupedCables:1}}};
+ const scenario={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{S:{terminal:['K1','t'],value:16000},H:{terminal:['H1','t'],value:-16000}},voltages:{},conditions:{'/cable/C1':{ambientC:30,installation:'tray',groupedCables:1}}};
  const wired=await commit([{op:'add',path:ptr+'/cables/C1',value:c},{op:'add',path:ptr+'/conductors/W1',value:w},{op:'replace',path:ptr+'/physical',value:physical},{op:'replace',path:ptr+'/scenarios/M1',value:scenario}]);
  test('S2-03',()=>{const r=run(value());assert.deepEqual(r.relations.E1.wires,[['external','W1']]);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.reverse[ref('external','W1')],['E1']);assert.equal(r.checks[ref('core','C1','p')].current.value,16);assert.equal(r.checks[ref('core','C1','n')].current.verdict,'UNKNOWN');assert.equal(r.lengths.C1,7);assert.equal(value().cables.C1.lengthM,12)});
  await commit([{op:'replace',path:ptr+'/nodes/K1/label',value:'Новое имя'},{op:'add',path:ptr+'/nodes/K2',value:{type:'T'}}]);
