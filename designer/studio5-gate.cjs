@@ -1,7 +1,7 @@
 'use strict';
 // Shared subject boundary: native and browser use this exact implementation.
 const db=require('../research/multiproject/subject-runtime.cjs');
-const {validateProject}=require('../research/multiproject/physical-rating-witness.cjs');
+const {validateProject,validatedGeometry}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const pointer=id=>'/projects/'+id.replace(/~/g,'~0').replace(/\//g,'~1');
@@ -16,6 +16,22 @@ function admitProject(project){
  validateProject(engineering);
  if(own(project,'layout'))layout.layoutState(project);
  return true
+}
+// Read-only local projection. All physical facts and diagnostics come from S4.
+function physicalBoards(project){
+ const engineering=engineeringProject(project),g=validatedGeometry(engineering);
+ if(own(project,'layout'))layout.layoutState(project);
+ const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
+ return Object.keys(engineering.physical.places).sort().filter(id=>engineering.physical.places[id].kind==='board').map(id=>{
+  const frame=g.places[id],direct=x=>key(x.parent)===key(frame.address);
+  const nodes=ordered(g.nodes).filter(direct),rails=ordered(g.rails).filter(direct);
+  const addresses=new Set(nodes.map(x=>key(x.address)));
+  const collisions=Object.keys(g.collisions).sort().flatMap(k=>{
+   const pair=JSON.parse(k);
+   return pair.every(a=>addresses.has(key(a)))?[{pair,verdict:g.collisions[k]}]:[]
+  });
+  return {id,frame,nodes,rails,collisions}
+ })
 }
 async function saveLayout(api,view,id,value){
  const p=selectedProject(view,id);
@@ -157,4 +173,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

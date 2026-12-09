@@ -15,6 +15,24 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
   return {engineering:gate.engineeringProject(document),projection:gate.layoutState(document).projection}
  }
  const p=fixture(),initial=electricalProjection(p),first=initial.modules[0];
+ // S6-C4b: expected local coordinates are independent of the SVG and electrical layout.
+ const beforePhysical=JSON.stringify(p),boards=gate.physicalBoards(p);
+ eq(boards.map(b=>b.id),['DB']);
+ const board=boards[0],findNode=a=>board.nodes.find(n=>JSON.stringify(n.address)===JSON.stringify(a));
+ eq(board.frame.sizeUm,['400000','300000','200000']);
+ eq(board.rails.map(x=>x.address),[['rail','R1']]);
+ eq(board.rails[0].originUm,['10000','30000','20000']);
+ eq(findNode(['node','P','M']).originUm,['10000','30000','20000']);
+ eq(findNode(['node','P','N']).originUm,['45000','30000','20000']);
+ eq(findNode(['node','P']).originUm,null);
+ eq(findNode(['node','P','M']).sizeUm,['35000','90000','70000']);
+ assert(board.collisions.some(x=>x.verdict==='PASS'&&x.pair.some(a=>JSON.stringify(a)==='["node","P","M"]')&&x.pair.some(a=>JSON.stringify(a)==='["node","P","N"]')));
+ eq(JSON.stringify(p),beforePhysical);
+ eq(gate.physicalBoards({...p,layout:{positions:{},routes:{},colors:{E1:'#123abc'}}}),boards);
+ eq(gate.physicalBoards(gate.emptyProject('Пустой')),[]);
+ const unknownBoard=clone(p);unknownBoard.physical.places.DB.sizeUm=null;
+ eq(gate.physicalBoards(unknownBoard)[0].frame.sizeUm,null);
+ console.log('S6-C4b physical projection PASS');
  const nested=initial.modules.find(m=>m.address.length>=3);
  assert(nested);
  const positions=Object.fromEntries([[JSON.stringify(first.address),[first.x+80,first.y]],[JSON.stringify(nested.address),[nested.x+20,nested.y]]]);

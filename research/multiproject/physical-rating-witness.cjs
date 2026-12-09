@@ -111,12 +111,13 @@ function terminalSection(p,physical,index,a,env){
 // Structural validity is not electrical acceptability. Validate the complete
 // carrier (including unused definitions and observations in every scenario)
 // without claiming any actual mode, certificate or selected equipment.
-function validateProject(p){
+function validatedGeometry(p){
  const q=project(p),physical=validateElectrical(q,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
  for(const [,s] of dict(p.scenarios))for(const [,v] of entries(s.conditions))
   if(v.target[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,v.target,v);
- return true
+ return physical.geometry
 }
+function validateProject(p){validatedGeometry(p);return true}
 function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
  const q=project(p),s=get(p.scenarios,scenario),results=[];
  let inv,index;
@@ -167,4 +168,4 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  const verdicts=results.map(w=>w.verdict);
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
 }
-module.exports={assessProject,validateProject};
+module.exports={assessProject,validateProject,validatedGeometry};

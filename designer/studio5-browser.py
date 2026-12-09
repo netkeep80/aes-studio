@@ -32,6 +32,18 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P1")
     expect(frame.locator("#studio-document")).to_contain_text('"lengthM": 12')
     assert page.locator("#head").input_value() == initial
+    # S6-C4b: actual SVG and explicit unknowns, no transaction.
+    frame.locator("#studio-physical summary").click()
+    expect(frame.locator("#studio-board")).to_have_value("DB")
+    expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
+    expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
+    expect(frame.locator("#studio-board-list")).to_contain_text('["node","P"]; положение: неизвестно')
+    expect(frame.locator("#studio-board-info")).to_contain_text("400000 × 300000 × 200000 мкм")
+    select.select_option("P/2~x")
+    expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
+    select.select_option("P1")
+    frame.locator("#studio-physical summary").click()
+    assert page.locator("#head").input_value() == initial
     name = frame.locator("#studio-name")
     name.fill("Принятая правка")
     select.select_option("__proto__")
