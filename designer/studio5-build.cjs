@@ -1,5 +1,5 @@
 'use strict';
-// A separate acceptance artifact of the target entry, not a second published product.
+// The single published Studio artifact: target entry in the exact released /5 host.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process'),{createHash}=require('node:crypto');
 const platform=path.resolve(process.argv[2]),output=path.resolve(process.argv[3]),version=process.argv[4],db=require(path.join(platform,'src/core-node.cjs'));
 const git=(...args)=>execFileSync('git',['-C',platform,...args],{encoding:'utf8'}).trim();

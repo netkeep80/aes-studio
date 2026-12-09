@@ -1,60 +1,24 @@
 format: repo-guard/requirement-v1
 id: ST-ARCH-01
-normative: "### ST-ARCH-01 — Сохранение работоспособности архивного редактора\n\nПри открытии проекта в архивной версии 2.2.0 пользователь должен иметь возможность выполнять операции, предусмотренные контрольной поставкой: редактировать электрические связи и размещение оборудования, получать ведомость и расчёты, сохранять и повторно открывать проект. Допустимые операции и их результаты определяются исходной поставкой, зафиксированной в задаче #1, а не новым форматом Studio. Критерий приёмки: на одном синтетическом проекте совпадают модель, расчётные результаты и пять представлений; повторное открытие экспортированного JSON и автономного HTML восстанавливает модель. Не требуется поддерживать архивный формат в последующей версии продукта."
+normative: "### ST-ARCH-01 — Отсутствие архивного редактора в активном продукте\n\nИсторическая Studio 2.2.0 остаётся только в неизменяемой истории Git. Активная поставка содержит единственный целевой редактор /5. Старый код, ресурсы, сборочные ветки, тесты исключительно старой схемы и преобразователи несовместимых форматов удаляются из текущего дерева. Общий полезный алгоритмический код допустим при единственной реализации и использовании целевым редактором. Источник: https://github.com/netkeep80/aes-studio/issues/2#issuecomment-7556023524.\n\nКритерий приёмки: из точного дерева собирается единственный целевой HTML; отсутствуют активные исходники и сборочные точки AES/2, /4 и их отдельная тестовая матрица. Целевые проверки инженерной модели, редактора, истории, переноса и автономности не ослаблены. Известные незавершённые функции не объявляются реализованными при удалении архивного носителя."
 lifecycle:
-  accepted: false
+  accepted: true
   current: false
   published: false
 relations:
-  - predicates: [implemented_by]
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/model.js"
-  - predicates: [implemented_by]
+      path: "docs/requirements/CONCEPT.md"
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/engineering.js"
-  - predicates: [implemented_by]
+      path: "README.md"
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/editor.js"
-  - predicates: [implemented_by]
+      path: "designer/README.md"
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/design.css"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/diagram.js"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/ortho.js"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/overview.js"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/physical-ui.js"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/wiring.js"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/vendor/html_dbms-core.js"
-  - predicates: [verified_by]
-    target:
-      kind: artifact
-      path: "designer/physical.test.cjs"
-  - predicates: [verified_by]
-    target:
-      kind: artifact
-      path: "designer/smoke.py"
-  - predicates: [verified_by]
-    target:
-      kind: artifact
-      path: "designer/diagram_smoke.py"
+      path: ".github/workflows/pages.yml"
