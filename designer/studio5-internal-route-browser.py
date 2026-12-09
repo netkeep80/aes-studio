@@ -8,21 +8,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     browser=pw.chromium.launch(executable_path=chrome)
     ctx=browser.new_context(accept_downloads=True,offline=True,viewport={"width":1800,"height":1200})
     page=ctx.new_page()
-    errors=[]
+    errors=[];dialogs=[]
+    def on_dialog(d):
+        dialogs.append(d.message)
+        if d.message.startswith("Запустить JavaScript приложения"):
+            d.accept()
+        else:
+            d.dismiss()
+    page.on("dialog",on_dialog)
     page.on("pageerror",lambda e:errors.append(str(e)))
     def launch(path):
         page.goto(path.as_uri())
         page.wait_for_function("document.getElementById('head').value.length===64")
-        page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
         page.locator("#launch-entry").click()
         return page.frame_locator("#entry-area iframe")
     def head(): return page.locator("#head").input_value()
     def confirm(previous):
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+        candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
+        assert candidate!=previous,(candidate,previous)
         page.locator("#tx-confirm").click()
-        expect(page.locator("#head")).not_to_have_value(previous,timeout=20000)
-        expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
-        expect(page.locator("#tx-preview")).not_to_be_visible()
+        try:
+            expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
+            expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+            expect(page.locator("#tx-preview")).not_to_be_visible()
+        except AssertionError as exc:
+            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible()})) from exc
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
