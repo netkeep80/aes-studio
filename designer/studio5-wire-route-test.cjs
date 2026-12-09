@@ -1,0 +1,60 @@
+'use strict';
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
+const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
+function setup(){
+ const p=fixture();
+ p.nodes.T1={type:'Pin'};p.nodes.T2={type:'Pin'};
+ p.physical.placements.T1={node:['T1'],place:'DB',originUm:[200000,150000,20000]};
+ p.physical.placements.T2={node:['T2'],place:'DB',originUm:[300000,200000,40000]};
+ p.conductors.WRoute={type:'Cu4',ends:[['T1','p'],['T2','n']],lengthM:0.5};
+ p.connections.Trace={ends:[['T1','p'],['T2','n']]};
+ return p
+}
+(async()=>{
+ const p=setup(),original=clone(p),auto=[[200,150,20],[300,150,20],[300,201,20],[300,201,40]],manual=[[200,150,20],[200,220,20],[300,220,20],[300,201,20],[300,201,40]];
+ gate.admitProject(p);
+ const board=gate.physicalBoards(p).find(b=>b.id==='DB');assert(board.wireChoices.some(w=>w.id==='WRoute'));assert(!board.wireChoices.some(w=>w.id==='WP0'||w.id==='W'));
+ eq(gate.autoWireRoute(p,'DB','WRoute'),auto);eq(p,original);
+ const a=gate.wireRouteCandidate(p,'DB','WRoute',auto),expected=clone(p);
+ expected.physical.conductorRoutes={...(expected.physical.conductorRoutes??{}),WRoute:{frame:'DB',pointsMm:auto}};eq(a,expected);
+ const d=gate.physicalBoards(a).find(b=>b.id==='DB').routes.find(x=>x.id==='WRoute');
+ eq([d.bounds,d.endpoints,d.geometricLengthUm,d.declaredLengthM],['PASS','PASS','171000',0.5]);
+ console.log('S6C4EA-01 exact automatic draft, physical ownership, exact route and independent length PASS');
+ const b=gate.wireRouteCandidate(a,'DB','WRoute',manual);expected.physical.conductorRoutes.WRoute.pointsMm=manual;eq(b,expected);
+ eq(gate.physicalBoards(b).find(b=>b.id==='DB').routes.find(x=>x.id==='WRoute').geometricLengthUm,'209000');
+ eq(gate.wireRouteCandidate(b,'DB','WRoute',manual),b);eq(p,original);
+ const local=clone(p);delete local.physical.places.R.originUm;gate.admitProject(local);
+ assert.throws(()=>gate.autoWireRoute(local,'DB','WRoute'),/ROUTE_COORDINATES_UNKNOWN/);
+ gate.wireRouteCandidate(local,'DB','WRoute',manual);
+ console.log('S6C4EA-02 manual detour, no-op, local evidence without world coordinates PASS');
+ const bad=(...args)=>assert.throws(()=>gate.wireRouteCandidate(p,...args));
+ bad('DB','WRoute',[[200,150,20],[300,201,40]]);
+ bad('DB','WRoute',[[200,150,20],[200,150,20]]);
+ bad('DB','WRoute',[[200,150,20],[200,150.5,20]]);
+ bad('DB','WRoute',[[200,150,20],[-1,150,20]]);
+ bad('DB','WRoute',[[200,150,20],[401,150,20],[401,201,20],[300,201,20],[300,201,40]]);
+ bad('DB','WRoute',[[200,150,20],[300,150,20]]);
+ bad('R','WRoute',auto);bad('DB','WP0',auto);bad('DB','W',auto);bad('DB','missing',auto);
+ const other=clone(a);other.physical.conductorRoutes.WRoute={frame:'R',pointsMm:[[300,250,1020],[400,250,1020],[400,301,1020],[400,301,1040]]};
+ assert.throws(()=>gate.wireRouteCandidate(other,'DB','WRoute',auto),/ROUTE_OTHER_FRAME/);
+ const nonmm=clone(p);nonmm.moduleTypes.Pin.terminals.n.pointUm=[0,1001,0];assert.throws(()=>gate.autoWireRoute(nonmm,'DB','WRoute'),/ROUTE_MM_EXACT/);
+ eq(p,original);
+ console.log('S6C4EA-03 twelve refusals, exact mm and no mutation PASS');
+ const root={entry:null,settings:{display:'synthetic'},library:{},projects:{P1:p,Peer:clone(p)}},store=db.newStore(),gen=await db.genesis(store,root,{publish:true});db.commit(store,gen.stage);
+ let head=gen.head,calls=0,cancel=true;
+ const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const r=await db.preparePatch(store,head,ops);if(cancel)throw Error('CANCEL');head=db.commit(store,r.stage);return {head}}};
+ const view=await gate.readView(api),snapshot=db.snapshot(store);
+ await assert.rejects(gate.changeWireRoute(api,view,'P1','DB','WRoute',auto),/CANCEL/);
+ eq(head,gen.head);eq(db.snapshot(store),snapshot);cancel=false;
+ await gate.changeWireRoute(api,view,'P1','DB','WRoute',auto);
+ await assert.rejects(gate.changeWireRoute(api,view,'P1','DB','WRoute',manual),/STALE_PROJECT_VIEW/);
+ await gate.changeWireRoute(api,await gate.readView(api),'P1','DB','WRoute',manual);
+ const current=await gate.readView(api),after=clone(root);after.projects.P1=b;
+ eq(db.readState(store,head),after);
+ eq(await gate.changeWireRoute(api,current,'P1','DB','WRoute',manual),{head});eq(calls,3);
+ const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
+ eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);
+ console.log('S6C4EA-04 real transaction, cancel, stale, no-op, isolation and history PASS');
+ console.log('S6-C4e-A native wire route 4/4 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});

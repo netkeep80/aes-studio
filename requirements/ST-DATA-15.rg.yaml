@@ -198,3 +198,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-placement-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4e-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-wire-route-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-wire-route-browser.py"

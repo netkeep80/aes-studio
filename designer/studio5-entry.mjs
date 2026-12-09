@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4d-B · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-A · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -86,7 +86,12 @@ export async function main(db,mount){
  structureInfo.setAttribute('role','status');
  structureForm.append(structureLegend,labelled('Операция',structureMode),structureMode,labelled('Вид',structureKind),structureKind,labelled('Существующий объект',structureExisting),structureExisting,el('br'),labelled('Ключ',structureKey),structureKey,labelled('Родитель',structureParent),structureParent,el('br'),labelled('Начало, мкм',structureOrigin),structureOrigin,labelled('Размеры / длина, мкм',structureSize),structureSize,structureApply,structureInfo);
  structure.append(structureTitle,structureForm,el('p',null,'Три целых числа через запятую, для рейки — одна длина. Ключ и родитель при редактировании сохраняются. Новые известные нарушения геометрии отклоняются; UNKNOWN не является допуском.'));
- physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,mountTools,boardList,structure);
+ const routeTools=el('details','studio-wire-routes'),routeTitle=el('summary',null,'Физические трассы проводников');
+ const routeSelect=el('select','studio-wire-route'),routePoints=el('textarea','studio-wire-points'),routeAuto=el('button','studio-wire-auto','Автоматический кандидат'),routeApply=el('button','studio-wire-apply','Применить трассу'),routeInfo=el('p','studio-wire-info');
+ routePoints.rows=4;routePoints.cols=36;routePoints.placeholder='X, Y, Z — одна точка в строке';
+ routeInfo.setAttribute('role','status');
+ routeTools.append(routeTitle,labelled('Отдельный проводник',routeSelect),routeSelect,el('br'),labelled('Вершины, мм',routePoints),routePoints,el('br'),routeAuto,routeApply,routeInfo,el('p',null,'Осевые сегменты XYZ. Штриховая линия — черновик. Автокандидат X→Y→Z не проверяет препятствия и радиусы изгиба. Длина и электрические концы не переписываются.'));
+ physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
@@ -105,7 +110,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null;
+ let boards=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[];
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
   const p=selected(),kind=structureKind.value,group=structureGroup();
@@ -270,19 +275,71 @@ export async function main(db,mount){
   const n=activeMount(),from=boardSelect.value;
   return commit(()=>gate.changePlacement(db,view,id,'remove',from,n.placementKey,null,null))
  };
+ function routeDraft(){
+  const lines=routePoints.value.trim().split(/\r?\n/);
+  const pts=lines.map(s=>readStructureVector(s,3,false));
+  return pts.length>=2&&pts.every(Boolean)&&pts.slice(1).every((p,i)=>p.filter((x,j)=>x!==pts[i][j]).length===1)?pts:null
+ }
+ function routeControls(){
+  const blocked=busy||!selected()||pending()||!physicalView.open||!routeTools.open;
+  const wire=wireChoices.find(w=>w.id===routeSelect.value);
+  routeSelect.disabled=blocked||!wireChoices.length;
+  routePoints.disabled=routeAuto.disabled=blocked||!wire;
+  routeApply.disabled=blocked||!wire||!routeDraft()
+ }
+ function routePolylineSvg(points,attrs){
+  return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none',...attrs})
+ }
+ function routePreview(){
+  routeGhost?.remove();routeGhost=null;
+  const pts=routeDraft();
+  if(pts&&routeScale!==null&&routeTools.open){
+   routeGhost=routePolylineSvg(pts,{'data-wire-draft':'true',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3'});
+   boardSvg.append(routeGhost)
+  }
+  routeControls()
+ }
+ function routeChoice(){
+  const w=wireChoices.find(x=>x.id===routeSelect.value);
+  routePoints.value=w?.pointsMm?.map(p=>p.join(', ')).join('\n')??'';
+  routeInfo.textContent=w?'Клеммы: '+JSON.stringify(w.ends)+'; черновик не записан.':'Выберите проводник с концами в данном щите.';
+  routePreview()
+ }
+ function resetRoutes(b){
+  routeGhost?.remove();routeGhost=null;routeScale=null;wireChoices=b?.wireChoices??[];
+  routeSelect.replaceChildren(option('','—'),...wireChoices.map(w=>option(w.id)));
+  routeChoice()
+ }
+ routeTools.ontoggle=()=>{routePreview()};
+ routeSelect.onchange=routeChoice;
+ routePoints.oninput=()=>{routeInfo.textContent='Ручной черновик; запись не выполнена.';routePreview()};
+ routeAuto.onclick=()=>{
+  if(routeAuto.disabled)return;
+  try{
+   const points=gate.autoWireRoute(selected(),boardSelect.value,routeSelect.value);
+   routePoints.value=points.map(p=>p.join(', ')).join('\n');
+   routeInfo.textContent='Автоматический черновик; запись не выполнена. Обход препятствий не проверен.'
+  }catch(e){routeInfo.textContent=String(e.message||e)}
+  routePreview()
+ };
+ routeApply.onclick=()=>{
+  if(routeApply.disabled||busy||pending())return;
+  const board=boardSelect.value,wire=routeSelect.value,points=routeDraft();
+  return commit(()=>gate.changeWireRoute(db,view,id,board,wire,points))
+ };
  const vector=v=>v===null?'неизвестно':v.join(' × ')+' мкм';
  function drawPhysical(){
   boardSvg.replaceChildren();boardList.replaceChildren();
   const b=boards.find(x=>x.id===boardSelect.value);
   boardSelect.disabled=!b;
-  resetMount(b);
+  resetMount(b);resetRoutes(b);
   if(!b){boardInfo.textContent='В выбранном проекте нет щитов';return}
   const frame=b.frame,known=frame.sizeUm!==null;
   boardInfo.textContent='Размеры щита: '+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
   const row=(text,attrs={})=>{const n=el('li',null,text);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);boardList.append(n)};
   let scale=null;
   if(known){
-   const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);
+   const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);routeScale=scale;
    boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,fill:'#fff',stroke:'#475569'}))
   }
   for(const x of b.rails){
@@ -303,6 +360,10 @@ export async function main(db,mount){
     if(Object.hasOwn(x,'placementKey')){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
    }
   }
+  for(const x of b.routes){
+   row('Трасса '+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints,{'data-physical-wire':x.id});
+   if(routeScale!==null)boardSvg.append(routePolylineSvg(x.pointsMm,{'data-board-wire':x.id,stroke:x.bounds==='FAIL'||x.endpoints==='FAIL'?'#b91c1c':'#2563eb','stroke-width':2}))
+  }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
   if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
   if(!b.nodes.length)row('Нет аппаратов, размещённых непосредственно в этом щите.');
@@ -310,13 +371,13 @@ export async function main(db,mount){
  function refreshPhysical(){
   const previous=preferredBoard??boardSelect.value;preferredBoard=null;boards=[];unplaced=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
   refreshStructure();
-  if(!physicalView.open){resetMount(null);return}
+  if(!physicalView.open){resetMount(null);resetRoutes(null);return}
   try{
    if(selected())({boards,unplaced}=gate.physicalView(selected()));
    for(const b of boards){const option=el('option',null,b.id);option.value=b.id;boardSelect.append(option)}
    if(boards.some(b=>b.id===previous))boardSelect.value=previous;
    drawPhysical()
-  }catch(e){boards=[];unplaced=[];boardSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null)}
+  }catch(e){boards=[];unplaced=[];boardSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null);resetRoutes(null)}
  }
  physicalView.ontoggle=refreshPhysical;boardSelect.onchange=drawPhysical;
  function graphControls(){
@@ -491,7 +552,7 @@ export async function main(db,mount){
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
-  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls();structureControls()
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls();structureControls();routeControls()
  }
  function show(){
   const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();controls()
