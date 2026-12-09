@@ -34,7 +34,7 @@ function physicalView(project){
   });
   return {id,frame,nodes,rails,collisions,...wireBoardView(engineering,g,id)}
  });
- return {boards,unplaced,owners:internalOwnerViews(engineering,g)}
+ return {boards,unplaced,owners:internalOwnerViews(engineering,g),commonPlaces:commonPlaceViews(engineering,g)}
 }
 function physicalBoards(project){return physicalView(project).boards}
 // A terminal belongs to a board by physical ancestry, not by electrical path prefix.
@@ -50,13 +50,13 @@ function terminalInBoard(g,address,board){
  }
  return false
 }
-function wireBoardView(p,g,board){
+function wireBoardView(p,g,board,common=false){
  const stored=p.physical.conductorRoutes??{},routes=[],wireChoices=[];
  for(const id of Object.keys(p.conductors).sort()){
   const w=p.conductors[id],route=own(stored,id)?stored[id]:null;
   if(own(w,'core'))continue;
   if(route?.frame===board)routes.push({id,pointsMm:clone(route.pointsMm),...g.routes[JSON.stringify(['external',id])],obstacles:wireObstacleVerdict(g,board,route.pointsMm)});
-  if((!route||route.frame===board)&&w.ends.every(a=>terminalInBoard(g,a,board)))
+  if((!route||route.frame===board)&&w.ends.every(a=>common?terminalInPlace(g,a,board):terminalInBoard(g,a,board)))
    wireChoices.push({id,ends:clone(w.ends),pointsMm:route?clone(route.pointsMm):null})
  }
  const cableChoices=[],storedCables=p.physical.cableRoutes;
@@ -83,6 +83,13 @@ function routePolyline(points){
 // Exact open-volume intersection. Touching a face is permitted in this
 // zero-clearance research profile, including at a terminal of the apparatus.
 function wireObstacles(g,board){
+ if(!Array.isArray(board)&&g.places?.[board]&&g.places[board].parent?.[0]!=='node'){
+  // For a room/building, include the apparatus envelopes in descendant
+  // places. Boards and rooms themselves are coordinate carriers, not solids.
+  const place=g.places[board];
+  const common=place.parent===null||place.parent[0]==='place'&&g.places[place.parent[1]]?.parent===null;
+  if(common)return commonObstacles(g,board)
+ }
  const frame=Array.isArray(board)?['node',...board]:['place',board];
  const boxes=[];let unknown=0;
  for(const n of Object.values(g.nodes)){
@@ -187,9 +194,9 @@ function cableContext(p,board,id){
  if(own(routes,id)&&routes[id].frame!==board)fail('ROUTE_OTHER_FRAME');
  return {g:validatedGeometry(engineeringProject(p)),routes}
 }
-function externalRouteCandidate(project,board,id,points,kind){
+function externalRouteCandidate(project,board,id,points,kind,common=false){
  const cable=kind==='cable';
- const {g,routes}=cable?cableContext(project,board,id):wireContext(project,board,id);
+ const {g,routes}=common?commonContext(project,board,id,kind):cable?cableContext(project,board,id):wireContext(project,board,id);
  const group=cable?'cableRoutes':'conductorRoutes',address=JSON.stringify([cable?'cable':'external',id]),expectedEnd=cable?'NOT_APPLICABLE':'PASS';
  db.assertJson(points);routePolyline(points);
  const p=clone(project),value={frame:board,pointsMm:clone(points)};
@@ -238,8 +245,8 @@ function autoCableRoute(project,board,id,ends){
  cableRouteCandidate(project,board,id,points);
  return points
 }
-async function changeExternalRoute(api,view,id,board,wire,points,kind){
- const old=selectedProject(view,id),next=externalRouteCandidate(old,board,wire,points,kind);
+async function changeExternalRoute(api,view,id,board,wire,points,kind,common=false){
+ const old=selectedProject(view,id),next=externalRouteCandidate(old,board,wire,points,kind,common);
  if(JSON.stringify(old)===JSON.stringify(next)){
   if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
   return {head:view.head}
@@ -248,6 +255,87 @@ async function changeExternalRoute(api,view,id,board,wire,points,kind){
 }
 function changeWireRoute(api,view,id,board,wire,points){return changeExternalRoute(api,view,id,board,wire,points,'wire')}
 function changeCableRoute(api,view,id,board,cable,points){return changeExternalRoute(api,view,id,board,cable,points,'cable')}
+// Common-place routes retain the exact existing external object and frame.
+// Parent chains are physical, not inferred from logical occurrence names.
+function frameByAddress(g,a){
+ if(!Array.isArray(a))return null;
+ return a[0]==='place'?g.places[a[1]]:a[0]==='node'?g.nodes[JSON.stringify(a.slice(1))]:null
+}
+function belongsToPlace(g,f,place){
+ while(f){
+  if(f.address[0]==='place'&&f.address[1]===place)return true;
+  f=frameByAddress(g,f.parent)
+ }
+ return false
+}
+function terminalInPlace(g,address,place){
+ return Array.isArray(address)&&address.length>=2&&belongsToPlace(g,g.nodes[JSON.stringify(address.slice(0,-1))],place)
+}
+// Use the local origin of every descendant frame, stopping before the
+// selected place origin. Rail-mounted node origins already include rail offset.
+function translateToPlace(g,f,place,point){
+ let v=point;
+ while(f){
+  if(f.address[0]==='place'&&f.address[1]===place)return v;
+  if(v!==null)v=f.originUm===null?null:v.map((x,i)=>x+BigInt(f.originUm[i]));
+  f=frameByAddress(g,f.parent)
+ }
+ fail('ROUTE_TERMINAL_PLACE')
+}
+function commonApparatus(g,place){
+ return Object.values(g.nodes).filter(n=>n.parent?.[0]==='place'&&belongsToPlace(g,n,place))
+}
+function commonObstacles(g,place){
+ const boxes=[];let unknown=0;
+ for(const n of commonApparatus(g,place)){
+  const lo=translateToPlace(g,n,place,[0n,0n,0n]);
+  if(lo===null||n.sizeUm===null){unknown++;continue}
+  boxes.push({lo,hi:n.sizeUm.map((x,i)=>lo[i]+BigInt(x))})
+ }
+ return {boxes,unknown}
+}
+function commonPlaceViews(p,g){
+ return Object.keys(p.physical.places).sort().filter(id=>['room','building'].includes(p.physical.places[id].kind)).map(id=>{
+  const frame=g.places[id],local=f=>({...f,originUm:translateToPlace(g,f,id,[0n,0n,0n])?.map(String)??null});
+  const places=Object.values(g.places).filter(f=>f.address[1]!==id&&belongsToPlace(g,f,id)).map(local);
+  return {id,kind:p.physical.places[id].kind,frame,places,nodes:commonApparatus(g,id).map(local),rails:[],collisions:[],...wireBoardView(p,g,id,true)}
+ })
+}
+function commonContext(p,place,id,kind){
+ admitProject(p);
+ if(typeof place!=='string'||!own(p.physical.places,place)||!['room','building'].includes(p.physical.places[place].kind))fail('ROUTE_PLACE');
+ if(!['wire','cable'].includes(kind))fail('ROUTE_TARGET');
+ const cable=kind==='cable',group=cable?p.cables:p.conductors;
+ if(typeof id!=='string'||!own(group,id)||!cable&&own(group[id],'core'))fail(cable?'ROUTE_CABLE':'ROUTE_WIRE');
+ const g=validatedGeometry(engineeringProject(p)),routes=cable?p.physical.cableRoutes:p.physical.conductorRoutes??{},w=group[id];
+ if(own(routes,id)&&routes[id].frame!==place)fail('ROUTE_OTHER_FRAME');
+ if(!cable&&!w.ends.every(a=>terminalInPlace(g,a,place)))fail('ROUTE_TERMINAL_PLACE');
+ return {g,routes,w}
+}
+function commonRouteCandidate(project,place,id,kind,points){return externalRouteCandidate(project,place,id,points,kind,true)}
+function autoCommonRoute(project,place,id,kind,shellEnds){
+ const {g,w}=commonContext(project,place,id,kind);
+ let ends;
+ if(kind==='wire'){
+  ends=w.ends.map(a=>{
+   const path=a.slice(0,-1),t=occurrenceType(project,path),point=t.terminals[a.at(-1)]?.pointUm;
+   if(!Array.isArray(point))fail('ROUTE_COORDINATES_UNKNOWN');
+   const local=translateToPlace(g,g.nodes[JSON.stringify(path)],place,point.map(BigInt));
+   if(local===null)fail('ROUTE_COORDINATES_UNKNOWN');
+   return local.map(n=>{
+    if(n<0n||n%1000n!==0n||n/1000n>BigInt(Number.MAX_SAFE_INTEGER))fail('ROUTE_MM_EXACT');
+    return Number(n/1000n)
+   })
+  })
+ }else{
+  db.assertJson(shellEnds);
+  if(!Array.isArray(shellEnds)||shellEnds.length!==2||shellEnds.some(p=>!Array.isArray(p)||p.length!==3||p.some(x=>!Number.isSafeInteger(x)||x<0)))fail('ROUTE_POINTS');
+  ends=shellEnds
+ }
+ const points=autoBoardPath(g,place,ends);
+ commonRouteCandidate(project,place,id,kind,points);return points
+}
+function changeCommonRoute(api,view,id,place,wire,kind,points){return changeExternalRoute(api,view,id,place,wire,points,kind,true)}
 // Internal routes are per occurrence, not per module type. The route-record
 // key and its target address have independent roles in the accepted S4 model.
 function occurrenceType(p,path){
@@ -606,4 +694,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

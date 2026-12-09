@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-C2 · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-C3 · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -93,9 +93,11 @@ export async function main(db,mount){
  const routeKind=el('select','studio-route-kind');routeKind.append(option('wire','Проводник'),option('cable','Кабель (оболочка)'));
  routeTools.append(routeTitle,labelled('Вид',routeKind),routeKind,labelled('Физический объект',routeSelect),routeSelect,el('br'),labelled('Вершины, мм',routePoints),routePoints,el('br'),routeAuto,routeApply,routeInfo,el('p',null,'Осевые сегменты XYZ. Штриховая линия — черновик; внутренние сегменты XY можно перетаскивать за линию. Известные объёмы аппаратов обходятся без технологического зазора; UNKNOWN не является допуском. Радиусы изгиба и монтажная доступность не проверяются. Длина и электрические концы не переписываются. Для кабеля первая и последняя точки черновика — выбранные пользователем концы оболочки, не клеммы жил.'));
  const physicalScope=el('select','studio-physical-scope'),ownerSelect=el('select','studio-route-owner'),ownerLabel=labelled('Вхождение владельца',ownerSelect);
- physicalScope.append(option('board','Щит'),option('owner','Внутренние трассы аппарата'));
+ const placeSelect=el('select','studio-route-place'),placeLabel=labelled('Помещение / здание',placeSelect);
+ placeLabel.hidden=placeSelect.hidden=true;
+ physicalScope.append(option('board','Щит'),option('owner','Внутренние трассы аппарата'),option('common','Помещение / здание'));
  ownerLabel.hidden=ownerSelect.hidden=true;
- physicalView.append(physicalTitle,labelled('Система координат',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools);
+ physicalView.append(physicalTitle,labelled('Система координат',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
@@ -114,7 +116,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],owners=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[],cableChoices=[],routeHandles=null,routeDrag=null;
+ let boards=[],owners=[],commonPlaces=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[],cableChoices=[],routeHandles=null,routeDrag=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
   const p=selected(),kind=structureKind.value,group=structureGroup();
@@ -197,7 +199,7 @@ export async function main(db,mount){
   return {mode:create?'create':'edit',key,node:n.address.slice(1),target}
  }
  function mountControls(){
-  const blocked=busy||!selected()||pending()||!physicalView.open||!boards.length||physicalScope.value==='owner';
+  const blocked=busy||!selected()||pending()||!physicalView.open||!boards.length||physicalScope.value!=='board';
   const create=mountMode.value==='create',free=mountKind.value==='free',n=create?newMount():activeMount();
   mountExistingRow.hidden=create;mountNewRow.hidden=!create;mountRailRow.hidden=free;mountFreeRow.hidden=!free;mountRemove.hidden=create;
   mountMode.disabled=blocked;mountSelect.disabled=blocked||create||!mountNodes.length;
@@ -289,12 +291,14 @@ export async function main(db,mount){
  }
  const routeChoices=()=>routeKind.value==='cable'?cableChoices:wireChoices;
  const internalMode=()=>physicalScope.value==='owner';
- const routeFrameId=()=>JSON.stringify([physicalScope.value,internalMode()?ownerSelect.value:boardSelect.value]);
+ const commonMode=()=>physicalScope.value==='common';
+ const routeFrameId=()=>JSON.stringify([physicalScope.value,internalMode()?ownerSelect.value:commonMode()?placeSelect.value:boardSelect.value]);
  function routeControls(){
   const blocked=busy||!selected()||pending()||!physicalView.open||!routeTools.open;
   const wire=routeChoices().find(w=>w.id===routeSelect.value);
   physicalScope.disabled=busy||!selected()||pending()||!physicalView.open;
   ownerSelect.disabled=physicalScope.disabled||!owners.length||!internalMode();
+  placeSelect.disabled=physicalScope.disabled||!commonPlaces.length||!commonMode();
   routeKind.disabled=blocked;
   routeSelect.disabled=blocked||!routeChoices().length;
   routePoints.disabled=blocked||!wire;
@@ -376,7 +380,7 @@ export async function main(db,mount){
   try{
    const input=routeInput();
    const shell=routeKind.value==='cable',ends=shell?[input[0],input.at(-1)]:null;
-   const points=internalMode()?gate.autoInternalRoute(selected(),JSON.parse(ownerSelect.value),routeSelect.value,shell?'internalCable':'internal',ends):shell?gate.autoCableRoute(selected(),boardSelect.value,routeSelect.value,ends):gate.autoWireRoute(selected(),boardSelect.value,routeSelect.value);
+   const points=internalMode()?gate.autoInternalRoute(selected(),JSON.parse(ownerSelect.value),routeSelect.value,shell?'internalCable':'internal',ends):commonMode()?gate.autoCommonRoute(selected(),placeSelect.value,routeSelect.value,shell?'cable':'wire',ends):shell?gate.autoCableRoute(selected(),boardSelect.value,routeSelect.value,ends):gate.autoWireRoute(selected(),boardSelect.value,routeSelect.value);
    routePoints.value=points.map(p=>p.join(', ')).join('\n');
    routeInfo.textContent='Автоматический черновик; запись не выполнена. Известные объёмы обойдены; UNKNOWN не является допуском.'
   }catch(e){routeInfo.textContent=String(e.message||e)}
@@ -389,25 +393,37 @@ export async function main(db,mount){
    const owner=JSON.parse(ownerSelect.value),kind=routeKind.value==='cable'?'internalCable':'internal';
    return commit(()=>gate.changeInternalRoute(db,view,id,owner,wire,kind,points))
   }
+  if(commonMode()){
+   const place=placeSelect.value,kind=routeKind.value;
+   return commit(()=>gate.changeCommonRoute(db,view,id,place,wire,kind,points))
+  }
   const change=routeKind.value==='cable'?gate.changeCableRoute:gate.changeWireRoute;
   return commit(()=>change(db,view,id,board,wire,points))
  };
  const vector=v=>v===null?'неизвестно':v.join(' × ')+' мкм';
  function drawPhysical(){
   boardSvg.replaceChildren();boardList.replaceChildren();
-  const inside=internalMode(),b=inside?owners.find(x=>x.id===ownerSelect.value):boards.find(x=>x.id===boardSelect.value);
-  boardSelect.hidden=boardLabel.hidden=mountTools.hidden=structure.hidden=inside;
+  const inside=internalMode(),common=commonMode(),local=!inside&&!common,b=inside?owners.find(x=>x.id===ownerSelect.value):common?commonPlaces.find(x=>x.id===placeSelect.value):boards.find(x=>x.id===boardSelect.value);
+  boardSelect.hidden=boardLabel.hidden=mountTools.hidden=structure.hidden=!local;
   ownerSelect.hidden=ownerLabel.hidden=!inside;
-  boardSelect.disabled=inside||!b;
-  resetMount(inside?null:b);resetRoutes(b);
-  if(!b){boardInfo.textContent=inside?'Нет аппаратов с внутренними проводниками или кабелями.':'В выбранном проекте нет щитов';routeControls();return}
+  placeSelect.hidden=placeLabel.hidden=!common;
+  boardSelect.disabled=!local||!b;
+  resetMount(local?b:null);resetRoutes(b);
+  if(!b){boardInfo.textContent=inside?'Нет аппаратов с внутренними проводниками или кабелями.':common?'В проекте нет помещений и зданий.':'В выбранном проекте нет щитов';routeControls();return}
   const frame=b.frame,known=frame.sizeUm!==null;
-  boardInfo.textContent=(inside?'Вхождение '+b.id+'; размеры владельца: ':'Размеры щита: ')+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
+  boardInfo.textContent=(inside?'Вхождение '+b.id+'; размеры владельца: ':common?'Место '+JSON.stringify(b.id)+'; размеры: ':'Размеры щита: ')+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
   const row=(text,attrs={})=>{const n=el('li',null,text);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);boardList.append(n)};
   let scale=null;
   if(known){
    const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);routeScale=scale;
    boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,fill:'#fff',stroke:'#475569'}))
+  }
+  for(const x of b.places??[]){
+   const id=portKey(x.address);row('Место '+id+'; положение: '+vector(x.originUm)+'; размеры: '+vector(x.sizeUm),{'data-common-place':id});
+   if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
+    const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
+    boardSvg.append(svg('rect',{'data-common-frame':id,x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale,fill:'none',stroke:'#64748b','stroke-dasharray':'4 3'}))
+   }
   }
   for(const x of b.rails){
    const id=portKey(x.address);
@@ -424,7 +440,7 @@ export async function main(db,mount){
     const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
     const box={x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale};
     const g=svg('g',{'data-board-node':id});g.append(svg('rect',{...box,fill:'#e2e8f0',stroke:x.bounds==='FAIL'?'#b91c1c':'#475569'}),svg('title',{},id));boardSvg.append(g);
-    if(!inside&&Object.hasOwn(x,'placementKey')){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
+    if(local&&Object.hasOwn(x,'placementKey')){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
    }
   }
   for(const x of b.routes){
@@ -433,22 +449,24 @@ export async function main(db,mount){
   }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
   if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
-  if(!b.nodes.length)row(inside?'Нет непосредственно размещённых внутренних частей.':'Нет аппаратов, размещённых непосредственно в этом щите.');
+  if(!b.nodes.length)row(inside?'Нет непосредственно размещённых внутренних частей.':common?'Нет размещённых аппаратов в выбранном месте и его местах-потомках.':'Нет аппаратов, размещённых непосредственно в этом щите.');
  }
  function refreshPhysical(){
-  const previous=preferredBoard??boardSelect.value,previousOwner=ownerSelect.value;preferredBoard=null;boards=[];owners=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  const previous=preferredBoard??boardSelect.value,previousOwner=ownerSelect.value,previousPlace=placeSelect.value;preferredBoard=null;boards=[];owners=[];commonPlaces=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();placeSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
   refreshStructure();
   if(!physicalView.open){resetMount(null);resetRoutes(null);return}
   try{
-   if(selected())({boards,owners,unplaced}=gate.physicalView(selected()));
+   if(selected())({boards,owners,commonPlaces,unplaced}=gate.physicalView(selected()));
+   placeSelect.replaceChildren(...commonPlaces.map(x=>option(x.id,(x.kind==='building'?'Здание ':'Помещение ')+x.id)));
+   if(commonPlaces.some(x=>x.id===previousPlace))placeSelect.value=previousPlace;
    ownerSelect.replaceChildren(...owners.map(x=>option(x.id,x.id)));
    if(owners.some(x=>x.id===previousOwner))ownerSelect.value=previousOwner;
    for(const b of boards){const option=el('option',null,b.id);option.value=b.id;boardSelect.append(option)}
    if(boards.some(b=>b.id===previous))boardSelect.value=previous;
    drawPhysical()
-  }catch(e){boards=[];owners=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null);resetRoutes(null)}
+  }catch(e){boards=[];owners=[];commonPlaces=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();placeSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null);resetRoutes(null)}
  }
- physicalView.ontoggle=refreshPhysical;boardSelect.onchange=ownerSelect.onchange=physicalScope.onchange=drawPhysical;
+ physicalView.ontoggle=refreshPhysical;boardSelect.onchange=ownerSelect.onchange=placeSelect.onchange=physicalScope.onchange=drawPhysical;
  function graphControls(){
   const blocked=busy||!selected()||dirty();
   const p=selected();
