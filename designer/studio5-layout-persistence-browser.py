@@ -102,7 +102,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert exact["root"]==expected and exact["count"]==before["count"]+1
     assert geometry()==drafted
     expect(layout_save).to_be_disabled()
-    assert read_root(saved,initial)==before
+    historical=read_root(saved,initial)
+    assert historical['root']==before['root']
+    assert historical['store']==exact['store'] and historical['count']==exact['count']
     print("S6C3D-BROWSER-01 draft, navigation guard, trusted cancel/save, exact one commit and history PASS")
     select.select_option("P/2~x");select.select_option("P1")
     assert geometry()==drafted
