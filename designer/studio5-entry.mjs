@@ -135,7 +135,7 @@ export async function main(db,mount){
  menuButton.onclick=()=>{const open=side.classList.toggle('expanded');menuButton.setAttribute('aria-expanded',String(open))};
  const inspector=(id,title)=>{const a=el('aside',id);a.className='studio-inspector';a.append(el('h3',null,title));return a};
  const drawing=(host,svgNode,id)=>{
-  const panel=el('div',id),tools=el('div'),minus=el('button',id+'-out','−'),plus=el('button',id+'-in','+'),fit=el('button',id+'-fit','Вписать'),actual=el('button',id+'-actual','1:1'),percent=el('span',id+'-percent','100%');
+  const panel=el('div',id),tools=el('div'),wide=el('button',id+'-wide','Развернуть полотно'),minus=el('button',id+'-out','−'),plus=el('button',id+'-in','+'),fit=el('button',id+'-fit','Вписать'),actual=el('button',id+'-actual','1:1'),percent=el('span',id+'-percent','100%');
   panel.className='studio-drawing';tools.className='studio-drawing-tools';minus.setAttribute('aria-label','Уменьшить масштаб');plus.setAttribute('aria-label','Увеличить масштаб');
   let zoom=1;
   function scale(value){const box=svgNode.viewBox.baseVal;if(!box.width||!box.height)return;zoom=Math.max(.1,Math.min(4,value));svgNode.style.width=box.width*zoom+'px';svgNode.style.height=box.height*zoom+'px';svgNode.style.maxWidth='none';percent.textContent=Math.round(zoom*100)+'%'}
@@ -143,7 +143,9 @@ export async function main(db,mount){
   fit.onclick=()=>{const box=svgNode.viewBox.baseVal;if(box.width&&box.height)scale(Math.min(1,(host.clientWidth-4)/box.width,(host.clientHeight-4)/box.height))};
   // Rescale the existing SVG only; its geometric coordinates and stored routes are unchanged.
   const observer=new MutationObserver(()=>scale(zoom));observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox']});
-  tools.append(fit,minus,percent,plus,actual);if(svgNode===diagram)tools.append(layoutDensity,layoutArrange);panel.append(tools,host);return panel
+  wide.setAttribute('aria-pressed','false');
+  wide.onclick=()=>{const active=panel.parentElement.classList.toggle('studio-wide');wide.setAttribute('aria-pressed',String(active));wide.textContent=active?'Вернуть инспектор':'Развернуть полотно'};
+  tools.append(fit,minus,percent,plus,actual,wide);if(svgNode===diagram)tools.append(layoutDensity,layoutArrange);panel.append(tools,host);return panel
  };
  const sheet=(parent,canvas,inspect)=>{const row=el('div');row.className='studio-sheet';row.append(canvas,inspect);parent.append(row)};
  const hint=(target,paragraph)=>{const box=el('details');box.className='studio-help';box.append(el('summary',null,'Как работать'),paragraph);target.append(box)};
@@ -608,19 +610,33 @@ export async function main(db,mount){
   e.preventDefault();e.stopPropagation();
   mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
-  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
+  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,rail:n.rail?.[1]??null,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
   try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelMountDrag();mountInfo.textContent='Перемещение недоступно: '+String(err.message||err)}
+ }
+ // Rail targeting is presentation hit-testing, not a second mounting model.
+ function railDrop(d,x,y){
+  const b=boards.find(b=>b.id===d.board),left=d.x+x-d.start[0],top=d.y+y-d.start[1],tolerance=10;
+  const candidates=(b?.rails??[]).filter(r=>r.originUm!==null&&r.sizeUm!==null).map(r=>{
+   const [u,v]=r.originUm.map(Number),start=20+u*d.scale,end=start+Number(r.sizeUm[0])*d.scale,ry=20+v*d.scale;
+   return {id:r.address[1],start,end,y:ry,distance:Math.abs(top-ry)}
+  }).filter(r=>r.id!==d.rail&&r.distance<=tolerance&&left>=r.start&&left<=r.end).sort((a,b)=>a.distance-b.distance);
+  return candidates.length&&!(candidates.length>1&&candidates[0].distance===candidates[1].distance)?candidates[0]:null
  }
  boardSvg.addEventListener('pointermove',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e);d.ghost.setAttribute('x',d.x+x-d.start[0]);
-  if(d.free)d.ghost.setAttribute('y',d.y+y-d.start[1])
+  const d=mountDrag,[x,y]=mountScreen(e),rail=railDrop(d,x,y);
+  d.ghost.setAttribute('x',d.x+x-d.start[0]);
+  d.ghost.setAttribute('y',rail?rail.y:d.free?d.y+y-d.start[1]:d.y);
+  d.ghost.setAttribute('stroke',rail?'#b87524':'#15803d')
  });
  boardSvg.addEventListener('pointerup',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale;cancelMountDrag();
+  const d=mountDrag,[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
   if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
-  if(d.free){
+  if(rail){
+   mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(Math.round((d.x+x-d.start[0]-rail.start)/d.scale));
+   mountInfo.textContent='Выбрана рейка '+rail.id+'; запись не выполнена.'
+  }else if(d.free){
    const origin=[Math.round(d.origin[0]+dx),Math.round(d.origin[1]+dy),d.origin[2]];
    mountOrigin.value=origin.join(', ');mountInfo.textContent='Выбрано положение '+JSON.stringify(origin)+' мкм; запись не выполнена.'
   }else{
@@ -926,7 +942,14 @@ export async function main(db,mount){
   let scale=null;
   if(known){
    const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,420/h);routeScale=scale;
-   boardSvg.append(svg('rect',{x:20,y:20,width:w*scale,height:h*scale,rx:4,fill:'#e5e9e3',stroke:'#64748b','stroke-width':1.5}));
+   const surface=svg('rect',{'data-board-surface':'true',x:20,y:20,width:w*scale,height:h*scale,rx:4,fill:'#e5e9e3',stroke:'#64748b','stroke-width':1.5});
+   boardSvg.append(surface);
+   if(local)surface.addEventListener('click',e=>{
+    if(busy||pending()||mountMode.value!=='create'||!newMount())return;
+    const [x,y]=mountScreen(e),previous=readStructureVector(mountOrigin.value,3,false),depth=previous?String(previous[2]):'';
+    mountKind.value='free';mountBoard.value=b.id;mountOrigin.value=[Math.round((x-20)/scale),Math.round((y-20)/scale),depth].join(', ');
+    mountInfo.textContent='Выбрана позиция XY. '+(depth===''?'Укажите глубину Z явно. ':'')+'Запись не выполнена.';mountControls()
+   });
    if(local){
     boardSvg.append(svg('rect',{x:23,y:23,width:Math.max(0,w*scale-6),height:Math.max(0,h*scale-6),rx:3,fill:'none',stroke:'#a4b0ae','stroke-width':1,'pointer-events':'none'}));
     boardSvg.append(svg('text',{x:24,y:15,fill:'#334155','font-size':11,'font-weight':650},b.id+' · '+w/1000+' × '+h/1000+' мм'))

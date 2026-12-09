@@ -115,6 +115,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     new_node.select_option('["P","N"]')
     expect(kind).to_have_value("free")
     board.select_option("DB2")
+    surface=graph.locator("[data-board-surface]")
+    # Direct initial position on the known board; unknown Z is not inferred.
+    boards.select_option("DB2")
+    mode.select_option("create");new_node.select_option('["P","N"]')
+    surface.scroll_into_view_if_needed()
+    box=surface.bounding_box()
+    page.mouse.click(box["x"]+box["width"]*.7,box["y"]+box["height"]*.7)
+    expect(frame.locator("#studio-mount-info")).to_contain_text("Укажите глубину Z")
+    assert origin.input_value().split(",")[-1].strip()=="" and head()==initial and project()==p
+    expect(apply).to_be_disabled()
     origin.fill("10000,10000,10000")
     apply.click();confirm()
     p["physical"]["placements"]["/P/N"]={"place":"DB2","originUm":[10000]*3}
@@ -173,6 +183,29 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert int(offset.input_value())>70000 and head()==before and project()==p
     boards.select_option("DB2")
     print("UI-R2 direct rail position selection without implicit transaction PASS")
+    # Two distinct rails on the same board, actual drag, no implicit commit.
+    frame.locator("#studio-structure > summary").click()
+    create_structure("rail","R3","DB2","20000,120000,10000","140000")
+    p["physical"]["rails"]["R3"]={"place":"DB2","lengthUm":140000,"originUm":[20000,120000,10000]}
+    frame.locator("#studio-structure > summary").click()
+    mounts.select_option('/P/N');kind.select_option("rail");rails.select_option("R2");offset.fill("10000")
+    apply.click();confirm();p["physical"]["placements"]["/P/N"]={"rail":"R2","startUm":10000}
+    assert project()==p
+    rect=graph.locator('[data-board-node] > rect').first
+    target=graph.locator('[data-rail-target=\'["rail","R3"]\']')
+    rect.scroll_into_view_if_needed()
+    a=rect.bounding_box();b=target.bounding_box()
+    # Align the top-left mounting origin with the target rail; preserve grab offset.
+    x=a["x"]+a["width"]/2;y=a["y"]+a["height"]/2
+    before=head()
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(b["x"]+b["width"]*.3+a["width"]/2,b["y"]+b["height"]/2+a["height"]/2,steps=8);page.mouse.up()
+    expect(rails).to_have_value("R3")
+    expect(frame.locator("#studio-mount-info")).to_contain_text("Выбрана рейка R3")
+    start=int(offset.input_value());assert start>0 and project()==p and head()==before
+    apply.click();decide(False);assert project()==p and head()==before
+    apply.click();confirm();p["physical"]["placements"]["/P/N"]={"rail":"R3","startUm":start}
+    assert project()==p;before=head()
+    print("UI-R2 actual rail-to-rail drag and explicit cancellation/commit PASS")
     saved=Path(tmp)/"placement.html"
     with page.expect_download() as download:
         page.locator("#save").click()
