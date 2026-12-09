@@ -8,11 +8,11 @@ function path(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'|
 function relative(p,t,a){path(a);for(const k of a.slice(0,-1))t=get(p.moduleTypes,get(t.parts||{},k).type);get(t.terminals,a.at(-1))}
 function terminal(p,a){path(a);if(a.length<2)fail('MOUNT_ADDRESS');relative(p,get(p.moduleTypes,get(p.nodes,a[0]).type),a.slice(1))}
 function ends(p,x){if(!Array.isArray(x)||x.length!==2)fail('OBSERVED_ENDS');for(const a of x)if(a!==null)terminal(p,a)}
-function admit(p){
+function admit(p,runtime={}){
  if(p.format!=='AES/research-s4-a')fail('FORMAT');
  const base=clone(p);base.format='AES/research-s3-b';delete base.physical.observations;
  for(const t of Object.values(base.moduleTypes)){delete t.mountAccess;delete t.innerMountAccess}
- admitB(base);
+ admitB(base,runtime);
  for(const [,t] of dict(p.moduleTypes))if(own(t,'mountAccess')&&t.mountAccess!==null){
   for(const k of memberKeys(t.mountAccess,'MOUNT_ACCESS'))relative(p,t,addressSegments(k))
  }

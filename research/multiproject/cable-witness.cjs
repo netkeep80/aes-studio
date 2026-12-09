@@ -13,7 +13,7 @@ const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
-function validate(m,contacts){
+function validate(m,runtime){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-3')fail('FORMAT');
  for(const [,t] of dict(m.cableTypes)){
@@ -27,31 +27,39 @@ function validate(m,contacts){
  }
  const q=clone(m);delete q.cableTypes;q.format='AES/research-b2c-1';
  const types=new Map();let pairCount=0;
- for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);types.set(id,t);const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');q.cables[id]={lengthM:c.lengthM,cores:clone(t.cores),assignments:clone(c.assignments)}}
+ function register(address,t){const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');types.set(key(address),t)}
+ for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);q.cables[id]={lengthM:c.lengthM,cores:clone(t.cores),assignments:clone(c.assignments)}}
+ for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
  function evidence(v,extra=[]){fields(v,['kind','maxAbsV',...extra]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableConditions','cableVoltages']);
   const conditions=new Map(),values=new Map();
-  for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(c,v)}
-  for(const [c,v] of dict(bag(s.cableVoltages))){get(m.cables,c);const t=types.get(c);fields(v,[],['toEarth','betweenCores']);const earth=new Map(),between=bag(v.betweenCores);
+  for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
+  function admitVoltage(c,v){
+   const t=types.get(c);if(!t)fail('VOLTAGE_TARGET');fields(v,[],['toEarth','betweenCores']);const earth=new Map(),between=bag(v.betweenCores);
    for(const [k,x] of dict(bag(v.toEarth))){get(t.cores,k);evidence(x);earth.set(k,x)}
    for(const [id,x] of dict(between)){evidence(x);const [a,b]=pair(addressSegments(id));get(t.cores,a);get(t.cores,b);if(a===b)fail('SELF_PAIR');if(a>b)fail('PAIR_ORDER')}
    values.set(c,{earth,between})
   }
+  for(const [c,v] of dict(bag(s.cableVoltages))){get(m.cables,c);admitVoltage(key(['cable',c]),v)}
+  for(const [c,v] of dict(runtime.internalVoltages?.get(id)??{})){
+   const address=addressSegments(c);if(address[0]!=='internalCable')fail('VOLTAGE_TARGET');admitVoltage(key(address),v)
+  }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
  }
- inspect(q,null,null,contacts);return {q,types,data}
+ const graphRuntime={...runtime,cableTypes:m.cableTypes};inspect(q,null,null,graphRuntime);return {q,types,data,graphRuntime}
 }
-function report(m,mode='M1',onEvidence=null,contacts=new Map()){
- const {q,types,data}=validate(m,contacts);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,onEvidence,contacts);
+function report(m,mode='M1',onEvidence=null,runtime={}){
+ const {q,types,data,graphRuntime}=validate(m,runtime);if(mode===null)return true;
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,onEvidence,graphRuntime);
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }
- const cables=Object.create(null),all=[];
+ const cables=Object.create(null),internalCables=Object.create(null),all=[];
  for(const [id,t] of types){
-  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[key(['core',id,k])]?.value??null),mA=keys.map(k=>r.currentMa[key(['core',id,k])]??null);
+  const [kind,...path]=JSON.parse(id),coreKey=k=>key([kind==='cable'?'core':'internalCore',...path,k]);
+  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[coreKey(k)]?.value??null),mA=keys.map(k=>r.currentMa[coreKey(k)]??null);
   const loadedMin=currents.filter(x=>x!==null&&x>0).length,loadedMax=loadedMin+currents.filter(x=>x===null).length;
   const l=t.currentLimits,env=conditions.get(id)||{},w=l?.when;
   const known=l!==null&&l.profile===s.profile&&w&&env.ambientC!=null&&env.installation!=null&&env.groupedCables!=null;
@@ -65,10 +73,10 @@ function report(m,mode='M1',onEvidence=null,contacts=new Map()){
   for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const k=pkey(keys[i],keys[j]);betweenCores[k]=voltage(ev?.between[addressKey([keys[i],keys[j]])],'maxCoreToCoreV')}
   const verdicts=[...Object.values(current),...Object.values(toEarth),...Object.values(betweenCores)].map(x=>x.verdict);
   all.push(...verdicts);
-  cables[id]={current,loadedMin,loadedMax,applicable,toEarth,betweenCores}
+  (kind==='cable'?cables:internalCables)[kind==='cable'?path[0]:id]={current,loadedMin,loadedMax,applicable,toEarth,betweenCores}
  }
  const checked=r.checked==='FAIL'||all.includes('FAIL')?'FAIL':r.checked==='PASS'&&all.every(x=>x==='PASS')?'PASS':'UNKNOWN';
- return {base:r,cables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
+ return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
 }
 const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}

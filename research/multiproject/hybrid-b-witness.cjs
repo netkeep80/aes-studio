@@ -7,7 +7,7 @@ const {admit,passiveProject,expr,same,shape,dict,get,clone,own,numeric,fail,valu
 const {run,validateRows}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-b-project.json'):null);
 const key=JSON.stringify;
 const {serial,rational}=require('./hybrid-arithmetic.cjs');
-function admitB(p){
+function admitB(p,runtime={}){
  if(p.format!=='AES/research-s3-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s3-a';
  for(const t of Object.values(a.moduleTypes))if(own(t,'behavior')){
@@ -19,7 +19,7 @@ function admitB(p){
  strip(a.initial);
  const isContact=k=>addressSegments(k)[0]==='contact';
  for(const sc of Object.values(a.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).filter(([k])=>!isContact(k)));
- const occ=admit(a);
+ const occ=admit(a,runtime);
  // Validate every contact definition, including unused types, directly.
  for(const [id,t] of dict(p.moduleTypes)){
   if(!own(t,'behavior'))continue;
@@ -57,7 +57,7 @@ function admitB(p){
   }
  }
  walk(p.nodes,p.initial,[]);
- run(passiveProject(p),null,null,contactOccurrences(occ));return occ
+ run(passiveProject(p),null,null,{...runtime,contacts:contactOccurrences(occ)});return occ
 }
 function step(m,state,observations){
  const env=observationEnv(m,state,observations),decision=choose(m,state,env);

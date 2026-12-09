@@ -22,7 +22,7 @@ function withinCurrent(ma,max){
  const rhs=mantissa*1000n,n=absMa(BigInt(ma));
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
-function inspect(m,mode='M1',onEvidence=null,contacts=new Map()){
+function inspect(m,mode='M1',onEvidence=null,runtime={}){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
  const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
@@ -66,7 +66,7 @@ function inspect(m,mode='M1',onEvidence=null,contacts=new Map()){
   for(const [id,r] of dict(bag(t.insulation))){const [a,b]=r.ends.map(x=>terminal([...p,x]));insulation.set(key(['insulation',...p,id]),{a,b,limits:r.limits})}
  }
  // Contacts retain their real occurrence addresses, never fixed-relation aliases.
- for(const [k,c] of contacts){
+ for(const [k,c] of runtime.contacts??[]){
   const address=JSON.parse(k),[a,b]=pair(c.ends);
   if(address[0]!=='contact'||address.length<3||!['OPEN','CLOSED','UNKNOWN'].includes(c.status))fail('CONTACT');
   terminal(a);terminal(b);ep(a,b);
@@ -81,6 +81,11 @@ function inspect(m,mode='M1',onEvidence=null,contacts=new Map()){
   fields(c,['cores','lengthM','assignments']);if(c.lengthM!==null)nonnegative(c.lengthM);
   if(!dict(c.cores).length)fail('EMPTY_CORES');for(const [,r] of dict(c.cores)){fields(r,['type']);get(m.conductorTypes,r.type)}
   for(const [k,v] of dict(c.assignments)){fields(v,['ends']);wire(['core',id,k],v.ends,get(c.cores,k).type)}
+ }
+ for(const [id,c] of runtime.internalCables??[]){
+  const address=JSON.parse(id),ct=get(runtime.cableTypes,c.type);
+  if(address[0]!=='internalCable'||address.length<3)fail('CABLE_ADDRESS');
+  for(const [k,v] of dict(c.cores))if(v.ends!==null)wire(['internalCore',...address.slice(1),k],v.ends,get(ct.cores,k).type)
  }
  for(const [id,w] of dict(m.conductors)){fields(w,['ends','type'],['lengthM']);if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);wire(['external',id],w.ends,w.type)}
  const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);

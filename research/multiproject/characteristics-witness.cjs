@@ -62,7 +62,7 @@ function check(rows,quantity,profile,env,evidence){
  const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
  return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
 }
-function validate(m,contacts){
+function validate(m,runtime){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
  for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
  const q=clone(m);delete q.sources;q.format='AES/research-b2c-3';
@@ -80,7 +80,7 @@ function validate(m,contacts){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
   delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
- report(q,null,null,contacts);
+ report(q,null,null,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -93,19 +93,23 @@ function validate(m,contacts){
   for(const [k,p] of entries(bag(t.parts)))expand([...path,k],p.type)
  }
  for(const [id,node] of entries(m.nodes))expand([id],node.type);
- for(const [k,c] of contacts){
+ for(const [k,c] of runtime.contacts??[]){
   validateRows(m,c.limits,'fixed');
   direct(JSON.parse(k),'fixed',c.limits,{kind:'contact',status:c.status})
  }
  for(const [id,w] of entries(m.conductors))direct(['external',id],'conductor',get(m.conductorTypes,w.type).limits,{kind:'external',id});
- for(const [id,c] of entries(m.cables)){
-  const t=get(m.cableTypes,c.type),condition=target(['cable',id],'cable'),ks=Object.keys(t.cores).sort();
+ function cable(address,c){
+  const internal=address[0]==='internalCable',path=address.slice(1),coreKind=internal?'internalCore':'core',ratingKind=internal?'internalCableCore':'cableCore',pairKind=internal?'internalCablePair':'cablePair';
+  const t=get(m.cableTypes,c.type),condition=target(address,'cable'),ks=Object.keys(t.cores).sort();
   for(const k of ks){
-   subject(['core',id,k],get(m.conductorTypes,t.cores[k].type).limits,quantities.conductor,condition,{kind:'core',id,k});
-   subject(['cableCore',id,k],t.limits,['current','voltageToEarth'],condition,{kind:'core',id,k})
+   const origin={kind:'core',address,core:[coreKind,...path,k],k};
+   subject(origin.core,get(m.conductorTypes,t.cores[k].type).limits,quantities.conductor,condition,origin);
+   subject([ratingKind,...path,k],t.limits,['current','voltageToEarth'],condition,origin)
   }
-  for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)subject(['cablePair',id,ks[i],ks[j]],t.limits,['voltageBetweenCores'],condition,{kind:'pair',id,a:ks[i],b:ks[j]})
+  for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)subject([pairKind,...path,ks[i],ks[j]],t.limits,['voltageBetweenCores'],condition,{kind:'pair',address,a:ks[i],b:ks[j]})
  }
+ for(const [id,c] of entries(m.cables))cable(['cable',id],c);
+ for(const [id,c] of runtime.internalCables??[])cable(JSON.parse(id),c);
  const data=new Map();
  for(const [id,s] of entries(m.scenarios)){
   const conditions=bag(s.conditions),voltages=bag(s.conductorVoltages);
@@ -125,19 +129,20 @@ function validate(m,contacts){
  }
  return {q,subjects,data}
 }
-function run(m,mode='M1',onEvidence=null,contacts=new Map()){
- const {q,subjects,data}=validate(m,contacts);if(mode===null)return true;
+function run(m,mode='M1',onEvidence=null,runtime={}){
+ const {q,subjects,data}=validate(m,runtime);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
- const r=report(q,mode,onEvidence,contacts),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
+ const r=report(q,mode,onEvidence,runtime),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};
-  if(o.kind==='core'||o.kind==='pair'){env.loadedMin=r.cables[o.id].loadedMin;env.loadedMax=r.cables[o.id].loadedMax}
+  const cable=o.address?(o.address[0]==='cable'?r.cables[o.address[1]]:r.internalCables[key(o.address)]):null;
+  if(cable){env.loadedMin=cable.loadedMin;env.loadedMax=cable.loadedMax}
   for(const quantity of x.qs){
    let evidence;
    if(o.kind==='core'){
-    const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[key(['core',o.id,o.k])]??null}:{})}
-   }else if(o.kind==='pair'){const a=r.cables[o.id].betweenCores[pairKey(o.a,o.b)];evidence={value:a.value,kind:a.kind}}
+    const a=quantity==='current'?cable.current[o.k]:cable.toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[key(o.core)]??null}:{})}
+   }else if(o.kind==='pair'){const a=cable.betweenCores[pairKey(o.a,o.b)];evidence={value:a.value,kind:a.kind}}
    else if(quantity==='voltageToEarth'){const v=d.voltages[addressKey(JSON.parse(k))];if(v)evidence={kind:v.kind,value:v.maxAbsV}}
    else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value,base.terminalCurrentMa[key([...o.path,o.k])]);
    else if(o.kind==='insulation')evidence=exact(base.voltage[k].value);

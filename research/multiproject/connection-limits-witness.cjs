@@ -1,7 +1,7 @@
 'use strict';
 const {memberKeys}=require('./identity.cjs');
 // Finite declared-design attachment and contact-group witness, not a safety certification.
-const {project,report:reportB}=require('./internal-cable-witness.cjs');
+const {report:reportB}=require('./internal-cable-witness.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const verdict=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';

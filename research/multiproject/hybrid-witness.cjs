@@ -47,9 +47,9 @@ function passiveProject(p){
  const {initial,moduleTypes,...rest}=p;
  return {...rest,format:'AES/research-b2c-4',moduleTypes:Object.fromEntries(dict(moduleTypes).map(([id,{behavior,...t}])=>[id,t]))}
 }
-function admit(p){
+function admit(p,runtime={}){
  if(p.format!=='AES/research-s3-a')fail('FORMAT');
- run(passiveProject(p),null);
+ run(passiveProject(p),null,null,runtime);
  const models=new Map();
  for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t));
  const occurrences=new Map();

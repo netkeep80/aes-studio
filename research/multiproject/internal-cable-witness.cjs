@@ -1,16 +1,15 @@
 'use strict';
 // Finite internal cable profile: same C6 limit algebra, no second electrical graph.
 const {admit:admitA,access,relative,externalAssessment,validateObservation,observation}=require('./mounting-witness.cjs');
-const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
+const {evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const {addressKey,addressSegments}=require('./identity.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}),sorted=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
-const internal=k=>addressSegments(k)[0]==='internalCable';
 function project(p){
  if(p.format!=='AES/research-s4-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s4-a';delete a.physical.internalLengths;delete a.physical.internalObservations;
  for(const t of Object.values(a.moduleTypes))delete t.internalCables;
- for(const s of Object.values(a.scenarios)){delete s.internalCableVoltages;if(own(s,'conditions'))s.conditions=Object.fromEntries(dict(s.conditions).filter(([k])=>!internal(k)))}
- const q=admitA(a),addresses=new Map(),cableIds=new Map(),cables=new Map(),wires=new Map(),lengths=bag(p.physical.internalLengths),observations=bag(p.physical.internalObservations);
+ for(const s of Object.values(a.scenarios))delete s.internalCableVoltages;
+ const cables=new Map(),wires=new Map(),lengths=bag(p.physical.internalLengths),observations=bag(p.physical.internalObservations);
  for(const [k,v] of dict(lengths)){
   addressSegments(k);shape(v,['lengthM']);
   if(v.lengthM!==null&&(!Number.isFinite(v.lengthM)||v.lengthM<0))fail('CABLE_LENGTH')
@@ -25,54 +24,37 @@ function project(p){
    if(v.ends.every(e=>e!==null)&&key(v.ends[0])===key(v.ends[1]))fail('SELF_EDGE')
   }
  }
- function fresh(o,k){while(own(o,k))k+='~';return k}
- function walk(owner,id){
-  const t=get(p.moduleTypes,id);
+ let count=0;
+ function walk(owner,id,ancestors=new Set()){
+  if(ancestors.has(id))fail('TYPE_CYCLE');if(++count>512)fail('PROFILE_LIMIT');
+  const t=get(p.moduleTypes,id),next=new Set([...ancestors,id]);
   for(const [k,w] of entries(t.wires)){
    const address=['internal',...owner,k],id=key(address);
    wires.set(id,{address,owner,ends:w.ends.map(e=>[...owner,...e]),lengthM:own(lengths,addressKey(address))?lengths[addressKey(address)].lengthM:null})
   }
   for(const k of sorted(Object.keys(bag(t.internalCables)))){
-   const c=t.internalCables[k],ct=get(p.cableTypes,c.type),address=['internalCable',...owner,k],ci=fresh(q.cables,'@'+key(address));
+   const c=t.internalCables[k],ct=get(p.cableTypes,c.type),address=['internalCable',...owner,k];
    const lk=addressKey(address),lengthM=own(lengths,lk)?lengths[lk].lengthM:c.lengthM;
-   const assignments={};put(q.cables,ci,{type:c.type,lengthM,assignments});cableIds.set(key(address),ci);addresses.set(key(['cable',ci]),address);
    const cores={};
    for(const core of sorted(Object.keys(ct.cores))){
-    const ca=['internalCore',...owner,k,core];addresses.set(key(['core',ci,core]),ca);addresses.set(key(['cableCore',ci,core]),['internalCableCore',...owner,k,core]);
+    const ca=['internalCore',...owner,k,core];
     const v=own(c.assignments,core)?c.assignments[core]:null;
     const ends=v===null?null:v.ends.map(e=>e===null?null:[...owner,...e]);
     put(cores,core,{address:ca,ends});
-    if(v!==null){
-     put(assignments,core,{ends})
-    }
    }
-   const ks=sorted(Object.keys(ct.cores));for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)addresses.set(key(['cablePair',ci,ks[i],ks[j]]),['internalCablePair',...owner,k,ks[i],ks[j]]);
    cables.set(key(address),{address,owner,type:c.type,lengthM,cores});
   }
-  for(const k of sorted(Object.keys(bag(t.parts))))walk([...owner,k],t.parts[k].type)
+  for(const k of sorted(Object.keys(bag(t.parts))))walk([...owner,k],t.parts[k].type,next)
  }
  for(const k of sorted(Object.keys(p.nodes)))walk([k],p.nodes[k].type);
  for(const k of Object.keys(lengths)){const id=key(addressSegments(k));if(!cables.has(id)&&!wires.has(id))fail('LENGTH_TARGET')}
  const subjects=new Set([...wires.keys(),...[...cables.values()].flatMap(c=>Object.values(c.cores).map(v=>key(v.address)))]);
  for(const k of Object.keys(observations))if(!subjects.has(key(addressSegments(k))))fail('OBSERVATION_TARGET');
- for(const [id,s] of dict(p.scenarios)){
-  const dst=q.scenarios[id];
-  if(own(s,'conditions'))dst.conditions=Object.fromEntries(dict(s.conditions).map(([k,v])=>{
-   if(!internal(k))return [k,clone(v)];const ci=cableIds.get(key(addressSegments(k)));if(!ci)fail('CONDITION_TARGET');return [addressKey(['cable',ci]),clone(v)]
-  }));
-  for(const [k,v] of entries(s.internalCableVoltages)){
-   shape(v,[],['toEarth','betweenCores']);const ci=cableIds.get(key(addressSegments(k)));if(!ci)fail('VOLTAGE_TARGET');
-   if(!own(dst,'cableVoltages'))dst.cableVoltages={};put(dst.cableVoltages,ci,clone(v))
-  }
- }
- admitB(q);return {q,addresses,cables,a,wires,observations}
+ const runtime={internalCables:cables,internalVoltages:new Map(dict(p.scenarios).filter(([,s])=>own(s,'internalCableVoltages')).map(([id,s])=>[id,s.internalCableVoltages]))};
+ const q=admitA(a,runtime);return {q,runtime,a,wires,observations}
 }
 function report(p,scenario,choices=new Map(),onEvidence=null){
- const {q,addresses,cables,a,wires,observations}=project(p),network=evaluate(q,scenario,choices,onEvidence===null?null:(a,e)=>onEvidence(a,{...e,edges:e.edges.map(x=>({...x,address:addresses.get(key(x.address))||x.address}))})),translate=x=>addresses.get(key(x))||x;
- const remap=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
- const paths=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([f,x])=>[f,['relations','wires','commonRelations','possibleRelations'].includes(f)?x.map(translate).sort((a,b)=>key(a).localeCompare(key(b))):x]))]));
- network.checks=remap(network.checks);network.relations=paths(network.relations);network.portConnectivity=paths(network.portConnectivity);
- for(const w of network.worlds){w.checks=remap(w.checks);w.reverse=remap(w.reverse);w.relations=paths(w.relations);w.portConnectivity=paths(w.portConnectivity)}
+ const {q,runtime,a,wires,observations}=project(p),cables=runtime.internalCables,network=evaluate(q,scenario,choices,onEvidence,runtime);
  const assess=(v,owner)=>{
   const o=observations[addressKey(v.address)],endpoints=v.ends===null?[]:v.ends.map(e=>access(p,e,owner));
   return {endpoints,access:v.ends===null?'NOT_APPLICABLE':conj(endpoints.map(e=>e.verdict)),observed:observation(v,o),observedPresence:o&&o.source!==null?o.present:null}
