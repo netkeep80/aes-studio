@@ -40,7 +40,6 @@ function physicalView(project){
  });
  return {boards,unplaced,owners:internalOwnerViews(engineering,g),commonPlaces:commonPlaceViews(engineering,g),markingChoices}
 }
-function physicalBoards(project){return physicalView(project).boards}
 function globalPhysicalNetwork(project,scale){
  const engineering=engineeringProject(project),{geometry,inventory,markingChoices}=validatedPhysical(engineering);
  if(own(project,'layout'))layout.layoutState(project);
@@ -543,20 +542,6 @@ async function changePlacement(api,view,id,mode,sourceBoard,placementKey,target)
  }
  return replaceProject(api,view,id,next)
 }
-// Retain the existing rail command as a restricted entry to the same boundary.
-function railMoveCandidate(project,boardId,placementKey,targetRail,startUm){
- if(typeof placementKey!=='string'||!own(project.physical.placements,placementKey))fail('PLACEMENT_REFERENCE');
- if(!own(project.physical.placements[placementKey],'rail'))fail('PLACEMENT_BOARD');
- return placementCandidate(project,'edit',boardId,placementKey,{rail:targetRail,startUm})
-}
-async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,startUm){
- const old=selectedProject(view,id),next=railMoveCandidate(old,boardId,placementKey,targetRail,startUm);
- if(JSON.stringify(old)===JSON.stringify(next)){
-  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
-  return {head:view.head}
- }
- return replaceProject(api,view,id,next)
-}
 // Edit the existing S4 carrier, never a parallel CAD document.
 // Known new geometric violations are refused; unrelated old FAILs stay visible.
 function spatialFailures(g){
@@ -762,4 +747,22 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+// NATIVE_RESEARCH_ONLY
+// Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
+function physicalBoards(project){return physicalView(project).boards}
+// Restricted command for native rail-placement witnesses.
+function railMoveCandidate(project,boardId,placementKey,targetRail,startUm){
+ if(typeof placementKey!=='string'||!own(project.physical.placements,placementKey))fail('PLACEMENT_REFERENCE');
+ if(!own(project.physical.placements[placementKey],'rail'))fail('PLACEMENT_BOARD');
+ return placementCandidate(project,'edit',boardId,placementKey,{rail:targetRail,startUm})
+}
+async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,startUm){
+ const old=selectedProject(view,id),next=railMoveCandidate(old,boardId,placementKey,targetRail,startUm);
+ if(JSON.stringify(old)===JSON.stringify(next)){
+  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
+  return {head:view.head}
+ }
+ return replaceProject(api,view,id,next)
+}
+Object.assign(module.exports,{physicalBoards,railMoveCandidate,moveRailPlacement});

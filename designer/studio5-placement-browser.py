@@ -21,13 +21,35 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     def confirm():
         previous=head()
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
-        page.locator("#tx-confirm").click()
+        candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
+        assert candidate!=previous,(candidate,previous)
+        # Observe the actual pointer path and host state; never retry or force a click.
+        page.evaluate("""() => {
+            window.__txTrace={events:[],abort:new AbortController()};
+            const t=window.__txTrace;
+            for(const type of ['pointerdown','pointerup','click','focusin'])
+                document.addEventListener(type,e=>{
+                    const b=document.getElementById('tx-confirm'),r=b?.getBoundingClientRect();
+                    const hit=Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)?
+                        document.elementFromPoint(e.clientX,e.clientY):null;
+                    t.events.push({type,target:e.target.id||e.target.tagName,active:document.activeElement?.id,
+                      trusted:e.isTrusted,x:e.clientX??null,y:e.clientY??null,scroll:[scrollX,scrollY],
+                      hit:hit?.id||hit?.tagName||null,button:r?[r.x,r.y,r.width,r.height]:null});
+                },{capture:true,signal:t.abort.signal});
+        }""")
         try:
-            expect(page.locator("#head")).not_to_have_value(previous,timeout=20000)
+            page.locator("#tx-confirm").click()
+            expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
             expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
             expect(page.locator("#tx-preview")).not_to_be_visible()
-        except AssertionError as exc:
-            raise AssertionError((str(exc),frame.locator("#studio-status").text_content(),head(),previous)) from exc
+        except Exception as exc:
+            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),
+                "host_status":page.locator("#status").text_content(),
+                "entry_status":frame.locator("#studio-status").text_content(),"page_errors":errors,
+                "preview_visible":page.locator("#tx-preview").is_visible(),
+                "confirm_events":page.evaluate("window.__txTrace.events")})) from exc
+        finally:
+            page.evaluate("window.__txTrace.abort.abort();delete window.__txTrace")
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
