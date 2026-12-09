@@ -1,6 +1,7 @@
 """S6-A: exercise the exact released host, its sandbox RPC and trusted confirmation."""
 import os
 import json
+import hashlib
 import re
 import shutil
 import sys
@@ -351,6 +352,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
        "physical":{"places":{},"rails":{},"placements":{},"cableRoutes":{}},
        "scenarios":{"D":{"profile":"dc-test","topologyComplete":True,"injectionsComplete":True,"injectionsMa":{"/S/p":6000,"/S/n":-6000,"/L/p":-6000,"/L/n":6000},"voltages":{"/~1S~1n/~1S~1p":-48,"/~1L~1n/~1L~1p":-45}}},
        "initial":{"R":{"state":{"q":"closed","x":{}}}}}
+    q["sources"]["DOC"]={"kind":"document","reference":"Искусственное свидетельство для теста","revision":"R1","locator":"Ldoc","sha256":"1"*64}
+    owner=q["conductorTypes"]["Cu4"];owner["limits"]["Ldoc"]={**owner["limits"]["L1"],"source":"DOC","max":5}
     frame.locator("#studio-nav-json").click()
     raw=frame.locator("#studio-edit-text")
     if not raw.is_visible():raw.locator("..").locator("summary").click()
@@ -365,6 +368,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator('[data-calculation-occurrence="/R"]').select_option("closed")
     frame.locator("#studio-calculate").click()
     expect(frame.locator("#studio-calculation-result table")).to_have_count(2)
+    ratings=frame.locator("#studio-calculation-result tr").filter(has_text="Ldoc:")
+    expect(ratings.first).to_contain_text("Источник не подтверждён (UNVERIFIED)")
+    frame.locator("#studio-admission > summary").click()
+    claim={"address":["conductorTypes","Cu4"],"id":"Ldoc","source":q["sources"]["DOC"],"profile":q["profiles"]["dc-test"],"definition":owner,"row":owner["limits"]["Ldoc"]}
+    digest=hashlib.sha256(json.dumps(claim,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    def load_receipt(key):
+        frame.locator("#studio-admission-file").set_input_files({"name":"external-receipt.json","mimeType":"application/json","buffer":json.dumps({key:claim},ensure_ascii=False).encode()})
+        frame.locator("#studio-admission-load").click()
+    load_receipt("0"*64)
+    expect(frame.locator("#studio-admission-info")).to_contain_text("Допуск отклонён")
+    load_receipt(digest)
+    expect(frame.locator("#studio-admission-info")).to_contain_text("Проверены отпечатки: 1")
+    frame.locator("#studio-calculate").click()
+    expect(ratings.first).to_contain_text("Независимо допущено (ADMITTED)")
+    assert page.locator("#head").input_value()==before_fault and json.loads(document.text_content())==q
+    frame.locator("#studio-admission-clear").click()
+    frame.locator("#studio-calculate").click()
+    expect(ratings.first).to_contain_text("Источник не подтверждён (UNVERIFIED)")
+    frame.locator("#studio-admission > summary").click()
     if not frame.locator("#studio-fault-form").is_visible():frame.locator("#studio-fault-panel > summary").click()
     def f(key):return frame.locator('[data-s5="'+key+'"]')
     def select_s5(key,value):f(key).select_option(value)

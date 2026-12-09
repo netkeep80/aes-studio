@@ -209,7 +209,10 @@ export async function main(db,mount){
  coordinationPanel.append(el('summary',null,'Условное согласование нагрузки и защиты'),el('p',null,'Расчёт использует нагрузку и характеристики выбранного участка из общей модели S5. Заявленные параметры аппарата и аварийный ток не являются независимой проверкой защиты.'),labelled('Проводящий участок',coordSubject),coordSubject,labelled('Номинал, А',coordNominal),coordNominal,labelled('Условный ток расцепления, А',coordTrip),coordTrip,labelled('Отключающая способность, А',coordCapacity),coordCapacity,labelled('Аварийный ток, А',coordFault),coordFault,labelled('Вид свидетельства',coordFaultKind),coordFaultKind,labelled('Коэффициент',coordFactor),coordFactor,coordRun,coordResult);
  const faultPanel=el('details','studio-fault-panel'),faultForm=el('div','studio-fault-form'),faultRun=el('button','studio-fault-run','Выполнить инженерный расчёт'),faultResult=el('div','studio-fault-result');
  faultPanel.append(el('summary',null,'Короткое замыкание, гарантии защиты и подбор'),el('p',null,'Условный расчёт по явно заданной топологии и независимым интервальным характеристикам. Не доказывает существование режима и не выдаёт заключение о безопасности.'),faultForm,faultRun,faultResult);
- calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,pathPanel,coordinationPanel,faultPanel,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
+ const admissionPanel=el('details','studio-admission'),admissionFile=el('input','studio-admission-file'),admissionLoad=el('button','studio-admission-load','Принять независимые свидетельства'),admissionClear=el('button','studio-admission-clear','Отозвать все свидетельства'),admissionInfo=el('p','studio-admission-info');
+ admissionFile.type='file';admissionFile.accept='.json,application/json';admissionInfo.setAttribute('role','status');
+ admissionPanel.append(el('summary',null,'Независимый допуск характеристик'),el('p',null,'Только внешний файл от доверенного проверяющего: ключ SHA-256 → точное утверждение C1A/S5. Отпечаток проверяет связь с данными, но не подлинность документа и не компетентность проверяющего. Допуск действует лишь в текущем сеансе проекта и не экспортируется.'),labelled('Файл свидетельств',admissionFile),admissionFile,admissionLoad,admissionClear,admissionInfo);
+ calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,admissionPanel,pathPanel,coordinationPanel,faultPanel,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
  for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
   const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
@@ -283,7 +286,22 @@ export async function main(db,mount){
    boardNav.append(button)
   }
  }
- let calcReport=null,calcInputs=null,calcMode=null,calcRows=[],calcParameterRows=[];
+ let calcReport=null,calcInputs=null,calcMode=null,calcRows=[],calcParameterRows=[],documentAdmissions=new Map(),admissionCount=0;
+ function resetAdmissions(){
+  documentAdmissions=new Map();admissionCount=0;admissionFile.value='';admissionInfo.textContent='Независимые свидетельства отсутствуют.'
+ }
+ admissionFile.onchange=()=>{calculationControls()};
+ admissionClear.onclick=()=>{if(admissionClear.disabled)return;resetAdmissions();clearCalculation();controls()};
+ admissionLoad.onclick=async()=>{
+  if(admissionLoad.disabled)return;
+  const file=admissionFile.files[0];busy=true;documentAdmissions=new Map();admissionCount=0;clearCalculation();controls();
+  try{
+   const prepared=await gate.prepareReceipts(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+   documentAdmissions=prepared.admittedRows;admissionCount=prepared.count;
+   admissionInfo.textContent='Проверены отпечатки: '+admissionCount+'. Только точное совпадение утверждения участвует в расчёте.'
+  }catch(e){admissionInfo.textContent='Допуск отклонён: '+String(e.message||e)}
+  finally{admissionFile.value='';busy=false;controls()}
+ };
  function calculationChanged(){calcDirty=true;clearCalculation();controls()}
  function numberField(value,integer=false){
   const n=el('input');n.type='number';n.step=integer?'1':'any';n.value=value===null?'':String(value);n.placeholder='Неизвестно';n.oninput=calculationChanged;return n
@@ -358,6 +376,7 @@ export async function main(db,mount){
   scenarioSelect.disabled=blocked||calcDirty||!scenarioSelect.options.length;
   for(const x of modeFields.querySelectorAll('select'))x.disabled=blocked;
   calculate.disabled=blocked||!calcInputs?.scenarios.some(x=>x.key===scenarioSelect.value&&x.mode!==null)||[...modeFields.querySelectorAll('select')].some(x=>!x.selectedOptions.length);
+  admissionFile.disabled=blocked;admissionLoad.disabled=blocked||!admissionFile.files.length;admissionClear.disabled=blocked||!admissionCount;
   worldSelect.disabled=blocked||!calcReport;calculationEvidenceControls(blocked);sizingControls(blocked)
  }
  function refreshCalculation(){
@@ -452,7 +471,7 @@ export async function main(db,mount){
     if(row.installation.value)when.installation=row.installation.value;
     return [key,{kind:row.kind,value:[readCalcNumber(row.a),readCalcNumber(row.b)],when,source:row.source.value||null}]
    }));
-   const report=gate.calculatePath(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,request,{profile:calcReport.profile,impedances});
+   const report=gate.calculatePath(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,request,{profile:calcReport.profile,impedances},documentAdmissions);
    pathResult.append(el('p',null,'Условный результат: '+displayLabel(report.verdict)+'. Существование режима не доказано.'));
    resultTable(pathResult,['Режим','ΔU (координаты), В','U приёмника, В','Путь','Бюджет','Вердикт'],report.worlds.map(w=>[reportMode(w),w.drop?.differenceV.map(exactValue).join('; ')??'Неизвестно',w.drop?.receivingV.map(exactValue).join('; ')??'Неизвестно',w.checks.path,w.budgetKind==='magnitude'?w.checks.magnitudeBudget:w.checks.phasorBudget,w.verdict]));
    const d=el('details');d.append(el('summary',null,'Диагностика путей'),el('pre',null,JSON.stringify(report,null,2)));pathResult.append(d)
@@ -462,7 +481,7 @@ export async function main(db,mount){
   if(coordRun.disabled)return;coordResult.replaceChildren();
   try{
    const device={nominalA:readCalcNumber(coordNominal),conventionalTripA:readCalcNumber(coordTrip),breakingCapacityA:readCalcNumber(coordCapacity),faultCurrentA:readCalcNumber(coordFault),faultKind:coordFaultKind.value};
-   const report=gate.calculateCoordination(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,coordSubject.value,device,readCalcNumber(coordFactor));
+   const report=gate.calculateCoordination(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,coordSubject.value,device,readCalcNumber(coordFactor),documentAdmissions);
    coordResult.append(el('p',null,'Условное согласование. Отключение, тепловая стойкость и существование режима не доказаны.'));
    resultTable(coordResult,['Режим','Проверка','Результат'],report.worlds.flatMap(w=>Object.entries({...w.result.checks,compatibility:w.compatibility,conditionalVerdict:w.result.verdict}).map(([k,v])=>[reportMode(w),k,v])))
   }catch(e){coordResult.textContent=String(e.message||e)}
@@ -584,7 +603,7 @@ export async function main(db,mount){
  faultRun.onclick=()=>{
   if(faultRun.disabled||!faultRead)return;faultResult.replaceChildren();
   try{
-   const input=faultRead(),r=gate.calculateProtection(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,input.request,input.model,input.protection,input.alternatives);
+   const input=faultRead(),r=gate.calculateProtection(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,input.request,input.model,input.protection,input.alternatives,documentAdmissions);
    faultResult.append(el('p',null,'Условная оценка. Существование режима не доказано. Автоматическое применение не выполняется.'));
    if(input.alternatives){
     resultTable(faultResult,['Кандидат','Тип аппарата','Сечение, мм²','Номинал, А','Условный итог'],Object.entries(r.alternatives).map(([k,v])=>[k,v.type,rationalDisplay(v.sectionMm2),rationalDisplay(v.nominalA),v.conditionalVerdict]));
@@ -614,7 +633,7 @@ export async function main(db,mount){
  calculate.onclick=()=>{
   if(calculate.disabled)return;clearCalculation();
   try{
-   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null);
+   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,documentAdmissions);
    worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>addressText(JSON.parse(k))+': '+v).join(', '))));
    calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+displayLabel(calcReport.verdict)+(calcDirty?' · временные исходные данные':'')+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
    refreshSizingInputs();paintCalculation()
@@ -1957,7 +1976,7 @@ export async function main(db,mount){
   importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;for(const b of boardNav.children)b.disabled=busy||pending();graphControls();mountControls();structureControls();routeControls();markingControls();globalControls();wireCreationControls();cableControls();libraryControls();calculationControls()
  }
  function show(){
-  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();refreshGlobal();refreshBoardNav();if(workspace==='inventory')refreshInventory();if(workspace==='library')refreshLibrary();if(workspace==='calculation')refreshCalculation();controls()
+  resetAdmissions();const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();refreshGlobal();refreshBoardNav();if(workspace==='inventory')refreshInventory();if(workspace==='library')refreshLibrary();if(workspace==='calculation')refreshCalculation();controls()
  }
  function render(){
   const keys=Object.keys(view.projects).sort();
