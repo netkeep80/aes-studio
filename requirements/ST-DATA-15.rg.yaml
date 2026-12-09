@@ -210,3 +210,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-wire-route-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4e-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-wire-obstacle-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-wire-obstacle-browser.py"

@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-A · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-B · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -90,7 +90,7 @@ export async function main(db,mount){
  const routeSelect=el('select','studio-wire-route'),routePoints=el('textarea','studio-wire-points'),routeAuto=el('button','studio-wire-auto','Автоматический кандидат'),routeApply=el('button','studio-wire-apply','Применить трассу'),routeInfo=el('p','studio-wire-info');
  routePoints.rows=4;routePoints.cols=36;routePoints.placeholder='X, Y, Z — одна точка в строке';
  routeInfo.setAttribute('role','status');
- routeTools.append(routeTitle,labelled('Отдельный проводник',routeSelect),routeSelect,el('br'),labelled('Вершины, мм',routePoints),routePoints,el('br'),routeAuto,routeApply,routeInfo,el('p',null,'Осевые сегменты XYZ. Штриховая линия — черновик. Автокандидат X→Y→Z не проверяет препятствия и радиусы изгиба. Длина и электрические концы не переписываются.'));
+ routeTools.append(routeTitle,labelled('Отдельный проводник',routeSelect),routeSelect,el('br'),labelled('Вершины, мм',routePoints),routePoints,el('br'),routeAuto,routeApply,routeInfo,el('p',null,'Осевые сегменты XYZ. Штриховая линия — черновик; внутренние сегменты XY можно перетаскивать за линию. Известные объёмы аппаратов обходятся без технологического зазора; UNKNOWN не является допуском. Радиусы изгиба и монтажная доступность не проверяются. Длина и электрические концы не переписываются.'));
  physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
@@ -110,7 +110,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[];
+ let boards=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[],routeHandles=null,routeDrag=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
   const p=selected(),kind=structureKind.value,group=structureGroup();
@@ -234,7 +234,7 @@ export async function main(db,mount){
   const p=pt.matrixTransform(matrix.inverse());return [p.x,p.y]
  }
  function startMountDrag(e,n,scale,box){
-  if(e.button!==0||busy||pending()||!physicalView.open||mountDrag)return;
+  if(e.button!==0||busy||pending()||!physicalView.open||mountDrag||routeDrag)return;
   e.preventDefault();e.stopPropagation();
   mountMode.value='edit';mountSelect.value=JSON.stringify(n.placementKey);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
@@ -290,12 +290,53 @@ export async function main(db,mount){
  function routePolylineSvg(points,attrs){
   return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none',...attrs})
  }
+ function cancelRouteDrag(){
+  if(!routeDrag)return;
+  const d=routeDrag;routeDrag=null;
+  if(boardSvg.hasPointerCapture(d.pointerId))boardSvg.releasePointerCapture(d.pointerId)
+ }
+ function routePointer(e){return mountScreen(e)}
+ function startRouteDrag(e,segment,points){
+  if(e.button!==0||busy||pending()||!physicalView.open||!routeTools.open||routeDrag||mountDrag||routeScale===null)return;
+  e.preventDefault();e.stopPropagation();
+  routeDrag={pointerId:e.pointerId,segment,points,origin:routePointer(e),scale:routeScale,head:view.head,project:id,board:boardSelect.value,wire:routeSelect.value};
+  try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelRouteDrag();routeInfo.textContent=String(err.message||err)}
+ }
+ function routeDragged(e,d){
+  const p=routePointer(e),delta=Math.round((p[d.segment.shift]-d.origin[d.segment.shift])/(1000*d.scale));
+  return gate.slideWireSegment(d.points,d.segment.index,delta)
+ }
+ boardSvg.addEventListener('pointermove',e=>{
+  if(!routeDrag||routeDrag.pointerId!==e.pointerId)return;
+  try{
+   const pts=routeDragged(e,routeDrag);
+   routeGhost?.setAttribute('points',pts.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '))
+  }catch{ /* invalid intermediate draft is not applied */ }
+ });
+ boardSvg.addEventListener('pointerup',e=>{
+  if(!routeDrag||routeDrag.pointerId!==e.pointerId)return;
+  const d=routeDrag;cancelRouteDrag();
+  if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board||routeSelect.value!==d.wire){routePreview();return}
+  try{
+   const pts=routeDragged(e,d);routePoints.value=pts.map(p=>p.join(', ')).join('\n');
+   routeInfo.textContent='Перемещён сегмент; запись не выполнена.'
+  }catch(err){routeInfo.textContent=String(err.message||err)}
+  routePreview()
+ });
+ for(const event of ['pointercancel','lostpointercapture'])boardSvg.addEventListener(event,e=>{if(routeDrag?.pointerId===e.pointerId){cancelRouteDrag();routePreview()}});
  function routePreview(){
-  routeGhost?.remove();routeGhost=null;
+  cancelRouteDrag();routeGhost?.remove();routeGhost=null;routeHandles?.remove();routeHandles=null;
   const pts=routeDraft();
   if(pts&&routeScale!==null&&routeTools.open){
    routeGhost=routePolylineSvg(pts,{'data-wire-draft':'true',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3'});
-   boardSvg.append(routeGhost)
+   boardSvg.append(routeGhost);
+   routeHandles=svg('g',{'data-wire-segments':'true'});
+   for(const segment of gate.wireSegments(pts)){
+    const [a,b]=[pts[segment.index],pts[segment.index+1]];
+    const line=svg('line',{'data-wire-segment':segment.index,x1:20+a[0]*1000*routeScale,y1:20+a[1]*1000*routeScale,x2:20+b[0]*1000*routeScale,y2:20+b[1]*1000*routeScale,stroke:'#15803d','stroke-opacity':0.01,'stroke-width':12,'pointer-events':'stroke'});
+    line.style.cursor=segment.shift===0?'ew-resize':'ns-resize';line.addEventListener('pointerdown',e=>startRouteDrag(e,segment,pts));routeHandles.append(line)
+   }
+   boardSvg.append(routeHandles)
   }
   routeControls()
  }
@@ -306,7 +347,7 @@ export async function main(db,mount){
   routePreview()
  }
  function resetRoutes(b){
-  routeGhost?.remove();routeGhost=null;routeScale=null;wireChoices=b?.wireChoices??[];
+  cancelRouteDrag();routeGhost?.remove();routeGhost=null;routeHandles?.remove();routeHandles=null;routeScale=null;wireChoices=b?.wireChoices??[];
   routeSelect.replaceChildren(option('','—'),...wireChoices.map(w=>option(w.id)));
   routeChoice()
  }
@@ -318,7 +359,7 @@ export async function main(db,mount){
   try{
    const points=gate.autoWireRoute(selected(),boardSelect.value,routeSelect.value);
    routePoints.value=points.map(p=>p.join(', ')).join('\n');
-   routeInfo.textContent='Автоматический черновик; запись не выполнена. Обход препятствий не проверен.'
+   routeInfo.textContent='Автоматический черновик; запись не выполнена. Известные объёмы обойдены; UNKNOWN не является допуском.'
   }catch(e){routeInfo.textContent=String(e.message||e)}
   routePreview()
  };
@@ -361,8 +402,8 @@ export async function main(db,mount){
    }
   }
   for(const x of b.routes){
-   row('Трасса '+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints,{'data-physical-wire':x.id});
-   if(routeScale!==null)boardSvg.append(routePolylineSvg(x.pointsMm,{'data-board-wire':x.id,stroke:x.bounds==='FAIL'||x.endpoints==='FAIL'?'#b91c1c':'#2563eb','stroke-width':2}))
+   row('Трасса '+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints+'; препятствия: '+x.obstacles,{'data-physical-wire':x.id});
+   if(routeScale!==null)boardSvg.append(routePolylineSvg(x.pointsMm,{'data-board-wire':x.id,stroke:x.bounds==='FAIL'||x.endpoints==='FAIL'||x.obstacles==='FAIL'?'#b91c1c':'#2563eb','stroke-width':2}))
   }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
   if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
