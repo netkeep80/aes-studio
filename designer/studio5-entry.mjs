@@ -1,6 +1,5 @@
 // S6-B: both entry and native operations share the subject gate.
 import gate from './studio5-gate.cjs';
-import geometry from './ortho.js';
 const VERSION='/*{{VERSION}}*/';
 const own=(o,k)=>Object.hasOwn(o,k);
 export const readProjects=gate.readView;
@@ -16,82 +15,10 @@ export async function renameProject(db,view,id,name){
  if(!operations.length)return {head};
  return db.patch(operations)
 }
-// Read-only layout of an already admitted document. Addresses are arrays;
-// layout coordinates are transient screen coordinates, not physical geometry.
-export function electricalProjection(project,positions=new Map(),manualPaths=new Map()){
- const modules=[],ports=new Map(),edges=[],used=new Set();
- const coordinate=n=>Number.isSafeInteger(n)&&n>=12;
- let defaultY=12,right=440,bottom=12;
- function visit(nodes,path){
-  for(const k of Object.keys(nodes).sort()){
-   const n=nodes[k],t=project.moduleTypes[n.type],address=[...path,k],key=JSON.stringify(address);
-   const pos=positions.get(key),x=pos?pos[0]:12,y=pos?pos[1]:defaultY;
-   const height=35+Math.max(1,Object.keys(t.ports).length)*26;
-   if(!coordinate(x)||!coordinate(y)||!Number.isSafeInteger(x+428)||!Number.isSafeInteger(y+height+12))throw Error('LAYOUT_COORDINATE');
-   used.add(key);
-   const ps=Object.keys(t.ports).sort().map((p,i)=>{
-    const port={address:[...address,p],mapped:t.ports[p].length>0,x:x+428,y:y+43+26*i};
-    ports.set(JSON.stringify(port.address),port);return port
-   });
-   modules.push({address,type:n.type,label:n.label??k,x,y,width:428,height,ports:ps});
-   defaultY+=height+12;right=Math.max(right,x+428);bottom=Math.max(bottom,y+height+12);
-   visit(t.parts||{},address)
-  }
- }
- visit(project.nodes,[]);
- for(const key of positions.keys())if(!used.has(key))throw Error('LAYOUT_NODE_REFERENCE');
- const boxes=modules.map(m=>({x:m.x,y:m.y,w:m.width,h:m.height}));
- for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)
-  if(geometry.overlapCard(boxes[i],boxes[j],12))throw Error('LAYOUT_OVERLAP');
- let far=right,low=bottom;
- for(const id of Object.keys(project.connections).sort()){
-  const ends=project.connections[id].ends,a=ports.get(JSON.stringify(ends[0])),b=ports.get(JSON.stringify(ends[1]));
-  if(!a||!b)throw Error('PROJECTION_REFERENCE '+JSON.stringify(id));
-  const lane=right+24+14*edges.length;
-  if(!Number.isSafeInteger(lane+30))throw Error('LAYOUT_COORDINATE');
-  const saved=manualPaths.get(id),savedPath=Array.isArray(saved)?saved.map(([x,y])=>({x,y})):null;
-  const manual=validScreenPath(savedPath,a,b,boxes);
-  const preferred=geometry.cleanPath([{x:a.x,y:a.y},{x:lane,y:a.y},{x:lane,y:b.y},{x:b.x,y:b.y}]);
-  // Retain the cheap outer corridor when clear; otherwise use the exact
-  // shared A* kernel, not a second implementation of obstacle search.
-  const path=manual?savedPath:validScreenPath(preferred,a,b,boxes)?preferred:
-   geometry.orthogonalRoute({x:a.x,y:a.y,dx:1,dy:0},{x:b.x,y:b.y,dx:1,dy:0},boxes,null,0);
-  if(!validScreenPath(path,a,b,boxes))throw Error('LAYOUT_NO_ROUTE '+JSON.stringify(id));
-  for(const q of path){far=Math.max(far,q.x);low=Math.max(low,q.y)}
-  edges.push({id,ends:ends.map(x=>x.slice()),points:path.map(q=>[q.x,q.y]),manual})
- }
- for(const key of manualPaths.keys())if(!own(project.connections,key))throw Error('LAYOUT_CONNECTION_REFERENCE');
- const width=Math.max(520,right+40,far+30),height=Math.max(120,low+12);
- if(!Number.isSafeInteger(Math.ceil(width))||!Number.isSafeInteger(Math.ceil(height)))throw Error('LAYOUT_COORDINATE');
- return {modules,edges,width:Math.ceil(width),height:Math.ceil(height),right}
-
-}
-function validScreenPath(path,a,b,boxes){
- return !!path&&path.length>=2&&path.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0)
-  &&path[0].x===a.x&&path[0].y===a.y&&path.at(-1).x===b.x&&path.at(-1).y===b.y
-  &&geometry.clearPath(path,boxes)
-}
-export function electricalSegments(edge){
- const result=[];
- for(let index=0;index<edge.points.length-1;index++){
-  const [x,y]=edge.points[index],[u,v]=edge.points[index+1];
-  if(x===u&&y===v)continue;
-  if(x!==u&&y!==v)throw Error('LAYOUT_SEGMENT');
-  result.push({index,horizontal:y===v,length:Math.abs(u-x)+Math.abs(v-y)})
- }
- return result
-}
-export function slideElectricalSegment(layout,edgeId,index,delta){
- const edge=layout.edges.find(e=>e.id===edgeId);
- if(!edge||!Number.isInteger(index)||!Number.isFinite(delta)||!electricalSegments(edge).some(s=>s.index===index))throw Error('LAYOUT_SEGMENT');
- const path=edge.points.map(([x,y])=>({x,y})),boxes=layout.modules.map(m=>({x:m.x,y:m.y,w:m.width,h:m.height}));
- const moved=geometry.slideSegment(path,index,delta,boxes);
- if(!validScreenPath(moved,path[0],path.at(-1),boxes))throw Error('LAYOUT_ROUTE_COLLISION');
- return moved.map(q=>[q.x,q.y])
-}
+export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C3c · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C3d-B · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -105,7 +32,7 @@ export async function main(db,mount){
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
  transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
- const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Экранная раскладка временная.');
+ const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Экранная раскладка редактируется в черновике. Сохраните или отмените правку перед переходом к другим операциям.');
  const diagramHost=el('div','studio-diagram-host'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
  diagram.id='studio-diagram';diagram.setAttribute('role','group');diagram.setAttribute('aria-label','Электрические намерения проекта');diagramHost.style.maxHeight='520px';diagramHost.style.overflow='auto';diagramHost.append(diagram);
  const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
@@ -120,8 +47,9 @@ export async function main(db,mount){
  nodeTools.append(nodeLegend,nodeTypeLabel,nodeType,nodeIdLabel,nodeId,nodeAdd,nodeSelection,nodeRemove,el('br'),edgeLabel,edgeSelect,edgeRemove,el('p',null,'Удаление не удаляет зависимости автоматически. Аппарат с обязательным начальным состоянием требует составной правки.'));
  const segmentLabel=el('label',null,'Сегмент связи '),segmentSelect=el('select','studio-segment-select');
  segmentLabel.htmlFor=segmentSelect.id;
+ const layoutSave=el('button','studio-layout-save','Сохранить раскладку'),layoutDiscard=el('button','studio-layout-discard','Отменить правку раскладки');
  const layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
- layoutStatus.setAttribute('role','status');scheme.append(nodeTools,segmentLabel,segmentSelect,layoutReset,layoutStatus);
+ layoutStatus.setAttribute('role','status');scheme.append(nodeTools,segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
@@ -135,17 +63,22 @@ export async function main(db,mount){
  const nameDirty=()=>!!selected()&&name.value!==selected().name;
  const rawDirty=()=>!!selected()&&raw.value!==serialized();
  const dirty=()=>nameDirty()||rawDirty();
+ const draftLayout=()=>gate.layoutValue(positions,manualPaths);
+ const layoutDirty=()=>!!selected()&&gate.layoutSignature(draftLayout())!==gate.layoutSignature(selected().layout);
+ const pending=()=>dirty()||layoutDirty();
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
  function graphControls(){
   const blocked=busy||!selected()||dirty();
   const p=selected();
+  const unsaved=layoutDirty(),subjectBlocked=blocked||unsaved;
+  layoutSave.disabled=layoutDiscard.disabled=blocked||!unsaved;
   layoutReset.disabled=blocked||(!positions.size&&!manualPaths.size);
   nodeType.disabled=blocked||!nodeType.options.length;nodeId.disabled=blocked;
-  nodeAdd.disabled=blocked||!nodeId.value.length||!nodeType.options.length;
-  nodeRemove.disabled=blocked||chosenNode===null||!p||!own(p.nodes,chosenNode);
-  edgeSelect.disabled=blocked||!edgeSelect.options.length;edgeRemove.disabled=blocked||!edgeSelect.options.length;
+  nodeAdd.disabled=subjectBlocked||!nodeId.value.length||!nodeType.options.length;
+  nodeRemove.disabled=subjectBlocked||chosenNode===null||!p||!own(p.nodes,chosenNode);
+  edgeSelect.disabled=blocked||!edgeSelect.options.length;edgeRemove.disabled=subjectBlocked||!edgeSelect.options.length;
   nodeSelection.textContent=chosenNode===null?'Аппарат не выбран':'Выбран аппарат '+JSON.stringify(chosenNode);
   for(const {group,rect,key} of nodeElements){
    const active=key===chosenNode;group.setAttribute('aria-pressed',String(active));group.setAttribute('aria-disabled',String(blocked));group.setAttribute('tabindex',blocked?'-1':'0');
@@ -170,7 +103,7 @@ export async function main(db,mount){
    line.setAttribute('stroke',active?'#15803d':'#2563eb');
    for(const s of segments)s.handle.setAttribute('display',!blocked&&active&&String(s.index)===segmentSelect.value?'inline':'none')
   }
-  connectionId.disabled=blocked;graphAdd.disabled=blocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
+  connectionId.disabled=blocked;graphAdd.disabled=subjectBlocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
   graphSelection.textContent=chosen.length?chosen.map(portKey).join(' → '):'Порты не выбраны';
   for(const {group,dot,key} of portElements){
    const active=chosen.some(a=>portKey(a)===key);
@@ -225,8 +158,8 @@ export async function main(db,mount){
    if(d.kind==='node')nextPositions.set(d.key,[d.item.x+dx,d.item.y+dy]);
    else nextPaths.set(d.key,slideElectricalSegment(currentLayout,d.key,d.index,shift));
    const candidate=electricalProjection(selected(),nextPositions,nextPaths);
-   positions=nextPositions;manualPaths=new Map(candidate.edges.filter(e=>e.manual).map(e=>[e.id,e.points]));drawDiagram(true,candidate);graphControls();
-   layoutStatus.textContent='Раскладка изменена; инженерная модель не изменена'
+   positions=nextPositions;manualPaths=new Map(candidate.edges.filter(e=>e.manual).map(e=>[e.id,e.points]));drawDiagram(true,candidate);controls();
+   layoutStatus.textContent='Раскладка изменена; черновик не сохранён; инженерная модель не изменена'
   }catch(err){
    const code=String(err.message||err);
    layoutStatus.textContent=code==='LAYOUT_OVERLAP'?'Недопустимое перекрытие аппаратов или зазора':code==='LAYOUT_ROUTE_COLLISION'?'Сегмент пересекает аппарат или недопустим':'Недопустимая раскладка: '+code
@@ -235,16 +168,19 @@ export async function main(db,mount){
  for(const event of ['pointercancel','lostpointercapture'])diagram.addEventListener(event,e=>{if(drag&&drag.pointerId===e.pointerId){cancelDrag();layoutStatus.textContent='Перемещение отменено'}});
  layoutReset.onclick=()=>{
   if(layoutReset.disabled)return;
-  positions.clear();manualPaths.clear();drawDiagram(true);graphControls();layoutStatus.textContent='Автоматическая раскладка'
+  positions.clear();manualPaths.clear();drawDiagram(true);controls();layoutStatus.textContent=layoutDirty()?'Автоматическая раскладка (черновик не сохранён)':'Автоматическая раскладка'
  };
  function drawDiagram(preserve=false,prepared=null){
   cancelDrag();portElements=[];nodeElements=[];edgeElements=[];segmentRecord=null;segmentSelect.replaceChildren();diagram.replaceChildren();
   if(!preserve){
-   positions=new Map();manualPaths=new Map();chosen=[];chosenNode=null;connectionId.value='';nodeId.value='';
+   const saved=selected()?gate.layoutState(selected()):null;
+   positions=saved?.positions||new Map();manualPaths=saved?.manualPaths||new Map();
+   if(saved)prepared=saved.projection;
+   chosen=[];chosenNode=null;connectionId.value='';nodeId.value='';
    const options=keys=>keys.sort().map(key=>{const o=el('option',null,key);o.value=key;return o});
    nodeType.replaceChildren(...options(Object.keys(selected()?.moduleTypes||{})));
    edgeSelect.replaceChildren(...options(Object.keys(selected()?.connections||{})));
-   layoutStatus.textContent='Автоматическая раскладка'
+   layoutStatus.textContent=selected()?.layout?'Сохранённая раскладка':'Автоматическая раскладка'
   }
   const p=selected(),layout=prepared||(p?electricalProjection(p,positions,manualPaths):{modules:[],edges:[],width:520,height:120,right:440});
   currentLayout=layout;
@@ -294,12 +230,12 @@ export async function main(db,mount){
   if(!layout.modules.length)diagram.append(svg('text',{x:16,y:40,fill:'#475569','font-size':14},'Нет аппаратов для отображения.'));
  }
  function controls(){
-  const p=selected();select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty();raw.disabled=busy||!p||nameDirty();
-  rename.disabled=busy||!nameDirty()||rawDirty();apply.disabled=busy||!rawDirty()||nameDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||dirty();
-  newId.disabled=newName.disabled=busy||!view||dirty();
-  create.disabled=busy||!view||dirty()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||dirty();
-  exportButton.disabled=busy||!p||dirty();file.disabled=busy||!view||dirty();importId.disabled=busy||!view||dirty()||!staged;
-  importButton.disabled=busy||!view||dirty()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls()
+  const p=selected();select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty();
+  rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||pending();
+  newId.disabled=newName.disabled=busy||!view||pending();
+  create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
+  exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls()
  }
  function show(){
   const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();controls()
@@ -318,7 +254,7 @@ export async function main(db,mount){
   finally{busy=false;controls()}
  }
  select.onchange=()=>{
-  if(dirty()){select.value=id;status.textContent='Сохраните или явно отмените правку проекта';return}
+  if(pending()){select.value=id;status.textContent='Сохраните или явно отмените правку проекта или раскладки';return}
   id=select.value;show();status.textContent='Ревизия: '+view.head
  };
  name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=nodeId.oninput=controls;
@@ -336,6 +272,11 @@ export async function main(db,mount){
   }catch(e){status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
  }
+ layoutSave.onclick=()=>{
+  if(layoutSave.disabled)return;
+  const candidate=draftLayout();return commit(()=>gate.saveLayout(db,view,id,candidate))
+ };
+ layoutDiscard.onclick=()=>{if(layoutDiscard.disabled)return;drawDiagram();controls();layoutStatus.textContent=selected()?.layout?'Сохранённая раскладка':'Автоматическая раскладка'};
  graphClear.onclick=()=>{if(graphClear.disabled)return;chosen=[];graphControls()};
  graphAdd.onclick=()=>{
   if(graphAdd.disabled)return;

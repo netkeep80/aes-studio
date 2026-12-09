@@ -70,6 +70,7 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py "$RUNNER_TEMP/studio5.html"
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

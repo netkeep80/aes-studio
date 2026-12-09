@@ -112,6 +112,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                     assert max(min(y,v),ry)>=min(max(y,v),ry+rh)
     assert read(save("free.html"),initial)==before
     frame.locator("#studio-project").select_option("P/2~x")
+    expect(frame.locator("#studio-project")).to_have_value("P1")
+    assert geometry()==free
+    expect(frame.locator("#studio-export")).to_be_disabled()
+    frame.locator("#studio-layout-discard").click()
+    frame.locator("#studio-project").select_option("P/2~x")
     frame.locator("#studio-project").select_option("P1")
     assert geometry()==original
     assert read(save("reset.html"),initial)==before

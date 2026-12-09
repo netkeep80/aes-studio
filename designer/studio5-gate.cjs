@@ -3,9 +3,28 @@
 const db=require('../research/multiproject/subject-runtime.cjs');
 const {validateProject}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
+const layout=require('./studio5-layout.cjs');
 const pointer=id=>'/projects/'+id.replace(/~/g,'~0').replace(/\//g,'~1');
+function engineeringProject(project){
+ db.assertJson(project);
+ const engineering=clone(project);
+ delete engineering.layout;
+ return engineering
+}
 function admitProject(project){
- return validateProject(project)
+ const engineering=engineeringProject(project);
+ validateProject(engineering);
+ if(own(project,'layout'))layout.layoutState(project);
+ return true
+}
+async function saveLayout(api,view,id,value){
+ const p=selectedProject(view,id);
+ db.assertJson(value);
+ if(value===null)delete p.layout;else p.layout=clone(value);
+ const ops=planReplacement(view,id,p),head=view.head;
+ if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
+ if(layout.layoutSignature(view.projects[id].layout)===layout.layoutSignature(p.layout))return {head};
+ return api.patch(ops)
 }
 function admitCollection(projects){
  db.assertJson(projects);
@@ -138,4 +157,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

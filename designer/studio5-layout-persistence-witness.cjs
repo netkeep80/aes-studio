@@ -1,8 +1,8 @@
 'use strict';
-// Research only. Not imported by the application, not a second production gate.
+// S6-C3d-B: the former research witness now exercises the actual shared gate.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
-const {assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
+const {assessProject,validateProject}=require('../research/multiproject/physical-rating-witness.cjs');
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x)),own=Object.hasOwn;
 const reject=code=>{throw Error(code)};
@@ -11,39 +11,8 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const {electricalProjection,slideElectricalSegment}=await import('./studio5-entry.mjs');
  // Exact candidate split, not a permissive projection of arbitrary metadata.
  function admit(document){
-  db.assertJson(document);
-  const engineering=clone(document),layout=engineering.layout;
-  delete engineering.layout;
-  gate.admitProject(engineering);
-  if(!own(document,'layout'))return {engineering,projection:electricalProjection(engineering)};
-  shape(layout,['positions','routes']);
-  const positions=new Map(dict(layout.positions)),routes=new Map(dict(layout.routes));
-  if(!positions.size&&!routes.size)reject('LAYOUT_EMPTY');
-  for(const [key,p] of positions)
-   if(!point(p,n=>Number.isSafeInteger(n)&&n>=12))reject('LAYOUT_POSITION '+key);
-  // Compute endpoint positions without requiring a successful automatic route.
-  // This is a temporary input to the pure geometry function, not an engineering
-  // document submitted to the gate and not a stored second representation.
-  const cards=electricalProjection({...engineering,connections:{}},positions);
-  const ports=new Map(cards.modules.flatMap(m=>m.ports).map(p=>[JSON.stringify(p.address),[p.x,p.y]]));
-  const manualPaths=new Map();
-  for(const [id,bends] of routes){
-   if(!own(engineering.connections,id))reject('LAYOUT_CONNECTION_REFERENCE '+id);
-   if(!Array.isArray(bends)||bends.length>254||!bends.every(p=>point(p,n=>Number.isFinite(n)&&n>=0&&n<=51000)))reject('LAYOUT_ROUTE_POINTS '+id);
-   const [a,b]=engineering.connections[id].ends.map(e=>ports.get(JSON.stringify(e)));
-   const path=[a,...bends,b];
-   if(!path.every(p=>point(p,n=>Number.isFinite(n)&&n>=0&&n<=51000)))reject('LAYOUT_ROUTE_POINTS '+id);
-   if(path.some((p,i)=>i>0&&p[0]===path[i-1][0]&&p[1]===path[i-1][1]))reject('LAYOUT_DEGENERATE '+id);
-   manualPaths.set(id,path)
-  }
-  const projection=electricalProjection(engineering,positions,manualPaths);
-  for(const [id,path] of manualPaths){
-   const edge=projection.edges.find(e=>e.id===id);
-   // Unlike interactive temporary preferences, persisted data must not
-   // disappear via automatic fallback during validation.
-   if(!edge?.manual||JSON.stringify(edge.points)!==JSON.stringify(path))reject('LAYOUT_ROUTE_INVALID '+id)
-  }
-  return {engineering,projection}
+  gate.admitProject(document);
+  return {engineering:gate.engineeringProject(document),projection:gate.layoutState(document).projection}
  }
  const p=fixture(),initial=electricalProjection(p),first=initial.modules[0];
  const nested=initial.modules.find(m=>m.address.length>=3);
@@ -59,9 +28,9 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  eq(admitted.projection.edges.find(e=>e.id==='E1').points,manual);
  assert.equal(JSON.stringify(candidate),baseline);
  eq(admit(p).projection,initial);
- assert.throws(()=>gate.admitProject(candidate));
- assert.throws(()=>gate.encodeProject('P1',candidate));
- console.log('S6C3D-A01 sparse positions, nested identity, bend-only route exact reconstruction, existing gate unchanged PASS');
+ assert.throws(()=>validateProject(candidate));
+ eq(gate.parseProject(gate.encodeProject('P1',candidate)),{id:'P1',project:candidate});
+ console.log('S6C3D-B01 sparse positions, nested identity, exact reconstruction, real gate and strict engineering boundary PASS');
  const bad=mutate=>{const x=clone(candidate);mutate(x);assert.throws(()=>admit(x))};
  bad(x=>{x.layout=null});
  bad(x=>{x.layout={positions:{},routes:{}}});
@@ -81,7 +50,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  bad(x=>{delete x.connections.E1});
  bad(x=>{x.layout.positions[JSON.stringify(edge.ends[0].slice(0,-1))]=[12,initial.height+50]});
  bad(x=>{x.unknownAuthority={}});
- console.log('S6C3D-A02 eighteen malformed, foreign, collision, stale and unknown-property refusals PASS');
+ console.log('S6C3D-B02 eighteen malformed, foreign, collision, stale and unknown-property refusals PASS');
  const choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
  function census(engineering){
   const out=[],report=assessProject(engineering,'M2',choices,new Map(),({inventory,result})=>out.push({inventory,result}));
@@ -92,32 +61,62 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  // An engineering change must not be discarded by the presentation split.
  const changed=clone(candidate);changed.name='Изменённый проект';
  eq(admit(changed).engineering,{...p,name:changed.name});
- console.log('S6C3D-A03 exact engineering projection and calculation report equivalence PASS');
+ console.log('S6C3D-B03 exact engineering projection and calculation report equivalence PASS');
  const root={entry:null,settings:{display:'source'},library:{},projects:{P1:p,Peer:clone(p)}};
  const store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
- const old=db.snapshot(store);
- const ops=[{op:'test',path:'/projects/P1',value:p},{op:'replace',path:'/projects/P1',value:candidate}];
+ let head=g.head,calls=0;
+ const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const r=await db.preparePatch(store,head,ops);head=db.commit(store,r.stage);return {head}}};
+ const old=db.snapshot(store),view=await gate.readView(api),ops=gate.planReplacement(view,'P1',candidate);
  const cancelled=await db.preparePatch(store,g.head,ops);db.cancel(cancelled.stage);eq(db.snapshot(store),old);
- const prepared=await db.preparePatch(store,g.head,ops),head=db.commit(store,prepared.stage);
- const expected={...root,projects:{...root.projects,P1:candidate}};
- eq(db.readState(store,head),expected);assert.notEqual(head,g.head);
+ await gate.saveLayout(api,view,'P1',layout);
+ const savedHead=head,expected={...root,projects:{...root.projects,P1:candidate}};
+ eq(db.readState(store,head),expected);assert.notEqual(head,g.head);eq(calls,1);
  await assert.rejects(db.preparePatch(store,head,ops),/Test failed/);
+ await assert.rejects(gate.saveLayout(api,view,'P1',layout),/STALE_PROJECT_VIEW/);
+ let current=await gate.readView(api);
+ const reordered={routes:layout.routes,positions:Object.fromEntries(Object.entries(layout.positions).reverse())};
+ eq(await gate.saveLayout(api,current,'P1',reordered),{head});eq(calls,1);
+ const unchanged=db.snapshot(store);
+ await assert.rejects(gate.removeConnection(api,current,'P1','E1'));
+ eq(db.snapshot(store),unchanged);eq(calls,1);
  const historical=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(historical,g.head)).status,'complete');eq(db.readState(historical,g.head),root);
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,head)).status,'complete');
  eq(admit(db.readState(reopened,head,'/projects/P1')).projection,admitted.projection);
- console.log('S6C3D-A04 actual /5 test+replace, cancel, peer isolation, old and new heads, rehydration PASS');
- // Prospective transfer contract, deliberately not the current gate's MPR-D API.
- const raw=JSON.stringify({projects:{P1:db.readState(store,head,'/projects/P1')}},null,2);
- const parsed=db.parseJson(raw);shape(parsed,['projects']);const entries=dict(parsed.projects);assert.equal(entries.length,1);
- const exported=entries[0][1];eq(admit(exported).projection,admitted.projection);
+ console.log('S6C3D-B04 real gate save, no-op, stale, refused dependency, cancel, peer/history/reopen PASS');
+ const raw=await gate.exportProject(api,current,'P1');
+ eq(gate.parseProject(raw),{id:'P1',project:candidate});
  const destination={entry:null,settings:{display:'destination'},library:{},projects:{P1:clone(p)}};
  const dst=db.newStore(),d=await db.genesis(dst,destination,{publish:true});db.commit(dst,d.stage);
- const imported=await db.preparePatch(dst,d.head,[{op:'test',path:'/projects',value:destination.projects},{op:'add',path:'/projects/P~12~0x',value:exported}]);
- const target=db.commit(dst,imported.stage),actual=db.readState(dst,target);
+ let target=d.head;
+ const destApi={getHead:async()=>target,read:async path=>db.readState(dst,target,path),patch:async ops=>{const r=await db.preparePatch(dst,target,ops);target=db.commit(dst,r.stage);return {head:target}}};
+ const destView=await gate.readView(destApi);
+ await assert.rejects(gate.importProject(destApi,destView,raw),/OCCUPIED/);
+ await gate.importProject(destApi,destView,raw,'P/2~x');
+ const actual=db.readState(dst,target);
  eq(actual,{...destination,projects:{...destination.projects,'P/2~x':candidate}});
  eq(admit(actual.projects['P/2~x']).projection,admitted.projection);
  eq(census(admit(actual.projects['P/2~x']).engineering),report);
+ await gate.copyProject(destApi,await gate.readView(destApi),'P/2~x','Copy');
+ eq(db.readState(dst,target,'/projects/Copy'),candidate);
+ await gate.saveLayout(destApi,await gate.readView(destApi),'Copy',null);
+ eq(db.readState(dst,target,'/projects/Copy'),p);
+ eq(db.readState(dst,target,'/projects/P~12~0x'),candidate);
  eq(db.readState(store,head),expected);
- console.log('S6C3D-A05 strict JSON and experimental cross-store transfer under a new key PASS');
- console.log('S6-C3d-A native persistence research 5/5 PASS')
+ console.log('S6C3D-B05 actual MPR-D API, independent store, key collision, copy and isolated reset PASS');
+ await gate.saveLayout(api,current,'P1',null);eq(db.readState(store,head),root);eq(calls,2);
+ eq(await gate.saveLayout(api,await gate.readView(api),'P1',null),{head});eq(calls,2);
+ const preserved=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(preserved,savedHead)).status,'complete');eq(db.readState(preserved,savedHead),expected);
+ // Isolated apparatus with a saved position must not disappear implicitly.
+ const isolated=gate.emptyProject('Isolated');isolated.moduleTypes.Pin=clone(p.moduleTypes.Pin);isolated.nodes.K={type:'Pin'};
+ isolated.layout={positions:{'["K"]':[90,12]},routes:{}};
+ await gate.admitProject(isolated);
+ await gate.replaceProject(api,await gate.readView(api),'P1',isolated);
+ const beforeDelete=db.snapshot(store),beforeCalls=calls;
+ await assert.rejects(gate.removeNode(api,await gate.readView(api),'P1','K'),/LAYOUT_NODE_REFERENCE/);
+ eq(db.snapshot(store),beforeDelete);eq(calls,beforeCalls);
+ const explicit=clone(isolated);delete explicit.nodes.K;delete explicit.layout;
+ await gate.replaceProject(api,await gate.readView(api),'P1',explicit);
+ eq(db.readState(store,head,'/projects/P1'),explicit);
+ console.log('S6C3D-B06 explicit reset, retained history, no-op, node reference refusal and atomic composite deletion PASS');
+ console.log('S6-C3d-B native persistence 6/6 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
