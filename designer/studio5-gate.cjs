@@ -1,7 +1,7 @@
 'use strict';
 // Shared subject boundary: native and browser use this exact implementation.
 const db=require('../research/multiproject/subject-runtime.cjs');
-const {validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
+const {validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const network=require('./studio5-network.cjs');
@@ -12,15 +12,17 @@ function engineeringProject(project){
  const {layout:ignored,...engineering}=project;
  return engineering
 }
-function admitProject(project){
- const engineering=engineeringProject(project);
+// One complete admission per subject snapshot; callers may reuse its derived facts.
+function admittedPhysical(project){
+ const engineering=engineeringProject(project),physical=validatedPhysical(engineering);
  if(own(project,'layout')&&own(project.layout,'network')){
-  const {geometry,inventory,markingChoices}=validatedPhysical(engineering);
+  const {geometry,inventory,markingChoices}=physical;
   network.validateNetworkLayout(engineering,geometry,inventory,markingChoices,project.layout.network)
- }else validateProject(engineering);
+ }
  if(own(project,'layout'))layout.layoutState(project);
- return true
+ return physical
 }
+function admitProject(project){admittedPhysical(project);return true}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const engineering=engineeringProject(project),{geometry:g,markingChoices}=validatedPhysical(engineering);
@@ -72,12 +74,11 @@ async function changeNetworkLayout(api,view,id,scale,value){
  }
  return replaceProject(api,view,id,next)
 }
-function physicalMarkings(project){return validatedPhysical(engineeringProject(project)).markingChoices}
 // A marking is per actual physical subject (including free cores).
 function markingCandidate(project,address,value){
- admitProject(project);
+ const {markingChoices:subjects}=admittedPhysical(project);
  db.assertJson(address);db.assertJson(value);
- const k=addressKey(address),subjects=physicalMarkings(project);
+ const k=addressKey(address);
  if(!subjects.some(x=>addressKey(x.address)===k))fail('MARKING_TARGET');
  const p=clone(project),bag=p.physical.markings??{};
  if(value===null){
@@ -130,10 +131,10 @@ function wireBoardView(p,g,board,common=false){
  return {routes,wireChoices,cableChoices}
 }
 function wireContext(p,board,id){
- admitProject(p);
+ const {geometry:g}=admittedPhysical(p);
  if(typeof board!=='string'||!own(p.physical.places,board)||p.physical.places[board].kind!=='board')fail('ROUTE_BOARD');
  if(typeof id!=='string'||!own(p.conductors,id))fail('ROUTE_WIRE');
- const g=validatedGeometry(engineeringProject(p)),w=p.conductors[id],routes=p.physical.conductorRoutes??{};
+ const w=p.conductors[id],routes=p.physical.conductorRoutes??{};
  if(own(routes,id)&&routes[id].frame!==board)fail('ROUTE_OTHER_FRAME');
  if(!w.ends.every(a=>terminalInBoard(g,a,board)))fail('ROUTE_TERMINAL_BOARD');
  return {g,w,routes}
@@ -249,12 +250,12 @@ function slideWireSegment(points,index,delta){
  routePolyline(result);return result
 }
 function cableContext(p,board,id){
- admitProject(p);
+ const {geometry:g}=admittedPhysical(p);
  if(typeof board!=='string'||!own(p.physical.places,board)||p.physical.places[board].kind!=='board')fail('ROUTE_BOARD');
  if(typeof id!=='string'||!own(p.cables,id))fail('ROUTE_CABLE');
  const routes=p.physical.cableRoutes;
  if(own(routes,id)&&routes[id].frame!==board)fail('ROUTE_OTHER_FRAME');
- return {g:validatedGeometry(engineeringProject(p)),routes}
+ return {g,routes}
 }
 function externalRouteCandidate(project,board,id,points,kind,common=false){
  const cable=kind==='cable';
@@ -268,8 +269,7 @@ function externalRouteCandidate(project,board,id,points,kind,common=false){
   requireWireClear(g,board,points);return p
  }
  p.physical[group]=Object.fromEntries(own(routes,id)?dict(routes).map(([k,v])=>[k,k===id?value:clone(v)]):[...dict(routes).map(([k,v])=>[k,clone(v)]),[id,value]]);
- admitProject(p);
- const d=validatedGeometry(engineeringProject(p)).routes[address];
+ const d=admittedPhysical(p).geometry.routes[address];
  if(d.bounds!=='PASS'||d.endpoints!==expectedEnd)fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
  requireWireClear(g,board,points);return p
 }
@@ -364,12 +364,12 @@ function commonPlaceViews(p,g){
  })
 }
 function commonContext(p,place,id,kind){
- admitProject(p);
+ const {geometry:g}=admittedPhysical(p);
  if(typeof place!=='string'||!own(p.physical.places,place)||!['room','building'].includes(p.physical.places[place].kind))fail('ROUTE_PLACE');
  if(!['wire','cable'].includes(kind))fail('ROUTE_TARGET');
  const cable=kind==='cable',group=cable?p.cables:p.conductors;
  if(typeof id!=='string'||!own(group,id))fail(cable?'ROUTE_CABLE':'ROUTE_WIRE');
- const g=validatedGeometry(engineeringProject(p)),routes=cable?p.physical.cableRoutes:p.physical.conductorRoutes??{},w=group[id];
+ const routes=cable?p.physical.cableRoutes:p.physical.conductorRoutes??{},w=group[id];
  if(own(routes,id)&&routes[id].frame!==place)fail('ROUTE_OTHER_FRAME');
  if(!cable&&!w.ends.every(a=>terminalInPlace(g,a,place)))fail('ROUTE_TERMINAL_PLACE');
  return {g,routes,w}
@@ -425,12 +425,12 @@ function internalOwnerViews(p,g){
  return out
 }
 function internalContext(p,owner,id,kind){
- admitProject(p);
+ const {geometry:g}=admittedPhysical(p);
  const t=occurrenceType(p,owner);
  if(!['internal','internalCable'].includes(kind))fail('ROUTE_TARGET');
  const group=kind==='internal'?t.wires??{}:t.internalCables??{};
  if(typeof id!=='string'||!own(group,id))fail('ROUTE_TARGET');
- const g=validatedGeometry(engineeringProject(p)),target=[kind,...owner,id],address=JSON.stringify(target),routes=p.physical.internalRoutes??{},k=addressKey(target),stored=routes[k];
+ const target=[kind,...owner,id],address=JSON.stringify(target),routes=p.physical.internalRoutes??{},k=addressKey(target),stored=routes[k];
  const ends=kind==='internal'?group[id].ends.map(a=>[...owner,...a]):null;
  return {g,address,k,stored,ends}
 }
@@ -454,8 +454,7 @@ function internalRouteCandidate(project,owner,id,kind,points){
  const p=clone(project);
  const same=stored&&JSON.stringify(stored.pointsMm)===JSON.stringify(points);
  if(!same)(p.physical.internalRoutes??={})[k]={pointsMm:clone(points)};
- admitProject(p);
- const d=(same?g:validatedGeometry(engineeringProject(p))).routes[address],expected=kind==='internal'?'PASS':'NOT_APPLICABLE';
+ const d=(same?g:admittedPhysical(p).geometry).routes[address],expected=kind==='internal'?'PASS':'NOT_APPLICABLE';
  if(d.bounds!=='PASS'||d.endpoints!==expected)fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
  requireWireClear(g,owner,points);return p
 }
@@ -484,7 +483,7 @@ async function changeInternalRoute(api,view,id,owner,wire,kind,points){
 }
 // Placement identity is the occurrence address; removing a mount never deletes a node.
 function placementCandidate(project,mode,sourceBoard,placementKey,target){
- admitProject(project);
+ const {geometry:before}=admittedPhysical(project);
  if(!['create','edit','remove'].includes(mode))fail('PLACEMENT_COMMAND');
  const node=addressSegments(placementKey);
  const p=clone(project),ph=p.physical,bag=ph.placements,exists=own(bag,placementKey);
@@ -498,7 +497,6 @@ function placementCandidate(project,mode,sourceBoard,placementKey,target){
   if(!isBoard(sourceBoard)||boardOf(bag[placementKey])!==sourceBoard)fail('PLACEMENT_BOARD');
  }
  const address=['node',...node],nodeKey=JSON.stringify(address);
- const before=validatedGeometry(engineeringProject(project));
  if(!own(before.nodes,JSON.stringify(node)))fail('PLACEMENT_NODE');
  if(mode==='remove'){
   delete bag[placementKey]
@@ -520,8 +518,7 @@ function placementCandidate(project,mode,sourceBoard,placementKey,target){
   if(exists&&Object.keys(bag[placementKey]).length===Object.keys(value).length&&Object.keys(value).every(k=>own(bag[placementKey],k)&&JSON.stringify(bag[placementKey][k])===JSON.stringify(value[k])))return p;
   bag[placementKey]=value
  }
- admitProject(p);
- const after=validatedGeometry(engineeringProject(p));
+ const {geometry:after}=admittedPhysical(p);
  if(mode!=='remove'){
   const moved=after.nodes[JSON.stringify(node)];
   if(moved.bounds!=='PASS')fail('PLACEMENT_BOUNDS '+moved.bounds);
@@ -555,7 +552,7 @@ function spatialFailures(g){
  return failures
 }
 function structureCandidate(project,group,mode,key,value){
- admitProject(project);
+ const {geometry:before}=admittedPhysical(project);
  if(!['places','rails'].includes(group)||!['create','edit'].includes(mode))fail('STRUCTURE_COMMAND');
  if(typeof key!=='string'||!key.length)fail('STRUCTURE_KEY');
  const p=clone(project),ph=p.physical,bag=ph[group],exists=own(bag,key);
@@ -577,8 +574,7 @@ function structureCandidate(project,group,mode,key,value){
  }
  if(exists&&Object.keys(bag[key]).length===Object.keys(value).length&&Object.keys(value).every(k=>own(bag[key],k)&&JSON.stringify(bag[key][k])===JSON.stringify(value[k])))return p;
  ph[group]=Object.fromEntries(exists?dict(bag).map(([k,v])=>[k,k===key?clone(value):v]):[...dict(bag),[key,clone(value)]]);
- admitProject(p);
- const before=validatedGeometry(engineeringProject(project)),after=validatedGeometry(engineeringProject(p));
+ const {geometry:after}=admittedPhysical(p);
  const prior=spatialFailures(before),next=spatialFailures(after);
  const frame=after[group][key];
  if(frame.bounds==='FAIL')fail('STRUCTURE_BOUNDS');
@@ -747,7 +743,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}
@@ -765,4 +761,5 @@ async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,sta
  }
  return replaceProject(api,view,id,next)
 }
-Object.assign(module.exports,{physicalBoards,railMoveCandidate,moveRailPlacement});
+function physicalMarkings(project){return validatedPhysical(engineeringProject(project)).markingChoices}
+Object.assign(module.exports,{physicalBoards,railMoveCandidate,moveRailPlacement,physicalMarkings});

@@ -143,5 +143,25 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.throws(()=>admitProject(observed),/REFERENCE DOC/);
   const wrong=mut(p,q=>{q.moduleTypes.Pin.unrecognized=true});assert.throws(()=>admitProject(wrong),/SHAPE/)
  });
- assert.equal(n,11);console.log('S6-B and KVM native subject gate 11/11 PASS')
+ test('KVM one physical admission per candidate snapshot',()=>{
+  const core=require('../research/multiproject/physical-rating-witness.cjs'),gatePath=require.resolve('./studio5-gate.cjs');
+  const original=core.validatedPhysical,loaded=require.cache[gatePath];let calls=0;
+  try{
+   core.validatedPhysical=(...args)=>{calls++;return original(...args)};
+   delete require.cache[gatePath];const gate=require(gatePath);
+   const count=(expected,fn)=>{calls=0;const result=fn();eq(calls,expected);return result};
+   const board=p.physical.places.DB,changed={...board,sizeUm:[450000,350000,200000]};
+   const next=count(2,()=>gate.structureCandidate(p,'places','edit','DB',changed));
+   eq(next.physical.places.DB,changed);
+   eq(count(1,()=>gate.structureCandidate(next,'places','edit','DB',changed)),next);
+   const detached=count(2,()=>gate.placementCandidate(p,'remove','DB','/P/N',null));
+   assert(!ownPlacement(detached,'/P/N'));
+   function ownPlacement(project,k){return Object.hasOwn(project.physical.placements,k)}
+   const marked=count(2,()=>gate.markingCandidate(p,['external','W'],{role:'PE',color:'pe'}));
+   eq(marked.physical.markings['/external/W'],{role:'PE',color:'pe'});
+   eq(count(1,()=>gate.markingCandidate(marked,['external','W'],{role:'PE',color:'pe'})),marked);
+   eq(key(p),before)
+  }finally{core.validatedPhysical=original;require.cache[gatePath]=loaded}
+ });
+ assert.equal(n,12);console.log('S6-B and KVM native subject gate 12/12 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
