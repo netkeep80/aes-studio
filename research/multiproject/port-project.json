@@ -480,44 +480,24 @@
       }
     },
     "placements": {
-      "MP": {
-        "node": [
-          "P"
-        ],
+      "/P": {
         "place": "DB"
       },
-      "MM": {
-        "node": [
-          "P",
-          "M"
-        ],
+      "/P/M": {
         "rail": "R1",
         "startUm": 0
       },
-      "MN": {
-        "node": [
-          "P",
-          "N"
-        ],
+      "/P/N": {
         "rail": "R1",
         "startUm": 35000
       },
-      "MS": {
-        "node": [
-          "S"
-        ],
+      "/S": {
         "place": "R"
       },
-      "MH1": {
-        "node": [
-          "H1"
-        ],
+      "/H1": {
         "place": "R"
       },
-      "MH2": {
-        "node": [
-          "H2"
-        ],
+      "/H2": {
         "place": "R"
       }
     },

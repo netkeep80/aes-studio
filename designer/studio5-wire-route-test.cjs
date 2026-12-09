@@ -5,8 +5,8 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
 function setup(){
  const p=fixture();
  p.nodes.T1={type:'Pin'};p.nodes.T2={type:'Pin'};
- p.physical.placements.T1={node:['T1'],place:'DB',originUm:[200000,150000,20000]};
- p.physical.placements.T2={node:['T2'],place:'DB',originUm:[300000,200000,40000]};
+ p.physical.placements['/T1']={place:'DB',originUm:[200000,150000,20000]};
+ p.physical.placements['/T2']={place:'DB',originUm:[300000,200000,40000]};
  p.conductors.WRoute={type:'Cu4',ends:[['T1','p'],['T2','n']],lengthM:0.5};
  p.connections.Trace={ends:[['T1','p'],['T2','n']]};
  return p

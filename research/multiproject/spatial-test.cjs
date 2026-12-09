@@ -14,17 +14,17 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.equal(node(g,'X','H','L','K').bounds,'PASS');assert.equal(node(g,'P','M').bounds,'PASS');assert.equal(pair(g,['node','P','M'],['node','P','N']),'PASS');assert.equal(g.completeSpatialAssessment,false)
  });
  test('S4D-02 containment, touching and collision',()=>{
-  const a=run(mut(x=>x.physical.placements.XH.originUm=[200000,10000,10000]));assert.equal(node(a.geometry,'X','H').bounds,'FAIL');assert.deepEqual(a.base,r.base);
-  const b=run(mut(x=>x.physical.placements['XH.R'].originUm=[110000,10000,10000]));assert.equal(pair(b.geometry,['node','X','H','L'],['node','X','H','R']),'PASS');
-  const c=run(mut(x=>x.physical.placements['XH.R'].originUm=[109999,10000,10000]));assert.equal(pair(c.geometry,['node','X','H','L'],['node','X','H','R']),'FAIL');assert.deepEqual(c.base,r.base);
+  const a=run(mut(x=>x.physical.placements['/X/H'].originUm=[200000,10000,10000]));assert.equal(node(a.geometry,'X','H').bounds,'FAIL');assert.deepEqual(a.base,r.base);
+  const b=run(mut(x=>x.physical.placements['/X/H/R'].originUm=[110000,10000,10000]));assert.equal(pair(b.geometry,['node','X','H','L'],['node','X','H','R']),'PASS');
+  const c=run(mut(x=>x.physical.placements['/X/H/R'].originUm=[109999,10000,10000]));assert.equal(pair(c.geometry,['node','X','H','L'],['node','X','H','R']),'FAIL');assert.deepEqual(c.base,r.base);
   const d=run(mut(x=>x.physical.rails.R1.originUm=[390000,30000,20000]));assert.equal(d.geometry.rails.R1.bounds,'FAIL');assert.equal(node(d.geometry,'P','M').bounds,'FAIL');
-  bad(()=>run(mut(x=>x.physical.placements.MN.startUm=34999)),/RAIL_COLLISION/);
-  bad(()=>run(mut(x=>x.physical.placements.MN.startUm=100000)),/RAIL_BOUNDS/)
+  bad(()=>run(mut(x=>x.physical.placements['/P/N'].startUm=34999)),/RAIL_COLLISION/);
+  bad(()=>run(mut(x=>x.physical.placements['/P/N'].startUm=100000)),/RAIL_BOUNDS/)
  });
  test('S4D-03 unknown and local evidence',()=>{
   const a=run(mut(x=>delete x.physical.places.R.originUm));assert.equal(node(a.geometry,'X','H','L','K').worldUm,null);assert.equal(node(a.geometry,'X','H','L','K').bounds,'PASS');
   assert.equal(a.geometry.routes[wire].endpoints,'PASS');assert.equal(a.geometry.routes[route(X)].bounds,'PASS');assert.deepEqual(a.base,r.base);
-  const b=run(mut(x=>{x.moduleTypes.Pin.sizeUm=null;x.physical.placements['XH.L.K'].originUm=[-1,0,0]}));assert.equal(node(b.geometry,'X','H','L','K').bounds,'FAIL');assert.equal(node(b.geometry,'Y','H','L','K').bounds,'UNKNOWN');
+  const b=run(mut(x=>{x.moduleTypes.Pin.sizeUm=null;x.physical.placements['/X/H/L/K'].originUm=[-1,0,0]}));assert.equal(node(b.geometry,'X','H','L','K').bounds,'FAIL');assert.equal(node(b.geometry,'Y','H','L','K').bounds,'UNKNOWN');
  });
  test('S4D-04 route ownership, length and endpoint agreement',()=>{
   assert.equal(g.routes[key(['cable','C0'])].geometricLengthUm,'7000000');assert.equal(g.routes[key(['cable','C0'])].declaredLengthM,12);
@@ -40,7 +40,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const c=run(mut(x=>{x.conductors.Anchor={type:'Cu4',ends:[['X','H','L','K','p'],['X','H','L','J','p']]};x.physical.places.Other={kind:'building',sizeUm:[10000000,10000000,4000000]};x.physical.conductorRoutes={Anchor:{frame:'Other',pointsMm:[[1530,1530,30],[1560,1530,30]]}}}));assert.equal(c.geometry.routes[key(['external','Anchor'])].endpoints,'FAIL')
  });
  test('S4D-06 admission and permutation',()=>{
-  for(const fn of [x=>x.moduleTypes.Rack.parts.H.type='Rack',x=>x.physical.places.R.parent='DB',x=>x.physical.places.B.originUm=[0,0,0],x=>x.moduleTypes.Cross.sizeUm[0]=1,x=>x.moduleTypes.Pin.terminals.p.pointUm=[20001,0,0],x=>x.moduleTypes.Pin.sizeUm=[0,1,1],x=>x.physical.placements.XH.node=['X','missing'],x=>x.physical.placements.copy=clone(x.physical.placements.XH),x=>x.physical.internalRoutes['/internalCable/X/H/missing']=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes.copy=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes['/internalCore/X/H/C/p']=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[null,[0,0,0]],x=>x.physical.conductorRoutes={WP0:{frame:'B',pointsMm:[[0,0,0],[1,0,0]]}}])bad(()=>run(mut(fn)),/TYPE_CYCLE|PLACE_PARENT|ROOT_ORIGIN|WIDTH_CONFLICT|TERMINAL_BOUNDS|GEOMETRY_VECTOR|SCOPE|DUPLICATE_PLACEMENT|REFERENCE|DUPLICATE_ROUTE|ROUTE_TARGET|ROUTE_POINT|CORE_ROUTE|SHAPE|IDENTITY_ADDRESS/);
+  for(const fn of [x=>x.moduleTypes.Rack.parts.H.type='Rack',x=>x.physical.places.R.parent='DB',x=>x.physical.places.B.originUm=[0,0,0],x=>x.moduleTypes.Cross.sizeUm[0]=1,x=>x.moduleTypes.Pin.terminals.p.pointUm=[20001,0,0],x=>x.moduleTypes.Pin.sizeUm=[0,1,1],x=>x.physical.placements['/X/missing']=clone(x.physical.placements['/X/H']),x=>x.physical.placements['/X/H'].node=['X','H'],x=>x.physical.placements.copy=clone(x.physical.placements['/X/H']),x=>x.physical.internalRoutes['/internalCable/X/H/missing']=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes.copy=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes['/internalCore/X/H/C/p']=clone(x.physical.internalRoutes['/internalCable/X/H/C']),x=>x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[null,[0,0,0]],x=>x.physical.conductorRoutes={WP0:{frame:'B',pointsMm:[[0,0,0],[1,0,0]]}}])bad(()=>run(mut(fn)),/TYPE_CYCLE|PLACE_PARENT|ROOT_ORIGIN|WIDTH_CONFLICT|TERMINAL_BOUNDS|GEOMETRY_VECTOR|SCOPE|DUPLICATE_PLACEMENT|REFERENCE|DUPLICATE_ROUTE|ROUTE_TARGET|ROUTE_POINT|CORE_ROUTE|SHAPE|IDENTITY_ADDRESS/);
   const before=key(p),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;assert.deepEqual(run(rev(p)),r);assert.equal(key(p),before)
  });
  let cases=0;

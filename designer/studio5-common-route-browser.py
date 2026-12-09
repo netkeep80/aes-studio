@@ -41,7 +41,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     ph["places"]["R2"]={"kind":"room","parent":"B","originUm":[6000000,500000,0],"sizeUm":[3000000,3000000,3000000]}
     ph["places"]["DB3"]={"kind":"board","parent":"R2","originUm":[100000,100000,1000000],"sizeUm":[400000,300000,200000]}
     for id_,place,origin in [("T1","DB",[100000,50000,20000]),("T2","DB2",[100000,50000,20000]),("T3","DB3",[100000,50000,20000]),("O","R",[500000,140000,1010000])]:
-        p["nodes"][id_]={"type":"Pin"};ph["placements"][id_]={"node":[id_],"place":place,"originUm":origin}
+        p["nodes"][id_]={"type":"Pin"};ph["placements"]["/"+id_] ={"place":place,"originUm":origin}
     for id_,ends in [("WR",[["T1","p"],["T2","p"]]),("WB",[["T1","n"],["T3","p"]])]:
         p["conductors"][id_]={"type":"Cu4","ends":ends,"lengthM":12};p["connections"][id_]={"ends":ends}
     before=head();frame.locator("#studio-edit-text").locator("..").locator("summary").click()

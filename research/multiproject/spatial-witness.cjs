@@ -1,7 +1,7 @@
 'use strict';
 // Finite axis-aligned geometry. BigInt micrometres are transient, not persisted.
 const {report:reportC}=require('./connection-limits-witness.cjs');
-const {addressSegments}=require('./identity.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const zero=[0n,0n,0n],plus=(a,b)=>a===null||b===null?null:a.map((x,i)=>x+b[i]),abs=x=>x<0n?-x:x,serial=a=>a===null?null:a.map(String);
@@ -37,7 +37,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
    if(a!==null&&bounds(a,zero,s)==='FAIL')fail('TERMINAL_BOUNDS')
   }
  }
- const places=new Map(),rails=new Map(),occ=new Map(),placements=new Map(),frames=new Map();
+ const places=new Map(),rails=new Map(),occ=new Map(),placements=ph.placements,frames=new Map();
  function place(id){
   if(places.has(id))return places.get(id);
   const x=get(ph.places,id);shape(x,['kind'],['parent','originUm','sizeUm']);
@@ -64,8 +64,8 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   for(const [k,v] of entries(t.parts))walk([...path,k],v.type,next)
  }
  for(const [k,v] of dict(p.nodes))walk([k],v.type);
- for(const [id,x] of dict(ph.placements)){
-  shape(x,['node'],['place','rail','startUm','originUm']);const k=key(x.node),o=occ.get(k);if(!o)fail('SCOPE');if(placements.has(k))fail('DUPLICATE_PLACEMENT');placements.set(k,x);
+ for(const [id,x] of dict(placements)){
+  shape(x,[],['place','rail','startUm','originUm']);const o=occ.get(key(addressSegments(id)));if(!o)fail('SCOPE');
   if(own(x,'rail')){
    if(own(x,'originUm')||own(x,'place'))fail('MOUNT');get(ph.rails,x.rail);
    if(!Number.isSafeInteger(x.startUm)||x.startUm<0)fail('RAIL_START')
@@ -79,7 +79,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
  const nodes=new Map();
  function node(path){
   const k=key(path);if(nodes.has(k))return nodes.get(k);
-  const o=occ.get(k);if(!o)fail('SCOPE');const size=vec(o.t.sizeUm,true),x=placements.get(k);
+  const o=occ.get(k);if(!o)fail('SCOPE');const size=vec(o.t.sizeUm,true),x=placements[addressKey(path)];
   let parent=null,origin=null,building=null,world=null,within='UNKNOWN',rail=null;
   if(x){
    let f;
@@ -114,7 +114,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   const chain=new Map();while(f!==null&&v!==null){
    chain.set(key(f.address),v);
    if(f.rail){
-    const mount=placements.get(key(f.address.slice(1)));
+    const mount=placements[addressKey(f.address.slice(1))];
     v=plus(v,[BigInt(mount.startUm),0n,0n]);f=rails.get(f.rail[1]);
    }else{v=plus(v,f.origin);f=f.parent===null?null:frames.get(key(f.parent))}
 

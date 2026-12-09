@@ -42,8 +42,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('F04 common-frame cancellation',()=>{
   const a=run(mut(x=>delete x.physical.places.R.originUm));assert.equal(route(a,wire).endpoints,'PASS');assert.deepEqual(net(a),net(r));
   const b=run(mut(x=>{x.physical.internalRoutes['/internal/X/H/L/W'].pointsMm[0]=[11,11,10];delete x.physical.places.R.originUm}));assert.equal(route(b,wire).endpoints,'FAIL');assert.equal(route(b,wire).bounds,'PASS');assert.equal(net(b).checks[core].current.verdict,'FAIL');
-  const c=run(mut(x=>delete x.physical.placements['XH.L.K'].originUm));assert.equal(route(c,wire).endpoints,'UNKNOWN');
-  const d=run(mut(x=>{delete x.physical.placements.X.originUm;delete x.physical.placements.XH.originUm;delete x.physical.placements['XH.L'].originUm}));assert.equal(route(d,wire).endpoints,'PASS');
+  const c=run(mut(x=>delete x.physical.placements['/X/H/L/K'].originUm));assert.equal(route(c,wire).endpoints,'UNKNOWN');
+  const d=run(mut(x=>{delete x.physical.placements['/X'].originUm;delete x.physical.placements['/X/H'].originUm;delete x.physical.placements['/X/H/L'].originUm}));assert.equal(route(d,wire).endpoints,'PASS');
   const e=run(mut(x=>{x.conductors.Anchor={type:'Cu4',ends:[['X','H','L','K','p'],['X','H','L','J','p']]};x.physical.places.Other={kind:'building'};x.physical.conductorRoutes={Anchor:{frame:'Other',pointsMm:[[1530,1530,30],[1560,1530,30]]}};delete x.physical.places.R.originUm}));assert.equal(route(e,key(['external','Anchor'])).endpoints,'FAIL');
   const f=run(mut(x=>{delete x.physical.places.R.originUm;x.conductors.Anchor={type:'Cu4',ends:[['X','H','L','K','p'],['X','H','L','J','p']]};x.physical.conductorRoutes={Anchor:{frame:'R',pointsMm:[[1030,1030,30],[1060,1030,30]]}}}));assert.equal(route(f,key(['external','Anchor'])).endpoints,'PASS')
  });
@@ -67,12 +67,12 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    x.moduleTypes.Cross.terminals.a.pointUm=[0,0,0];
    x.moduleTypes.ZRail={ports:{},terminals:{},parts:{L:{type:'Cross'},R:{type:'Cross'}},wires:{W:{type:'Cu4',ends:[['L','a'],['R','a']]}},widthUm:35000};
    x.nodes.Z={type:'ZRail'};x.physical.rails.R2={place:'DB',lengthUm:105000,originUm:null};
-   for(const [id,path,startUm] of [['Z0',['Z'],0],['Z1',['Z','L'],35000],['Z2',['Z','R'],70000]])x.physical.placements[id]={node:path,rail:'R2',startUm};
+   for(const [id,startUm] of [['/Z',0],['/Z/L',35000],['/Z/R',70000]])x.physical.placements[id]={rail:'R2',startUm};
    x.physical.internalRoutes['/internal/Z/W']={pointsMm:[[35,0,0],[70,0,0]]};
   }),id=key(['internal','Z','W']);
   const a=run(x);assert.equal(a.geometry.nodes[key(['Z','L'])].worldUm,null);assert.equal(route(a,id).endpoints,'PASS');
   x.physical.internalRoutes['/internal/Z/W'].pointsMm[0]=[34,0,0];assert.equal(route(run(x),id).endpoints,'FAIL');
-  x.physical.rails.R3={place:'DB',lengthUm:105000,originUm:null};x.physical.placements.Z1.rail='R3';assert.equal(route(run(x),id).endpoints,'UNKNOWN')
+  x.physical.rails.R3={place:'DB',lengthUm:105000,originUm:null};x.physical.placements['/Z/L'].rail='R3';assert.equal(route(run(x),id).endpoints,'UNKNOWN')
  });
  const combined=mut(x=>{
   x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];

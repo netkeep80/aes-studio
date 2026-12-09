@@ -1,5 +1,5 @@
 'use strict';
-const {memberKeys}=require('./identity.cjs');
+const {memberKeys,addressSegments}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
 const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
@@ -72,10 +72,10 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
   let t;if(own(w,'core')){const [c,k]=pair(w.core);t=get(get(m.cables,c).cores,k).type;const ref=key(w.core);if(used.has(ref))fail('CORE_COLLISION');used.add(ref)}else t=w.type;
   const limits=get(m.conductorTypes,t).limits,[a,b]=pair(w.ends);if(a!==null)terminal(a);if(b!==null)terminal(b);if(a===null||b===null){complete=false;incompleteWires.set(key(['external',id]),limits)}else add(['external',id],a,b,limits,true);
  }
- const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},mounted=new Set(),rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
+ const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
  for(const [,p] of dict(ph.places)){fields(p,['kind'],['parent']);const parent=get(parents,p.kind);if(parent===null){if(own(p,'parent'))fail('PLACE_PARENT')}else if(get(ph.places,p.parent).kind!==parent)fail('PLACE_PARENT')}
  for(const [id,r] of dict(ph.rails)){fields(r,['place','lengthUm']);if(get(ph.places,r.place).kind!=='board')fail('RAIL_PLACE');positive(int(r.lengthUm));rails.set(id,[])}
- for(const [,p] of dict(ph.placements)){fields(p,['node'],['place','rail','startUm']);const t=scope(p.node),k=key(p.node);if(mounted.has(k))fail('DUPLICATE_PLACEMENT');mounted.add(k);
+ for(const [id,p] of dict(ph.placements)){fields(p,[],['place','rail','startUm']);const t=scope(addressSegments(id));
   if(own(p,'rail')){if(own(p,'place'))fail('MOUNT');const r=get(ph.rails,p.rail),start=nonnegative(int(p.startUm)),end=int(start+positive(int(t.widthUm)));if(end>r.lengthUm)fail('RAIL_BOUNDS');rails.get(p.rail).push([start,end])}
   else {if(own(p,'startUm'))fail('MOUNT');get(ph.places,p.place)}
  }
@@ -154,7 +154,7 @@ module.exports={inspect,withinCurrent};
  test('C1-11',()=>{bad(()=>inspect(mutate(m=>m.conductors.WN0.core=['C0','p'])),/CORE_COLLISION/);bad(()=>inspect(mutate(m=>m.conductors.WN0.core=['C0','absent'])),/REFERENCE absent/);bad(()=>inspect(mutate(m=>m.conductors.WN0.type='Cu4')),/CONDUCTOR_TYPE/)});
  test('C1-12',()=>{bad(()=>inspect(mutate(m=>m.moduleTypes.Cross.parts={X:{type:'Cabinet'}})),/TYPE_CYCLE/);bad(()=>inspect(mutate(m=>m.moduleTypes.Cabinet.bindings.pIn.target=['M','missing'])),/REFERENCE missing/);bad(()=>inspect(mutate(m=>m.connections.E1.ends[0]=['P','absent','p'])),/SCOPE/)});
  test('C1-13',()=>{const r=inspect(F),a=mutate(m=>m.physical.cableRoutes.C0.pointsMm=[[0,0,0],[1000,0,0]]);assert.equal(r.lengths.C0,7);assert.equal(inspect(a).lengths.C0,1);assert.equal(a.cables.C0.lengthM,12);assert.deepEqual(inspect(a).current,r.current);assert.deepEqual(inspect(a).relations,r.relations)});
- test('C1-14',()=>{bad(()=>inspect(mutate(m=>m.physical.placements.MN.startUm=34999)),/RAIL_COLLISION/);bad(()=>inspect(mutate(m=>m.physical.placements.MN.startUm=100000)),/RAIL_BOUNDS/);bad(()=>inspect(mutate(m=>m.physical.placements.MN.node=['P','missing'])),/SCOPE/)});
+ test('C1-14',()=>{bad(()=>inspect(mutate(m=>m.physical.placements['/P/N'].startUm=34999)),/RAIL_COLLISION/);bad(()=>inspect(mutate(m=>m.physical.placements['/P/N'].startUm=100000)),/RAIL_BOUNDS/);bad(()=>inspect(mutate(m=>m.physical.placements['/P/missing']=m.physical.placements['/P/N'])),/SCOPE/)});
  test('C1-15',()=>{bad(()=>inspect(mutate(m=>m.moduleTypes.SolarController.quantities.Uin.across[0]='missing')),/REFERENCE missing/);bad(()=>inspect(mutate(m=>m.moduleTypes.SolarController.quantities.Iin.unit='V')),/SHAPE/);bad(()=>inspect(mutate(m=>m.moduleTypes.SolarController.quantities.T.domain='boolean')),/DOMAIN/)});
  test('C1-16',()=>{bad(()=>inspect(mutate(m=>m.format='AES/research-s2c')),/FORMAT/);bad(()=>inspect(mutate(m=>m.cables.C0.extra=1)),/SHAPE/);bad(()=>inspect(mutate(m=>m.conductorTypes.Cu4.sectionMm2=0)),/POSITIVE/)});
  test('C1-17',()=>{bad(()=>db.parseJson('{"A":1,"A":2}'),/duplicate|repeat/i);bad(()=>db.parseJson('{"A":1,"\\u0041":2}'),/duplicate|repeat/i);assert.deepEqual(db.parseJson('{"A":1,"B":2}'),{A:1,B:2})});

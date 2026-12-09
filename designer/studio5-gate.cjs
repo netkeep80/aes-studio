@@ -5,7 +5,7 @@ const {validateProject,validatedGeometry,validatedPhysical,markingPalette,markin
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const network=require('./studio5-network.cjs');
-const {addressKey}=require('../research/multiproject/identity.cjs');
+const {addressKey,addressSegments}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
 function engineeringProject(project){
  db.assertJson(project);
@@ -27,11 +27,11 @@ function physicalView(project){
  const engineering=engineeringProject(project),{geometry:g,markingChoices}=validatedPhysical(engineering);
  if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
- const mounts=new Map(dict(engineering.physical.placements).map(([id,p])=>[key(['node',...p.node]),{placementKey:id,...(own(p,'rail')?{startUm:p.startUm}:{})}]));
- const unplaced=ordered(g.nodes).filter(n=>!mounts.has(key(n.address))).map(n=>({address:n.address,sizeUm:n.sizeUm}));
+ const mounts=engineering.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
+ const unplaced=ordered(g.nodes).filter(n=>!own(mounts,mountKey(n))).map(n=>({address:n.address,sizeUm:n.sizeUm}));
  const boards=Object.keys(engineering.physical.places).sort().filter(id=>engineering.physical.places[id].kind==='board').map(id=>{
   const frame=g.places[id],direct=x=>key(x.parent)===key(frame.address);
-  const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,...mounts.get(key(x.address))})),rails=ordered(g.rails).filter(direct);
+  const nodes=ordered(g.nodes).filter(direct).map(x=>({...x,...(x.rail?{startUm:mounts[mountKey(x)].startUm}:{})})),rails=ordered(g.rails).filter(direct);
   const addresses=new Set(nodes.map(x=>key(x.address)));
   const collisions=Object.keys(g.collisions).sort().flatMap(k=>{
    const pair=JSON.parse(k);
@@ -485,23 +485,20 @@ async function changeInternalRoute(api,view,id,owner,wire,kind,points){
  }
  return replaceProject(api,view,id,next)
 }
-// One editing boundary for all direct board placements. The occurrence and
-// placement key are independent identities; removing a mount never deletes a node.
-function placementCandidate(project,mode,sourceBoard,placementKey,node,target){
+// Placement identity is the occurrence address; removing a mount never deletes a node.
+function placementCandidate(project,mode,sourceBoard,placementKey,target){
  admitProject(project);
  if(!['create','edit','remove'].includes(mode))fail('PLACEMENT_COMMAND');
- if(typeof placementKey!=='string'||!placementKey.length)fail('PLACEMENT_KEY');
+ const node=addressSegments(placementKey);
  const p=clone(project),ph=p.physical,bag=ph.placements,exists=own(bag,placementKey);
  const isBoard=k=>typeof k==='string'&&own(ph.places,k)&&ph.places[k].kind==='board';
  const boardOf=m=>own(m,'rail')?ph.rails[m.rail].place:m.place;
  if(mode==='create'){
   if(exists)fail('PLACEMENT_KEY_OCCUPIED');
-  if(!Array.isArray(node)||!node.length||node.some(k=>typeof k!=='string'||!k.length))fail('PLACEMENT_NODE');
-  if(dict(bag).some(([,m])=>JSON.stringify(m.node)===JSON.stringify(node)))fail('DUPLICATE_PLACEMENT')
+
  }else{
   if(!exists)fail('PLACEMENT_REFERENCE');
   if(!isBoard(sourceBoard)||boardOf(bag[placementKey])!==sourceBoard)fail('PLACEMENT_BOARD');
-  node=bag[placementKey].node
  }
  const address=['node',...node],nodeKey=JSON.stringify(address);
  const before=validatedGeometry(engineeringProject(project));
@@ -516,15 +513,15 @@ function placementCandidate(project,mode,sourceBoard,placementKey,node,target){
    if(fields.length!==2||!own(target,'startUm'))fail('PLACEMENT_SHAPE');
    if(typeof target.rail!=='string'||!own(ph.rails,target.rail))fail('RAIL_REFERENCE');
    if(!Number.isSafeInteger(target.startUm)||target.startUm<0)fail('RAIL_START');
-   value={node:clone(node),rail:target.rail,startUm:target.startUm}
+   value={rail:target.rail,startUm:target.startUm}
   }else{
    if(fields.length!==2||!own(target,'place')||!own(target,'originUm'))fail('PLACEMENT_SHAPE');
    if(!isBoard(target.place))fail('BOARD_REFERENCE');
    if(!Array.isArray(target.originUm)||target.originUm.length!==3||target.originUm.some(n=>!Number.isSafeInteger(n)||n<0))fail('PLACEMENT_VECTOR');
-   value={node:clone(node),place:target.place,originUm:clone(target.originUm)}
+   value={place:target.place,originUm:clone(target.originUm)}
   }
   if(exists&&Object.keys(bag[placementKey]).length===Object.keys(value).length&&Object.keys(value).every(k=>own(bag[placementKey],k)&&JSON.stringify(bag[placementKey][k])===JSON.stringify(value[k])))return p;
-  ph.placements=Object.fromEntries(exists?dict(bag).map(([k,v])=>[k,k===placementKey?value:v]):[...dict(bag),[placementKey,value]])
+  bag[placementKey]=value
  }
  admitProject(p);
  const after=validatedGeometry(engineeringProject(p));
@@ -540,8 +537,8 @@ function placementCandidate(project,mode,sourceBoard,placementKey,node,target){
  for(const k of spatialFailures(after))if(!prior.has(k))fail('PLACEMENT_GEOMETRY '+k);
  return p
 }
-async function changePlacement(api,view,id,mode,sourceBoard,placementKey,node,target){
- const old=selectedProject(view,id),next=placementCandidate(old,mode,sourceBoard,placementKey,node,target);
+async function changePlacement(api,view,id,mode,sourceBoard,placementKey,target){
+ const old=selectedProject(view,id),next=placementCandidate(old,mode,sourceBoard,placementKey,target);
  if(JSON.stringify(old)===JSON.stringify(next)){
   if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
   return {head:view.head}
@@ -552,7 +549,7 @@ async function changePlacement(api,view,id,mode,sourceBoard,placementKey,node,ta
 function railMoveCandidate(project,boardId,placementKey,targetRail,startUm){
  if(typeof placementKey!=='string'||!own(project.physical.placements,placementKey))fail('PLACEMENT_REFERENCE');
  if(!own(project.physical.placements[placementKey],'rail'))fail('PLACEMENT_BOARD');
- return placementCandidate(project,'edit',boardId,placementKey,null,{rail:targetRail,startUm})
+ return placementCandidate(project,'edit',boardId,placementKey,{rail:targetRail,startUm})
 }
 async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,startUm){
  const old=selectedProject(view,id),next=railMoveCandidate(old,boardId,placementKey,targetRail,startUm);

@@ -63,7 +63,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     mode=frame.locator("#studio-mount-mode")
     kind=frame.locator("#studio-mount-kind")
     new_node=frame.locator("#studio-mount-new-node")
-    key=frame.locator("#studio-mount-key")
+    expect(frame.locator("#studio-mount-key")).to_have_count(0)
     board=frame.locator("#studio-mount-board")
     origin=frame.locator("#studio-mount-origin")
     rails=frame.locator("#studio-mount-rail")
@@ -71,7 +71,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     apply=frame.locator("#studio-mount-apply")
     remove=frame.locator("#studio-mount-remove")
     status=frame.locator("#studio-status")
-    mounts.select_option('"MN"')
+    mounts.select_option('/P/N')
     initial=head()
     remove.click()
     expect(page.locator("#tx-preview")).to_be_visible()
@@ -79,16 +79,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(status).to_contain_text("Отменено")
     assert head()==initial and project()==p
     remove.click();confirm()
-    del p["physical"]["placements"]["MN"]
+    del p["physical"]["placements"]["/P/N"]
     assert project()==p
     mode.select_option("create")
     new_node.select_option('["P","N"]')
-    key.fill("MN")
     expect(kind).to_have_value("free")
     board.select_option("DB2")
     origin.fill("10000,10000,10000")
     apply.click();confirm()
-    p["physical"]["placements"]["MN"]={"node":["P","N"],"place":"DB2","originUm":[10000]*3}
+    p["physical"]["placements"]["/P/N"]={"place":"DB2","originUm":[10000]*3}
     assert project()==p,(project(),p)
     expect(boards).to_have_value("DB2")
     expect(graph.locator("[data-board-node]")).to_have_count(1)
@@ -99,32 +98,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
     before=head()
     page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+20,y+20,steps=6);page.mouse.up()
-    expect(mounts).to_have_value('"MN"')
+    expect(mounts).to_have_value('/P/N')
     expect(frame.locator("#studio-mount-info")).to_contain_text("запись не выполнена")
     xyz=[int(v.strip()) for v in origin.input_value().split(",")]
     assert xyz[0]>10000 and xyz[1]>10000 and xyz[2]==10000 and head()==before and project()==p
     origin.fill("30000,20000,10000")
     apply.click();confirm()
-    p["physical"]["placements"]["MN"]["originUm"]=[30000,20000,10000]
+    p["physical"]["placements"]["/P/N"]["originUm"]=[30000,20000,10000]
     assert project()==p
     print("S6C4DB-B02 free XY drag, invariant Z, explicit exact commit PASS")
-    mounts.select_option('"MN"')
+    mounts.select_option('/P/N')
     kind.select_option("rail")
     rails.select_option("R1");offset.fill("0")
     before=head();apply.click()
     expect(status).to_contain_text("RAIL_COLLISION")
     assert head()==before and project()==p
     offset.fill("35000");apply.click();confirm()
-    p["physical"]["placements"]["MN"]={"node":["P","N"],"rail":"R1","startUm":35000}
+    p["physical"]["placements"]["/P/N"]={"rail":"R1","startUm":35000}
     assert project()==p
     expect(boards).to_have_value("DB")
-    mounts.select_option('"MN"');kind.select_option("free")
+    mounts.select_option('/P/N');kind.select_option("free")
     board.select_option("DB2");origin.fill("10000,10000,10000")
     apply.click();confirm()
-    p["physical"]["placements"]["MN"]={"node":["P","N"],"place":"DB2","originUm":[10000]*3}
+    p["physical"]["placements"]["/P/N"]={"place":"DB2","originUm":[10000]*3}
     assert project()==p
     expect(boards).to_have_value("DB2")
-    mounts.select_option('"MN"')
+    mounts.select_option('/P/N')
     before=head();apply.click();expect(status).to_contain_text("Сохранено")
     assert head()==before and project()==p
     select.select_option("P/2~x")

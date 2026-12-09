@@ -53,7 +53,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P1")
     p=project()
     for id_,origin in [("T1",[200000,150000,20000]),("T2",[300000,150000,20000]),("O",[240000,140000,10000])]:
-        p["nodes"][id_]={"type":"Pin"};p["physical"]["placements"][id_]={"node":[id_],"place":"DB","originUm":origin}
+        p["nodes"][id_]={"type":"Pin"};p["physical"]["placements"]["/"+id_] ={"place":"DB","originUm":origin}
     p["conductors"]["WRoute"]={"type":"Cu4","ends":[["T1","p"],["T2","p"]],"lengthM":0.5}
     p["connections"]["Trace"]={"ends":[["T1","p"],["T2","p"]]}
     before=head()

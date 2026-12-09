@@ -66,7 +66,7 @@ export async function main(db,mount){
  const mountLabel=el('label',null,'Аппарат '),mountSelect=el('select','studio-mount-node'),railLabel=el('label',null,'Целевая рейка '),railSelect=el('select','studio-mount-rail'),offsetLabel=el('label',null,'Смещение вдоль рейки, мкм '),mountOffset=el('input','studio-mount-offset'),mountApply=el('button','studio-mount-apply','Применить размещение'),mountInfo=el('p','studio-mount-info');
  mountLabel.htmlFor=mountSelect.id;railLabel.htmlFor=railSelect.id;offsetLabel.htmlFor=mountOffset.id;mountOffset.type='number';mountOffset.min='0';mountOffset.step='1';mountInfo.setAttribute('role','status');
  boardSvg.style.touchAction='none';
- const mountMode=el('select','studio-mount-mode'),mountNewNode=el('select','studio-mount-new-node'),mountKey=el('input','studio-mount-key'),mountKind=el('select','studio-mount-kind'),mountBoard=el('select','studio-mount-board'),mountOrigin=el('input','studio-mount-origin'),mountRemove=el('button','studio-mount-remove','Снять с монтажа');
+ const mountMode=el('select','studio-mount-mode'),mountNewNode=el('select','studio-mount-new-node'),mountKind=el('select','studio-mount-kind'),mountBoard=el('select','studio-mount-board'),mountOrigin=el('input','studio-mount-origin'),mountRemove=el('button','studio-mount-remove','Снять с монтажа');
  mountOrigin.placeholder='X, Y, Z';
  // The shared option/label helpers are initialized below, before assembly.
  const structure=el('details','studio-structure'),structureTitle=el('summary',null,'Корпуса и монтажные рейки');
@@ -79,7 +79,7 @@ export async function main(db,mount){
  mountKind.append(option('rail','На рейке'),option('free','Свободное'));
  const mountExistingRow=el('span'),mountNewRow=el('span'),mountRailRow=el('span'),mountFreeRow=el('span');
  mountExistingRow.append(mountLabel,mountSelect);
- mountNewRow.append(labelled('Аппарат без размещения',mountNewNode),mountNewNode,labelled('Ключ размещения',mountKey),mountKey);
+ mountNewRow.append(labelled('Аппарат без размещения',mountNewNode),mountNewNode);
  mountRailRow.append(railLabel,railSelect,offsetLabel,mountOffset);
  mountFreeRow.append(labelled('Целевой щит',mountBoard),mountBoard,labelled('Начало XYZ, мкм',mountOrigin),mountOrigin);
  mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
@@ -209,12 +209,13 @@ export async function main(db,mount){
    structureInfo.textContent='Подтверждена операция: '+JSON.stringify(cmd.key)
   })
  };
- const activeMount=()=>mountNodes.find(n=>JSON.stringify(n.placementKey)===mountSelect.value);
+ const mountAddress=n=>gate.addressKey(n.address.slice(1));
+ const activeMount=()=>mountNodes.find(n=>mountAddress(n)===mountSelect.value);
  const newMount=()=>unplaced.find(n=>JSON.stringify(n.address.slice(1))===mountNewNode.value);
  function mountCommand(){
   const create=mountMode.value==='create',n=create?newMount():activeMount();
-  const key=create?mountKey.value:n?.placementKey;
-  if(!n||!key)return null;
+  if(!n)return null;
+  const key=mountAddress(n);
   let target;
   if(mountKind.value==='rail'){
    const offset=mountOffset.valueAsNumber;
@@ -225,14 +226,14 @@ export async function main(db,mount){
    if(!mountBoard.value||!origin)return null;
    target={place:mountBoard.value,originUm:origin}
   }
-  return {mode:create?'create':'edit',key,node:n.address.slice(1),target}
+  return {mode:create?'create':'edit',key,target}
  }
  function mountControls(){
   const blocked=busy||!selected()||pending()||!physicalView.open||!boards.length||physicalScope.value!=='board';
   const create=mountMode.value==='create',free=mountKind.value==='free',n=create?newMount():activeMount();
   mountExistingRow.hidden=create;mountNewRow.hidden=!create;mountRailRow.hidden=free;mountFreeRow.hidden=!free;mountRemove.hidden=create;
   mountMode.disabled=blocked;mountSelect.disabled=blocked||create||!mountNodes.length;
-  mountNewNode.disabled=blocked||!create||!unplaced.length;mountKey.disabled=blocked||!create;
+  mountNewNode.disabled=blocked||!create||!unplaced.length;
   mountKind.disabled=blocked||!n;
   railSelect.disabled=mountOffset.disabled=blocked||!n||free;
   mountBoard.disabled=mountOrigin.disabled=blocked||!n||!free;
@@ -255,9 +256,9 @@ export async function main(db,mount){
   if(boardSvg.hasPointerCapture(d.pointerId))boardSvg.releasePointerCapture(d.pointerId)
  }
  function resetMount(b){
-  cancelMountDrag();mountNodes=(b?.nodes??[]).filter(n=>Object.hasOwn(n,'placementKey'));
-  mountMode.value='edit';mountKind.value='rail';mountKey.value='';
-  mountSelect.replaceChildren(option('','—'),...mountNodes.map(n=>option(JSON.stringify(n.placementKey),JSON.stringify(n.address.slice(1)))));
+  cancelMountDrag();mountNodes=b?.nodes??[];
+  mountMode.value='edit';mountKind.value='rail';
+  mountSelect.replaceChildren(option('','—'),...mountNodes.map(n=>option(mountAddress(n),JSON.stringify(n.address.slice(1)))));
   mountNewNode.replaceChildren(option('','—'),...unplaced.map(n=>option(JSON.stringify(n.address.slice(1)),JSON.stringify(n.address.slice(1))+(n.sizeUm===null?' (размер неизвестен)':''))));
   railSelect.replaceChildren(option('','—'),...boards.flatMap(board=>board.rails.map(rail=>option(rail.address[1],JSON.stringify(board.id)+' / '+JSON.stringify(rail.address[1])))));
   mountBoard.replaceChildren(option('','—'),...boards.map(board=>option(board.id)));
@@ -271,7 +272,7 @@ export async function main(db,mount){
  function startMountDrag(e,n,scale,box){
   if(e.button!==0||busy||pending()||!physicalView.open||mountDrag||routeDrag)return;
   e.preventDefault();e.stopPropagation();
-  mountMode.value='edit';mountSelect.value=JSON.stringify(n.placementKey);mountChoice();
+  mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
   boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
   try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelMountDrag();mountInfo.textContent='Перемещение недоступно: '+String(err.message||err)}
@@ -295,20 +296,20 @@ export async function main(db,mount){
  });
  for(const event of ['pointercancel','lostpointercapture'])boardSvg.addEventListener(event,e=>{if(mountDrag?.pointerId===e.pointerId)cancelMountDrag()});
  mountMode.onchange=()=>{
-  mountSelect.value=mountNewNode.value='';mountKey.value='';mountChoice()
+  mountSelect.value=mountNewNode.value='';mountChoice()
  };
  mountSelect.onchange=mountNewNode.onchange=mountChoice;
- mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountKey.oninput=mountOrigin.oninput=mountOffset.oninput=mountControls;
+ mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=mountControls;
  mountApply.onclick=()=>{
   if(mountApply.disabled||busy||pending())return;
   const cmd=mountCommand(),from=boardSelect.value;
   const to=cmd.target.place??boards.find(b=>b.rails.some(r=>r.address[1]===cmd.target.rail))?.id;
-  return commit(()=>gate.changePlacement(db,view,id,cmd.mode,from,cmd.key,cmd.node,cmd.target),null,()=>{preferredBoard=to??null})
+  return commit(()=>gate.changePlacement(db,view,id,cmd.mode,from,cmd.key,cmd.target),null,()=>{preferredBoard=to??null})
  };
  mountRemove.onclick=()=>{
   if(mountRemove.disabled||busy||pending())return;
   const n=activeMount(),from=boardSelect.value;
-  return commit(()=>gate.changePlacement(db,view,id,'remove',from,n.placementKey,null,null))
+  return commit(()=>gate.changePlacement(db,view,id,'remove',from,mountAddress(n),null))
  };
  function routeInput(){
   const lines=routePoints.value.trim().split(/\r?\n/),pts=lines.map(s=>readStructureVector(s,3,false));
@@ -514,7 +515,7 @@ export async function main(db,mount){
     const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
     const box={x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale};
     const g=svg('g',{'data-board-node':id});g.append(svg('rect',{...box,fill:'#e2e8f0',stroke:x.bounds==='FAIL'?'#b91c1c':'#475569'}),svg('title',{},id));boardSvg.append(g);
-    if(local&&Object.hasOwn(x,'placementKey')){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
+    if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
    }
   }
   for(const x of b.routes){

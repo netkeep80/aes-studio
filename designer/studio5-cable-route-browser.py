@@ -32,7 +32,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     peer=project()
     select.select_option("P1")
     p=project()
-    p["nodes"]["O"]={"type":"Pin"};p["physical"]["placements"]["O"]={"node":["O"],"place":"DB","originUm":[240000,140000,10000]}
+    p["nodes"]["O"]={"type":"Pin"};p["physical"]["placements"]["/O"]={"place":"DB","originUm":[240000,140000,10000]}
     before=head()
     frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
