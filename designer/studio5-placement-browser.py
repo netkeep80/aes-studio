@@ -18,38 +18,46 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         return page.frame_locator("#entry-area iframe")
     def head():
         return page.locator("#head").input_value()
-    def confirm():
+    def decide(confirm=True):
         previous=head()
+        control='tx-confirm' if confirm else 'tx-cancel'
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
         assert candidate!=previous,(candidate,previous)
         # Observe the actual pointer path and host state; never retry or force a click.
-        page.evaluate("""() => {
+        page.evaluate("""control => {
             window.__txTrace={events:[],abort:new AbortController()};
             const t=window.__txTrace;
-            for(const type of ['pointerdown','pointerup','click','focusin'])
+            for(const type of ['pointerdown','pointerup','pointercancel','click','focusin','scroll'])
                 document.addEventListener(type,e=>{
-                    const b=document.getElementById('tx-confirm'),r=b?.getBoundingClientRect();
+                    const b=document.getElementById(control),r=b?.getBoundingClientRect();
+                    const pane=document.getElementById('tx-preview'),main=document.querySelector('main');
                     const hit=Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)?
                         document.elementFromPoint(e.clientX,e.clientY):null;
                     t.events.push({type,target:e.target.id||e.target.tagName,active:document.activeElement?.id,
-                      trusted:e.isTrusted,x:e.clientX??null,y:e.clientY??null,scroll:[scrollX,scrollY],
-                      hit:hit?.id||hit?.tagName||null,button:r?[r.x,r.y,r.width,r.height]:null});
+                      trusted:e.isTrusted,x:e.clientX??null,y:e.clientY??null,scroll:[scrollX,scrollY,main?.scrollTop,pane?.scrollTop],
+                      hit:hit?.id||hit?.tagName||null,button:r?[r.x,r.y,r.width,r.height]:null});if(t.events.length>128)t.events.shift();
                 },{capture:true,signal:t.abort.signal});
-        }""")
+        }""",control)
         try:
-            page.locator("#tx-confirm").click()
-            expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
-            expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+            page.locator("#"+control).click()
+            expect(page.locator("#head")).to_have_value(candidate if confirm else previous,timeout=20000)
+            expect(frame.locator("#studio-status")).to_contain_text("Сохранено" if confirm else "Отменено")
             expect(page.locator("#tx-preview")).not_to_be_visible()
+            events=page.evaluate("window.__txTrace.events")
+            trusted=[e["type"] for e in events if e["target"]==control and e["trusted"]]
+            assert all(t in trusted for t in ("pointerdown","pointerup","click")),events
+            print("KVM TX pointer witness",page.viewport_size,control,previous,candidate,head(),trusted)
         except Exception as exc:
             raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),
                 "host_status":page.locator("#status").text_content(),
                 "entry_status":frame.locator("#studio-status").text_content(),"page_errors":errors,
                 "preview_visible":page.locator("#tx-preview").is_visible(),
-                "confirm_events":page.evaluate("window.__txTrace.events")})) from exc
+                "viewport":page.viewport_size,"control":control,
+                "events":page.evaluate("window.__txTrace.events")})) from exc
         finally:
             page.evaluate("window.__txTrace.abort.abort();delete window.__txTrace")
+    def confirm(): decide()
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
@@ -73,6 +81,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     create_structure("board","DB2","R","800000,100000,1000000","250000,200000,150000")
     p["physical"]["places"]["DB2"]={"kind":"board","parent":"R","originUm":[800000,100000,1000000],"sizeUm":[250000,200000,150000]}
     assert project()==p,(project(),p)
+    page.set_viewport_size({"width":1280,"height":800})
     create_structure("rail","R2","DB2","20000,20000,10000","140000")
     p["physical"]["rails"]["R2"]={"place":"DB2","lengthUm":140000,"originUm":[20000,20000,10000]}
     assert project()==p,(project(),p)
@@ -96,11 +105,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     mounts.select_option('/P/N')
     initial=head()
     remove.click()
-    expect(page.locator("#tx-preview")).to_be_visible()
-    page.locator("#tx-cancel").click()
-    expect(status).to_contain_text("Отменено")
+    decide(False)
     assert head()==initial and project()==p
     remove.click();confirm()
+    page.set_viewport_size({"width":1800,"height":1200})
     del p["physical"]["placements"]["/P/N"]
     assert project()==p
     mode.select_option("create")
