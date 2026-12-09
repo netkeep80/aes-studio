@@ -248,22 +248,30 @@ export async function main(db,mount){
   inventoryTable.replaceChildren();inventoryStatus.textContent='';
   const p=selected();if(!p){inventoryStatus.textContent='Выберите проект';return}
   try{
-   const {inventory,markingChoices}=gate.inventoryView(p);
+   const {inventory,markingChoices,summary}=gate.inventoryView(p);
    const marks=new Map(markingChoices.map(m=>[JSON.stringify(m.address),m.marking]));
    const address=a=>a===null?'—':JSON.stringify(a),ends=v=>v===null?'Не назначены':v.map(address).join(' → '),length=v=>v===null?'Неизвестно':String(v);
-   function table(title,headers,rows){
+   function table(title,headers,rows,aggregate=false){
     const box=el('section');box.className='studio-records';const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
     for(const name of headers){const th=el('th',null,name);th.scope='col';head.append(th)}thead.append(head);
-    for(const [key,values] of rows){const tr=el('tr');tr.setAttribute('data-inventory-address',key);for(const v of values)tr.append(el('td',null,v));tbody.append(tr)}
+    for(const [key,values] of rows){const tr=el('tr');tr.setAttribute(aggregate?'data-inventory-summary':'data-inventory-address',key);for(const v of values){const td=el('td',null,typeof v==='object'?v.text:v);if(typeof v==='object')td.title=v.exact;tr.append(td)}tbody.append(tr)}
     t.append(thead,tbody);box.append(el('h3',null,title+' · '+rows.length),t);inventoryTable.append(box)
    }
+   const metres=v=>{if(v===null)return 'Неизвестно';const n=BigInt(v.n),d=BigInt(v.d),scale=1000000n,q=(n*scale+d/2n)/d,whole=q/scale,fraction=(q%scale).toString().padStart(6,'0').replace(/0+$/,'');return {text:(q*d===n*scale?'':'≈ ')+whole+(fraction?','+fraction:''),exact:v.n+'/'+v.d+' м'}};
+   const summaryRows=[];
+   for(const [kind,title] of [['nodes','Аппараты'],['wires','Провода'],['cables','Кабели']]){
+    const row=(key,label,v)=>[JSON.stringify([kind,key]),[title,label,String(v.count),kind==='nodes'?'—':metres(v.knownLengthM),kind==='nodes'?'—':String(v.unknownCount),kind==='nodes'?'—':metres(v.totalLengthM)]];
+    summaryRows.push(row(null,'Всего',summary.totals[kind]));
+    for(const [type,v] of Object.entries(summary.byType[kind]))summaryRows.push(row(type,type,v))
+   }
+   table('Сводная ведомость',['Группа','Тип','Количество','Известная длина, м','Неизвестных длин','Полная длина, м'],summaryRows,true);
    const nodes=Object.entries(inventory.nodes),wires=Object.entries(inventory.wires),cables=Object.entries(inventory.cables),cores=cables.flatMap(([,c])=>Object.values(c.cores));
    const mark=a=>{const m=marks.get(JSON.stringify(a));return m?gate.markingPalette[m.color][0]:'Неизвестна'};
    table('Аппараты',['Вхождение','Тип','Состав'],nodes.map(([k,n])=>[k,[address(n.address),n.type,n.kind==='ASSEMBLY'?'Сборка':'Элемент']]));
    table('Провода',['Адрес','Тип','Длина, м','Концы','Цвет'],wires.map(([k,w])=>[k,[address(w.address),w.type,length(w.lengthM),ends(w.ends),mark(w.address)]]));
    table('Кабели',['Адрес','Тип','Длина, м','Жил'],cables.map(([k,c])=>[k,[address(c.address),c.type,length(c.lengthM),String(Object.keys(c.cores).length)]]));
    table('Жилы',['Адрес','Тип','Назначение','Концы','Цвет'],cores.map(c=>[JSON.stringify(c.address),[address(c.address),c.type,({FREE:'Свободна',INCOMPLETE:'Неполное',ASSIGNED:'Назначена'})[c.assignment],ends(c.ends),mark(c.address)]]));
-   inventoryStatus.textContent='Проектные экземпляры, не закупочная или исполнительная ведомость. Длина кабеля учитывается отдельно от его жил.'
+   inventoryStatus.textContent='Проектные экземпляры, не закупочная или исполнительная ведомость. Жилы: '+summary.totals.cores.count+' (назначены '+summary.totals.cores.assigned+', неполные '+summary.totals.cores.incomplete+', свободные '+summary.totals.cores.free+'). Длина кабеля учитывается отдельно от жил. ≈ — округлённое отображение; точная рациональная величина доступна в подсказке.'
   }catch(e){inventoryStatus.textContent='Ведомость недоступна: '+String(e.message||e)}
  }
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};

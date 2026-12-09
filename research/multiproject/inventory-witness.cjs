@@ -32,11 +32,9 @@ function inventoryItems(p,physical){
  function ordered(m){return Object.fromEntries([...m].sort(([a],[b])=>a<b?-1:a>b?1:0))}
  return {nodes:ordered(nodes),cables:ordered(cables),wires:ordered(wires)}
 }
-module.exports={inventoryItems};
-// NATIVE_RESEARCH_ONLY
 const {zero,binary,add,serial}=require('./hybrid-arithmetic.cjs');
-function deriveInventory(p,physical){
- const items=inventoryItems(p,physical);
+// Deliberately separate from admission; aggregate only on explicit report demand.
+function inventorySummary(items){
  // These sums are exact for the stored finite binary64 values, not decimal metrology.
  function totals(rows){
   let known=zero,unknown=0;
@@ -50,11 +48,15 @@ function deriveInventory(p,physical){
  const c=Object.values(items.cables),w=Object.values(items.wires),n=Object.values(items.nodes),cores=c.flatMap(x=>Object.values(x.cores));
  const types=new Map();
  for(const x of n){if(!types.has(x.type))types.set(x.type,[]);types.get(x.type).push(x)}
- return {basis:'DECLARED_PROJECT',...items,
-  totals:{cables:totals(c),wires:totals(w),cores:{count:cores.length,assigned:cores.filter(x=>x.assignment==='ASSIGNED').length,incomplete:cores.filter(x=>x.assignment==='INCOMPLETE').length,free:cores.filter(x=>x.assignment==='FREE').length},
+ return {totals:{cables:totals(c),wires:totals(w),cores:{count:cores.length,assigned:cores.filter(x=>x.assignment==='ASSIGNED').length,incomplete:cores.filter(x=>x.assignment==='INCOMPLETE').length,free:cores.filter(x=>x.assignment==='FREE').length},
    nodes:{count:n.length,roots:n.filter(x=>x.root).length,assemblies:n.filter(x=>x.kind==='ASSEMBLY').length,leaves:n.filter(x=>x.kind==='LEAF').length}},
   byType:{cables:grouped(c),wires:grouped(w),nodes:Object.fromEntries([...types].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>[k,{count:v.length,members:v.map(x=>x.address)}]))},
-  completeAsBuiltAssessment:false,procurementComplete:false}
+  }
+}
+module.exports={inventoryItems,inventorySummary};
+// NATIVE_RESEARCH_ONLY
+function deriveInventory(p,physical){
+ const items=inventoryItems(p,physical);return {basis:'DECLARED_PROJECT',...items,...inventorySummary(items),completeAsBuiltAssessment:false,procurementComplete:false}
 }
 const {geometry}=require('./spatial-witness.cjs');
 function inventory(p,scenario,choices=new Map()){

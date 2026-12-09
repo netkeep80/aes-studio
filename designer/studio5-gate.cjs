@@ -4,6 +4,7 @@ const db=require('../research/multiproject/subject-runtime.cjs');
 const {validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
+const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs');
 const network=require('./studio5-network.cjs');
 const {addressKey,addressSegments}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
@@ -18,7 +19,7 @@ function admittedPhysical(project){
  return physical
 }
 function admitProject(project){admittedPhysical(project);return true}
-function inventoryView(project){const {inventory,markingChoices}=admittedPhysical(project);return {inventory,markingChoices}}
+function inventoryView(project){const {inventory,markingChoices}=admittedPhysical(project);return {inventory,markingChoices,summary:inventorySummary(inventory)}}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const {geometry:g,inventory,markingChoices}=validatedPhysical(project);

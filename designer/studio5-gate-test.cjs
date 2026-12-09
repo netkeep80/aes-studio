@@ -184,7 +184,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const {validatedPhysical}=require('../research/multiproject/physical-rating-witness.cjs'),{deriveInventory}=require('../research/multiproject/inventory-witness.cjs'),{validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
   const actual=validatedPhysical(p).inventory,full=deriveInventory(p,validateElectrical(p,true).base.base);
   eq(Object.keys(actual),['nodes','cables','wires']);for(const k of Object.keys(actual))eq(actual[k],full[k]);
-  assert(full.totals&&full.byType);eq(key(p),before)
+  const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs'),{inventoryView}=require('./studio5-gate.cjs');
+  eq(inventorySummary(actual),{totals:full.totals,byType:full.byType});eq(inventoryView(p).summary,inventorySummary(actual));
+  assert(!Object.hasOwn(validatedPhysical(p),'summary'));eq(key(p),before)
  });
  test('KVM structural admission excludes mode reports',()=>{
   const {admitElectricalStructure,validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
