@@ -58,5 +58,14 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  await gate.createInternalWire(api,vv,'P1',x,ownView.type,newKey,'Cu4',ends,0.12,path);
  eq(db.readState(store,head).projects.P1,gate.createInternalWireCandidate(b,x,ownView.type,newKey,'Cu4',ends,0.12,path));eq(db.readState(store,head).projects.Peer,p);
  console.log('UI-R2 type-wide internal wire and occurrence-local route/length, cancellation and isolation PASS');
+ const ownerH=owners.find(o=>o.id===JSON.stringify(h)),newCable='New/~cable',shellPath=gate.newCommonCablePath(p,h,shell);
+ const assignments={p:{ends:[['X','H','L','K','p'],['X','H','R','K','p']]},n:{ends:[null,['X','H','R','K','n']]}};
+ const candidate=gate.cableEditCandidate(p,h,'create',newCable,'DC2',null,assignments,shellPath,ownerH.type),targetCable=gate.addressKey(['internalCable',...h,newCable]);
+ const expectedCable=clone(p);expectedCable.moduleTypes[ownerH.type].internalCables[newCable]={type:'DC2',lengthM:null,assignments:{p:{ends:[['L','K','p'],['R','K','p']]},n:{ends:[null,['R','K','n']]}}};
+ expectedCable.physical.internalRoutes[targetCable]={pointsMm:shellPath};eq(candidate,expectedCable);eq(p,original);
+ const other=gate.physicalView(candidate).owners.find(o=>o.id==='["Y","H"]');assert(other.cableChoices.some(x=>x.id===newCable&&x.pointsMm===null));
+ const edit=gate.cableEditCandidate(candidate,h,'edit',newCable,'DC2',null,{},null,ownerH.type);eq(edit.moduleTypes[ownerH.type].internalCables[newCable].assignments,{});eq(edit.physical,candidate.physical);
+ assert.throws(()=>gate.cableEditCandidate(p,h,'create',newCable,'DC2',null,assignments,shellPath,'Pin'),/CABLE_OWNER_TYPE/);
+ console.log('UI-R2 type-scoped internal cable, relative core ends, occurrence-local shell and edit PASS');
  console.log('S6-C4e-C2 native internal route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

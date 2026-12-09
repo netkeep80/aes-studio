@@ -474,34 +474,55 @@ function commonContext(p,place,id,kind){
  return {g,routes,w}
 }
 function commonRouteCandidate(project,place,id,kind,points){return externalRouteCandidate(project,place,id,points,kind,true)}
-function newCableContext(p,place){
+function cableEditorContext(p,frame){
  const {geometry:g}=admittedPhysical(p);
- if(typeof place!=='string'||!own(p.physical.places,place)||!['room','building'].includes(p.physical.places[place].kind))fail('ROUTE_PLACE');
- return g
+ if(Array.isArray(frame)){
+  const type=occurrenceTypes(p).get(JSON.stringify(frame));
+  if(!type)fail('ROUTE_OWNER');
+  return {g,type,group:p.moduleTypes[type].internalCables??{}}
+ }
+ if(typeof frame!=='string'||!own(p.physical.places,frame)||!['room','building'].includes(p.physical.places[frame].kind))fail('ROUTE_PLACE');
+ return {g,type:null,group:p.cables}
 }
-function newCommonCablePath(p,place,ends){return shellPath(newCableContext(p,place),place,ends)}
-function createCommonCableCandidate(project,place,key,type,lengthM,assignments,points){
- const g=newCableContext(project,place);
- if(typeof key!=='string'||!key.length||own(project.cables,key))fail('CABLE_ID');
- if(typeof type!=='string'||!own(project.cableTypes,type))fail('CABLE_TYPE');
+function newCommonCablePath(p,frame,ends){return shellPath(cableEditorContext(p,frame).g,frame,ends)}
+function cableEditCandidate(project,frame,mode,key,type,lengthM,assignments,points,ownerType=null){
+ const {g,type:owner,group}=cableEditorContext(project,frame),inside=owner!==null;
+ if(owner!==ownerType)fail('CABLE_OWNER_TYPE');
+ if(!['create','edit'].includes(mode)||typeof key!=='string'||!key.length||own(group,key)!==(mode==='edit'))fail('CABLE_ID');
+ if(typeof type!=='string'||!own(project.cableTypes,type)||mode==='edit'&&group[key].type!==type)fail('CABLE_TYPE');
  if(lengthM!==null&&(!Number.isFinite(lengthM)||lengthM<0))fail('CABLE_LENGTH');
  db.assertJson(assignments);
- for(const [core,v] of dict(assignments)){
+ const normalized=Object.fromEntries(dict(assignments).map(([core,v])=>{
   if(!own(project.cableTypes[type].cores,core)||!v||Object.keys(v).length!==1||!Array.isArray(v.ends)||v.ends.length!==2||v.ends.every(a=>a===null))fail('CORE_ASSIGNMENT');
-  for(const a of v.ends)if(a!==null&&(!own(g.terminals,JSON.stringify(a))||!terminalInPlace(g,a,place)))fail('ROUTE_TERMINAL_PLACE')
+  for(const a of v.ends)if(a!==null&&(!Array.isArray(a)||!own(g.terminals,JSON.stringify(a))||!(inside?a.length>frame.length+1&&frame.every((k,i)=>a[i]===k):terminalInPlace(g,a,frame))))fail(inside?'ROUTE_TERMINAL_OWNER':'ROUTE_TERMINAL_PLACE');
+  return [core,{ends:v.ends.map(a=>a===null?null:inside?a.slice(frame.length):a)}]
+ }));
+ const p=clone(project),value={type,lengthM,assignments:normalized},target=inside?['internalCable',...frame,key]:['cable',key],routeKey=inside?addressKey(target):key;
+ const oldRoute=inside?project.physical.internalRoutes?.[routeKey]:project.physical.cableRoutes[key];
+ if(!inside&&oldRoute&&oldRoute.frame!==frame)fail('ROUTE_OTHER_FRAME');
+ if(inside){
+  const def=p.moduleTypes[owner];
+  def.internalCables=Object.fromEntries([...dict(def.internalCables??{}),[key,value]]);
+ }else p.cables=Object.fromEntries([...dict(p.cables),[key,value]]);
+ // Editing assignments does not require or silently invent a shell route.
+ if(points!==null){
+  db.assertJson(points);routePolyline(points);requireWireClear(g,frame,points);
+  if(inside)(p.physical.internalRoutes??={})[routeKey]={pointsMm:clone(points)};
+  else p.physical.cableRoutes=Object.fromEntries([...dict(p.physical.cableRoutes),[key,{frame,pointsMm:clone(points)}]])
+ }else if(mode==='create')fail('ROUTE_POINTS');
+ const after=admittedPhysical(p).geometry;
+ if(points!==null){
+  const d=after.routes[JSON.stringify(target)];
+  if(d.bounds!=='PASS'||d.endpoints!=='NOT_APPLICABLE')fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints)
  }
- db.assertJson(points);routePolyline(points);requireWireClear(g,place,points);
- const p=clone(project);
- p.cables=Object.fromEntries([...dict(p.cables),[key,{type,lengthM,assignments:clone(assignments)}]]);
- p.physical.cableRoutes=Object.fromEntries([...dict(p.physical.cableRoutes),[key,{frame:place,pointsMm:clone(points)}]]);
- const d=admittedPhysical(p).geometry.routes[JSON.stringify(['cable',key])];
- if(d.bounds!=='PASS'||d.endpoints!=='NOT_APPLICABLE')fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
  return p
 }
-async function createCommonCable(api,view,id,place,key,type,lengthM,assignments,points){
+function createCommonCableCandidate(project,place,key,type,lengthM,assignments,points){return cableEditCandidate(project,place,'create',key,type,lengthM,assignments,points)}
+async function changeCable(db,view,id,frame,mode,key,type,lengthM,assignments,points,ownerType=null){
  if(!own(view.projects,id))fail('PROJECT_REFERENCE');
- return replaceProject(api,view,id,createCommonCableCandidate(view.projects[id],place,key,type,lengthM,assignments,points))
+ return replaceProject(db,view,id,cableEditCandidate(view.projects[id],frame,mode,key,type,lengthM,assignments,points,ownerType))
 }
+function createCommonCable(api,view,id,place,key,type,lengthM,assignments,points){return changeCable(api,view,id,place,'create',key,type,lengthM,assignments,points)}
 function autoCommonRoute(project,place,id,kind,shellEnds){
  const {g,w}=commonContext(project,place,id,kind);
  let ends;
@@ -554,7 +575,7 @@ function internalOwnerViews(p,g){
      terminals.push({address,pointUm})
     }
    }
-   out.push({id:k,owner,type,typeOccurrenceCount:counts.get(type),frame,rails:[],nodes,terminals,collisions:[],routes,wireChoices,cableChoices})
+   out.push({id:k,owner,type,typeOccurrenceCount:counts.get(type),frame,rails:[],nodes,terminals,terminalAddresses:Object.keys(g.terminals).map(JSON.parse).filter(a=>a.length>owner.length+1&&owner.every((k,i)=>a[i]===k)),collisions:[],routes,wireChoices,cableChoices})
   }
  }
  return out
@@ -960,7 +981,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,addressSegments,pairKey,pairSegments,calculationCandidate,changeCalculationInputs,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

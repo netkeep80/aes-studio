@@ -161,9 +161,10 @@ export async function main(db,mount){
  wireCreateInfo.setAttribute('role','status');
  const wireCreateTitle=el('summary',null,'Новый провод'),wireTypeScope=el('input','studio-wire-type-scope'),wireTypeScopeLabel=el('label');wireTypeScope.type='checkbox';wireTypeScopeLabel.append(wireTypeScope,document.createTextNode(' Изменить тип во всех его вхождениях'));
  wireCreate.append(wireCreateTitle,el('p',null,'Выберите две клеммы на полотне или по точному адресу в списке. Трасса не задаёт заявленную длину.'),wireTypeScopeLabel,labelled('Клемма',wireCreateTerminal),wireCreateTerminal,wirePick,labelled('Ключ провода',wireCreateKey),wireCreateKey,labelled('Тип проводника',wireCreateType),wireCreateType,labelled('Длина, м',wireCreateLength),wireCreateLength,wirePreviewButton,wireCreateApply,wireCreateCancel,wireCreateInfo);
- const cableCreate=el('details','studio-cable-create'),cableKey=el('input','studio-cable-create-key'),cableType=el('select','studio-cable-create-type'),cableLength=el('input','studio-cable-create-length'),cableStart=el('input','studio-cable-create-start'),cableEnd=el('input','studio-cable-create-end'),cableCores=el('div','studio-cable-create-cores'),cablePreview=el('button','studio-cable-create-preview','Построить оболочку'),cableApply=el('button','studio-cable-create-apply','Создать кабель'),cableCancel=el('button','studio-cable-create-cancel','Отменить черновик'),cableInfo=el('p','studio-cable-create-info');
+ const cableCreate=el('details','studio-cable-create'),cableEditMode=el('select','studio-cable-edit-mode'),cableExisting=el('select','studio-cable-existing'),cableScope=el('input','studio-cable-type-scope'),cableScopeLabel=el('label'),cableKey=el('input','studio-cable-create-key'),cableType=el('select','studio-cable-create-type'),cableLength=el('input','studio-cable-create-length'),cableStart=el('input','studio-cable-create-start'),cableEnd=el('input','studio-cable-create-end'),cableCores=el('div','studio-cable-create-cores'),cablePreview=el('button','studio-cable-create-preview','Построить оболочку'),cableApply=el('button','studio-cable-create-apply','Создать кабель'),cableCancel=el('button','studio-cable-create-cancel','Отменить черновик'),cableInfo=el('p','studio-cable-create-info');
+ cableEditMode.append(option('create','Создать'),option('edit','Изменить назначения'));cableScope.type='checkbox';cableScopeLabel.append(cableScope,document.createTextNode(' Изменить определение типа во всех его вхождениях'));
  cableLength.type='number';cableLength.min='0';cableLength.step='any';cableLength.placeholder='Неизвестна';cableStart.placeholder=cableEnd.placeholder='X, Y, Z';
- cableCreate.append(el('summary',null,'Новый кабель между объектами'),el('p',null,'Концы оболочки задаются отдельно от электрических концов жил. Обе неназначенные клеммы означают свободную жилу.'),labelled('Ключ кабеля',cableKey),cableKey,labelled('Тип кабеля',cableType),cableType,labelled('Заявленная длина, м',cableLength),cableLength,cableCores,labelled('Начало оболочки XYZ, мм',cableStart),cableStart,labelled('Конец оболочки XYZ, мм',cableEnd),cableEnd,cablePreview,cableApply,cableCancel,cableInfo);
+ cableCreate.append(el('summary',null,'Кабели и назначения жил'),labelled('Операция',cableEditMode),cableEditMode,labelled('Существующий кабель',cableExisting),cableExisting,cableScopeLabel,el('p',null,'Концы оболочки задаются отдельно от электрических концов жил. Обе неназначенные клеммы означают свободную жилу.'),labelled('Ключ кабеля',cableKey),cableKey,labelled('Тип кабеля',cableType),cableType,labelled('Заявленная длина, м',cableLength),cableLength,cableCores,labelled('Начало оболочки XYZ, мм',cableStart),cableStart,labelled('Конец оболочки XYZ, мм',cableEnd),cableEnd,cablePreview,cableApply,cableCancel,cableInfo);
  physicalInspect.append(wireCreate,cableCreate,mountTools,structure,routeTools,markTools);
  const physicalBar=el('div');physicalBar.className='studio-section-tools';physicalBar.append(labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
  physicalView.replaceChildren(physicalTitle,physicalBar,boardInfo);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);
@@ -884,38 +885,61 @@ export async function main(db,mount){
   return commit(()=>gate.createRoutedWire(db,view,id,board,key,type,ends,length,points))
  };
  function clearCableRoute(){cableDraft=null;cableGhost?.remove();cableGhost=null}
+ const cableOwner=()=>owners.find(o=>o.id===ownerSelect.value);
+ const cableFrame=()=>internalMode()?cableOwner()?.owner:placeSelect.value;
+ const cableGroup=()=>internalMode()?selected()?.moduleTypes[cableOwner()?.type]?.internalCables??{}:selected()?.cables??{};
  function cableControls(){
-  const blocked=busy||!selected()||dirty()||layoutDirty()||networkDirty()||wireDraft!==null||workspace!=='physical'||!commonMode()||!cableCreate.open;
-  const length=cableLength.value===''?null:Number(cableLength.value);
-  for(const e of [cableKey,cableType,cableLength,cableStart,cableEnd,...cableFields.flatMap(x=>x.ends)])e.disabled=blocked;
+  const blocked=busy||!selected()||dirty()||layoutDirty()||networkDirty()||wireDraft!==null||workspace!=='physical'||!(commonMode()||internalMode())||!cableCreate.open;
+  const length=cableLength.value===''?null:Number(cableLength.value),editing=cableEditMode.value==='edit',validKey=!!cableKey.value&&own(cableGroup(),cableKey.value)===editing;
+  for(const e of [cableLength,cableStart,cableEnd,cableScope,...cableFields.flatMap(x=>x.ends)])e.disabled=blocked;
+  cableEditMode.disabled=blocked||cableDirty;cableExisting.disabled=blocked||!editing||cableDirty;
+  cableKey.disabled=cableType.disabled=blocked||editing;cableScopeLabel.hidden=!internalMode();
   cablePreview.disabled=blocked||!readStructureVector(cableStart.value,3,false)||!readStructureVector(cableEnd.value,3,false);
-  cableApply.disabled=blocked||!cableDraft||!cableKey.value||own(selected()?.cables??{},cableKey.value)||!cableType.value||length!==null&&(!Number.isFinite(length)||length<0);
+  cableApply.disabled=blocked||!validKey||!cableType.value||!editing&&!cableDraft||internalMode()&&!cableScope.checked||length!==null&&(!Number.isFinite(length)||length<0);
   cableCancel.disabled=busy||!cableDirty&&!cableDraft
  }
- function cableCoreFields(){
+ function cableCoreFields(assignments={}){
   cableCores.replaceChildren();cableFields=[];
   const def=selected()?.cableTypes[cableType.value];
   for(const key of Object.keys(def?.cores??{}).sort()){
    const row=el('fieldset');row.append(el('legend',null,'Жила '+key+' · '+def.cores[key].type));
-   const ends=[0,1].map(i=>{const select=el('select');select.setAttribute('data-cable-core',key);select.setAttribute('data-core-end',String(i));select.setAttribute('aria-label','Жила '+key+' · конец '+(i+1));select.append(option('','Не назначен'),...cableTerminals.map(a=>option(portKey(a),a.join(' / '))));select.onchange=()=>{cableDirty=true;controls()};return select});
+   const ends=[0,1].map(i=>{
+    const select=el('select');select.setAttribute('data-cable-core',key);select.setAttribute('data-core-end',String(i));select.setAttribute('aria-label','Жила '+key+' · конец '+(i+1));
+    const a=assignments[key]?.ends[i],absolute=a===null||a===undefined?null:internalMode()?[...cableFrame(),...a]:a,choices=cableTerminals.slice();
+    if(absolute&&!choices.some(v=>portKey(v)===portKey(absolute)))choices.push(absolute);
+    select.append(option('','Не назначен'),...choices.map(a=>option(portKey(a),a.join(' / '))));
+    select.value=absolute?portKey(absolute):'';select.onchange=()=>{cableDirty=true;controls()};return select
+   });
    row.append(...ends);cableCores.append(row);cableFields.push({key,ends})
   }
+ }
+ function cableChoice(){
+  clearCableRoute();cableDirty=false;cableScope.checked=false;
+  const editing=cableEditMode.value==='edit',key=editing?cableExisting.value:'',v=editing?cableGroup()[key]:null;
+  cableKey.value=key;cableLength.value=v?.lengthM??'';cableStart.value=cableEnd.value='';
+  if(v)cableType.value=v.type;
+  cableCoreFields(v?.assignments??{});
+  cableInfo.textContent=internalMode()?'Тип '+(cableOwner()?.type??'—')+' · вхождений: '+(cableOwner()?.typeOccurrenceCount??0)+'. Длина в этой форме — определение типа; трасса — выбранное вхождение.':'Назначьте жилы. При редактировании без новой трассы оболочка сохраняется.';
+  controls()
  }
  function resetCableCreation(b){
   clearCableRoute();cableDirty=false;cableTerminals=b?.terminalAddresses??[];
   cableType.replaceChildren(...Object.keys(selected()?.cableTypes??{}).sort().map(k=>option(k)));
-  cableKey.value=cableLength.value=cableStart.value=cableEnd.value='';cableCoreFields();
+  cableEditMode.value='create';cableExisting.replaceChildren(option('','—'),...(b?.cableChoices??[]).map(x=>option(x.id)));
+  cableKey.value=cableLength.value=cableStart.value=cableEnd.value='';cableScope.checked=false;cableCoreFields();
   cableInfo.textContent='Выберите тип, назначьте жилы и задайте координаты оболочки.'
  }
  cableCreate.ontoggle=()=>{if(cableDirty&&!cableCreate.open)cableCreate.open=true;cableControls()};
+ cableEditMode.onchange=cableExisting.onchange=cableChoice;
+ cableScope.onchange=cableControls;
  cableType.onchange=()=>{cableDirty=true;cableCoreFields();controls()};
  cableKey.oninput=cableLength.oninput=()=>{cableDirty=true;controls()};
  cableStart.oninput=cableEnd.oninput=()=>{cableDirty=true;clearCableRoute();controls()};
- cableCancel.onclick=()=>{resetCableCreation(commonPlaces.find(x=>x.id===placeSelect.value));controls()};
+ cableCancel.onclick=()=>{resetCableCreation(internalMode()?cableOwner():commonPlaces.find(x=>x.id===placeSelect.value));controls()};
  cablePreview.onclick=()=>{
   if(cablePreview.disabled)return;clearCableRoute();cableDirty=true;
   try{
-   const points=gate.newCommonCablePath(selected(),placeSelect.value,[readStructureVector(cableStart.value,3,false),readStructureVector(cableEnd.value,3,false)]);
+   const points=gate.newCommonCablePath(selected(),cableFrame(),[readStructureVector(cableStart.value,3,false),readStructureVector(cableEnd.value,3,false)]);
    if(routeScale===null)throw Error('ROUTE_COORDINATES_UNKNOWN');
    cableDraft=points;cableGhost=routePolylineSvg(points,{'data-new-cable-draft':'true',stroke:'#c47b24','stroke-width':4,'stroke-dasharray':'5 3'});
    boardSvg.append(cableGhost);cableInfo.textContent='Оболочка подготовлена; запись не выполнена.'
@@ -925,16 +949,16 @@ export async function main(db,mount){
  cableApply.onclick=()=>{
   if(cableApply.disabled)return;
   const assignments=Object.fromEntries(cableFields.map(({key,ends})=>[key,{ends:ends.map(e=>e.value?JSON.parse(e.value):null)}]).filter(([,v])=>v.ends.some(a=>a!==null)));
-  return commit(()=>gate.createCommonCable(db,view,id,placeSelect.value,cableKey.value,cableType.value,cableLength.value===''?null:Number(cableLength.value),assignments,cableDraft))
+  return commit(()=>gate.changeCable(db,view,id,cableFrame(),cableEditMode.value,cableKey.value,cableType.value,cableLength.value===''?null:Number(cableLength.value),assignments,cableDraft,internalMode()?cableOwner().type:null))
  };
  function drawPhysical(){
   boardSvg.replaceChildren();boardList.replaceChildren();
   const inside=internalMode(),common=commonMode(),local=!inside&&!common,b=inside?owners.find(x=>x.id===ownerSelect.value):common?commonPlaces.find(x=>x.id===placeSelect.value):boards.find(x=>x.id===boardSelect.value);
-  boardSelect.hidden=boardLabel.hidden=mountTools.hidden=structure.hidden=!local;wireCreate.hidden=common;cableCreate.hidden=!common;
+  boardSelect.hidden=boardLabel.hidden=mountTools.hidden=structure.hidden=!local;wireCreate.hidden=common;cableCreate.hidden=local;
   ownerSelect.hidden=ownerLabel.hidden=!inside;
   placeSelect.hidden=placeLabel.hidden=!common;
   boardSelect.disabled=!local||!b;
-  resetMount(local?b:null);resetRoutes(b);resetWireCreation(common?null:b);resetCableCreation(common?b:null);
+  resetMount(local?b:null);resetRoutes(b);resetWireCreation(common?null:b);resetCableCreation(local?null:b);
   if(!b){wireCreationControls();boardInfo.textContent=inside?'Нет аппаратов с внутренними проводниками или кабелями.':common?'В проекте нет помещений и зданий.':'В выбранном проекте нет щитов';routeControls();return}
   const frame=b.frame,known=frame.sizeUm!==null;
   boardInfo.textContent=(inside?'Вхождение '+b.id+'; размеры владельца: ':common?'Место '+JSON.stringify(b.id)+'; размеры: ':'Размеры щита: ')+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';

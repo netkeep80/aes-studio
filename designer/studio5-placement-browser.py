@@ -115,6 +115,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     new_node.select_option('["P","N"]')
     expect(kind).to_have_value("free")
     board.select_option("DB2")
+    before=head()
     surface=graph.locator("[data-board-surface]")
     # Direct initial position on the known board; unknown Z is not inferred.
     boards.select_option("DB2")
@@ -123,7 +124,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     box=surface.bounding_box()
     page.mouse.click(box["x"]+box["width"]*.7,box["y"]+box["height"]*.7)
     expect(frame.locator("#studio-mount-info")).to_contain_text("Укажите глубину Z")
-    assert origin.input_value().split(",")[-1].strip()=="" and head()==initial and project()==p
+    assert origin.input_value().split(",")[-1].strip()=="" and head()==before and project()==p
     expect(apply).to_be_disabled()
     origin.fill("10000,10000,10000")
     apply.click();confirm()

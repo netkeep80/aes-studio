@@ -84,5 +84,9 @@ function setup(){
  await gate.createCommonCable(api,vv,'P1','R',newKey,'DC2',null,assignments,path);
  eq(db.readState(store,head).projects.P1,gate.createCommonCableCandidate(b,'R',newKey,'DC2',null,assignments,path));eq(db.readState(store,head).projects.Peer,p);
  console.log('UI-R2 new common cable shell and independent core assignments, atomic cancellation and exact scope PASS');
+ const changedCore=gate.cableEditCandidate(newCable,'R','edit',newKey,'DC2',null,{n:{ends:[null,['T2','n']]}},null);
+ eq(changedCore.cables[newKey].assignments,{n:{ends:[null,['T2','n']]}});eq(changedCore.physical,newCable.physical);eq(changedCore.connections,newCable.connections);
+ assert.throws(()=>gate.cableEditCandidate(newCable,'B','edit',newKey,'DC2',null,{},null),/ROUTE_OTHER_FRAME/);
+ console.log('UI-R2 edit existing core assignments preserves independent shell and intentions PASS');
  console.log('S6-C4e-C3 native common route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -141,4 +141,24 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     del actual["physical"]["internalLengths"][key];del actual["physical"]["internalRoutes"][key]
     assert actual==p
     print("UI-R2 actual internal wire, explicit type scope and occurrence-local geometry PASS")
+    frame.locator("#studio-route-owner").select_option('["X","H"]')
+    before=head();old=project()
+    frame.locator("#studio-cable-create > summary").click()
+    frame.locator("#studio-cable-create-key").fill("New/~cable")
+    frame.locator("#studio-cable-create-type").select_option("DC2")
+    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option('["X","H","L","K","p"]')
+    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option('["X","H","R","K","p"]')
+    frame.locator("#studio-cable-create-start").fill("0,150,20")
+    frame.locator("#studio-cable-create-end").fill("400,150,20")
+    frame.locator("#studio-cable-create-preview").click()
+    expect(frame.locator("[data-new-cable-draft]")).to_have_count(1)
+    expect(frame.locator("#studio-cable-create-apply")).to_be_disabled()
+    frame.locator("#studio-cable-type-scope").check()
+    frame.locator("#studio-cable-create-apply").click();confirm(before)
+    key="/internalCable/X/H/New~1~0cable";actual=project()
+    type_name=old["moduleTypes"][old["nodes"]["X"]["type"]]["parts"]["H"]["type"]
+    old["moduleTypes"][type_name]["internalCables"]["New/~cable"]={"type":"DC2","lengthM":None,"assignments":{"p":{"ends":[["L","K","p"],["R","K","p"]]}}}
+    old["physical"]["internalRoutes"][key]={"pointsMm":[[0,150,20],[400,150,20]]}
+    assert actual==old
+    print("UI-R2 actual internal cable creation, relative assignments and local shell PASS")
     browser.close()

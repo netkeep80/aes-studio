@@ -120,4 +120,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert actual["physical"]["cableRoutes"][key]["pointsMm"][0]==[200,150,1020] and actual["physical"]["cableRoutes"][key]["pointsMm"][-1]==[900,150,1020]
     del actual["cables"][key];del actual["physical"]["cableRoutes"][key];assert actual==p
     print("UI-R2 actual common cable creation, incomplete core, cancel and atomic shell PASS")
+    original=project();before=head()
+    frame.locator("#studio-cable-edit-mode").select_option("edit")
+    frame.locator("#studio-cable-existing").select_option(key)
+    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option("")
+    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option("")
+    frame.locator("#studio-cable-create-apply").click();confirm(before)
+    del original["cables"][key]["assignments"]["p"];assert project()==original
+    print("UI-R2 actual edit core assignment preserves shell and all other data PASS")
     browser.close()
