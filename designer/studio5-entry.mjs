@@ -623,7 +623,9 @@ export async function main(db,mount){
  };
  // These controls are views of one editable JSON value, not separately persisted records.
  function refreshLibraryForm(){
+  const opened=new Set([...libraryForm.querySelectorAll('details[open][data-library-section]')].map(n=>n.getAttribute('data-library-section')));
   libraryForm.replaceChildren();
+  const disclosure=(key,title,parent)=>{const n=el('details');n.setAttribute('data-library-section',key);n.open=opened.has(key);n.append(el('summary',null,title));parent.append(n);return n};
   if(libraryEditMode.value==='remove'||!libraryEditText.value)return;
   let def;try{def=JSON.parse(libraryEditText.value)}catch{return}
   if(def===null||typeof def!=='object'||Array.isArray(def))return;
@@ -679,7 +681,7 @@ export async function main(db,mount){
   };
   const options=group=>Object.keys(view?.library?.[group]??{}).sort();
   const ratings=(path,title,quantities,parent=libraryForm)=>{
-   const box=el('details');box.append(el('summary',null,title));parent.append(box);
+   const box=disclosure('rating:'+JSON.stringify(path),title,parent);
    members(box,path,'Строки характеристик',null,()=>{
     const profile=options('profiles')[0]??'',mode=view?.library?.profiles?.[profile]?.currentKind;
     return {quantity:quantities[0],unit:quantities[0]==='current'?'A':'V',max:null,profile,source:null,when:{},basis:mode==='DC'?'DC_ABS':'AC_RMS'}
@@ -705,7 +707,7 @@ export async function main(db,mount){
    const box=section('Габариты и клеммы');vector(box,['sizeUm'],'Размер');addProperty(box,['widthUm'],'Задать монтажную ширину',null);field(box,['widthUm'],'Монтажная ширина, мкм',true);
    members(box,['terminals'],'Клеммы',null,()=>({}),(parent,p,t)=>{
     vector(parent,[...p,'pointUm'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Пределы клеммы '+p.at(-1),['current'],parent);
-    const a=el('details');a.append(el('summary',null,'Присоединение'));parent.append(a);const path=[...p,'attachment'];
+    const path=[...p,'attachment'];const a=disclosure('attachment:'+JSON.stringify(path),'Присоединение',parent);
     if(t.attachment===undefined)addProperty(a,path,'Задать ограничения присоединения',{source:null});
     else if(t.attachment===null){const b=el('button',null,'Задать ограничения присоединения');b.onclick=()=>change(path,{source:null});a.append(b)}
     else{
@@ -735,12 +737,13 @@ export async function main(db,mount){
    members(box,['wires'],'Внутренние провода',null,()=>({ends:[['',''],['','']],type:''}),(parent,p)=>{
     field(parent,[...p,'type'],'Тип '+p.at(-1),false,options('conductorTypes'));for(const i of [0,1])childField(parent,[...p,'ends',i],p.at(-1)+' · конец '+(i+1))
    });
-   const advanced=el('details');advanced.append(el('summary',null,'Внутренние кабели, монтаж, величины и режимы'));libraryForm.append(advanced);
-   const descendants=[];
+   const advanced=disclosure('advanced','Внутренние кабели, монтаж, величины и режимы',libraryForm);
+   const descendants=[];let visited=0;
    function visit(t,path,active){
-    if(descendants.length>=512)return;
+    if(++visited>512||descendants.length>=512)return;
     for(const k of Object.keys(t.terminals??{})){if(descendants.length>=512)break;descendants.push([...path,k])}
     for(const [k,v] of Object.entries(t.parts??{})){
+     if(visited>=512||descendants.length>=512)break;
      if(active.has(v.type))continue;const next=view?.library?.moduleTypes?.[v.type];if(next)visit(next,[...path,k],new Set([...active,v.type]))
     }
    }
@@ -774,7 +777,7 @@ export async function main(db,mount){
     else for(const i of [0,1])field(parent,[...p,'across',i],'Клемма '+(i+1),false,terminals);
     if(v.role!=='state'){addProperty(parent,[...p,'acCoordinate'],'Задать AC-координату','real');field(parent,[...p,'acCoordinate'],'AC-координата',false,['real','imag','a','b'])}
    });
-   const behavior=el('details');behavior.append(el('summary',null,'Дискретные режимы и законы'));advanced.append(behavior);
+   const behavior=disclosure('behavior','Дискретные режимы и законы',advanced);
    if(!def.behavior)addProperty(behavior,['behavior'],'Добавить поведение',{parameters:{},inputs:{},modes:{},transitions:{}});
    else{
     const b=def.behavior,states=Object.keys(def.quantities??{}).filter(k=>def.quantities[k].role==='state'),symbols=['t',...Object.keys(def.quantities??{}),...Object.keys(b.parameters),...Object.keys(b.inputs)];

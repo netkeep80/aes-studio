@@ -300,6 +300,46 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
     assert page.locator("#head").input_value()!=before_create and json.loads(document.text_content())==before_library
     print("UI-R2 actual structured catalogue creation with canonical terminal and port keys PASS")
+    # Extended library form: actual contact, modes, transition and expression controls.
+    def lp(path):
+        return json.dumps(path,separators=(",",":"))
+    def library_field(path):
+        return frame.locator('[data-library-field='+json.dumps(lp(path))+']')
+    def library_member(path,key):
+        selector=json.dumps(lp(path))
+        field=frame.locator('[data-library-new-key='+selector+']')
+        if field.evaluate("(n)=>n.tagName")=="SELECT":field.select_option(key)
+        else:field.fill(key)
+        frame.locator('[data-library-add='+selector+']').click()
+    frame.locator("#studio-library-edit-mode").select_option("edit")
+    frame.locator("#studio-library-edit-existing").select_option("New/~terminal")
+    library_member(["terminals"],"U")
+    frame.locator('[data-library-section="advanced"] > summary').click()
+    frame.locator('[data-library-section="behavior"] > summary').click()
+    frame.locator('[data-library-add-field='+json.dumps(lp(["behavior"]))+']').click()
+    library_member(["behavior","contacts"],"K")
+    library_field(["behavior","contacts","K","ends",0]).select_option("T")
+    library_field(["behavior","contacts","K","ends",1]).select_option("U")
+    library_member(["behavior","modes"],"open")
+    library_member(["behavior","modes"],"closed")
+    library_member(["behavior","modes","closed","closedContacts"],"K")
+    library_member(["behavior","transitions"],"close")
+    library_field(["behavior","transitions","close","from"]).select_option("open")
+    library_field(["behavior","transitions","close","to"]).select_option("closed")
+    for side in [1,2]:
+        f=library_field(["behavior","transitions","close","guard",side,1])
+        f.fill("1")
+        f.blur()
+    draft=json.loads(frame.locator("#studio-library-edit-text").input_value())
+    assert draft["behavior"]["contacts"]["K"]["ends"]==["T","U"]
+    assert draft["behavior"]["modes"]["closed"]["closedContacts"]=={"K":True}
+    assert draft["behavior"]["transitions"]["close"]["guard"]==["eq",["num",1,"1"],["num",1,"1"]]
+    frame.locator("#studio-library-edit-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    assert json.loads(document.text_content())==before_library
+    print("UI-R2 actual structured behavior, contacts, modes and guard expression PASS")
     capture("07-library")
     print("UI-R2 actual library template, cancellation and scoped inclusion PASS")
     # Actual S5 controls on a small, isolated DC series witness, with dyadic
