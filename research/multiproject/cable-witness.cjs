@@ -2,16 +2,15 @@
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const {admitGraph}=require('./integrated-witness.cjs');
-const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
+const key=JSON.stringify,own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
 const dict=x=>{if(!obj(x)||Object.keys(x).some(k=>!k.length))fail('DICT');return Object.entries(x)};
 const get=(o,k)=>{if(typeof k!=='string'||!own(o,k))fail('REFERENCE '+String(k));return o[k]};
-const num=x=>{if(!Number.isFinite(x))fail('NUMBER');return x},nn=x=>{if(num(x)<0)fail('NONNEGATIVE');return x},posint=x=>{if(!Number.isSafeInteger(x)||x<=0)fail('POSITIVE_INTEGER');return x};
-const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
+const num=x=>{if(!Number.isFinite(x))fail('NUMBER');return x},nn=x=>{if(num(x)<0)fail('NONNEGATIVE');return x};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
-const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
+const bag=x=>x===undefined?{}:x;
 function admitCable(m,runtime,checkType=t=>fields(t,['cores','limits']),checkLimits=()=>{},graphProfile,readConditions=()=>new Map()){
  for(const [,t] of dict(m.cableTypes)){
   checkType(t);
@@ -24,7 +23,7 @@ function admitCable(m,runtime,checkType=t=>fields(t,['cores','limits']),checkLim
  for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);}
  for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
  function evidence(v){fields(v,['kind','maxAbsV',...(runtime.documentRatings?['basis']:[])]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),};const graph=admitGraph(m,graphRuntime,graphProfile);
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m)};const graph=admitGraph(m,graphRuntime,graphProfile);
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
   const conditions=readConditions(s),values=new Map();
@@ -44,6 +43,9 @@ function admitCable(m,runtime,checkType=t=>fields(t,['cores','limits']),checkLim
 }
 module.exports={admitCable};
 // NATIVE_RESEARCH_ONLY
+const clone=x=>JSON.parse(key(x)),pkey=(a,b)=>key([a,b].sort()),nullable=(o,k)=>own(o,k)?o[k]:null;
+const posint=x=>{if(!Number.isSafeInteger(x)||x<=0)fail('POSITIVE_INTEGER');return x};
+const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const {analyzeGraph,withinCurrent,researchGraphProfile}=require('./integrated-witness.cjs');
 function analyzeCable({types,data,graph,runtime}){
  const analyze=analyzeGraph(graph);

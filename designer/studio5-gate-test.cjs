@@ -198,7 +198,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(key(p),before)
  });
  test('KVM rejects historical scalar and inline cable profiles',()=>{
-  const bad=fn=>assert.throws(()=>admitProject(mut(p,fn)));
+  const bad=fn=>assert.throws(()=>admitProject(mut(p,fn)),/SHAPE|DICT|REFERENCE|QUANTITY_UNIT/);
   const cableId=Object.keys(p.cables)[0],typeId=p.cables[cableId].type;
   bad(x=>{x.cables[cableId].cores=x.cableTypes[typeId].cores;delete x.cables[cableId].type});
   bad(x=>{delete x.cableTypes[typeId].limits;x.cableTypes[typeId].currentLimits=null;x.cableTypes[typeId].insulationLimits=null});

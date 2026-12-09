@@ -3,10 +3,9 @@
 const {structuralGeometry}=require('./spatial-witness.cjs');
 const {addressSegments,pairSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {binary,rat,zero}=require('./hybrid-arithmetic.cjs');
 const {validateGroups}=require('./multipole-witness.cjs');
 const key=JSON.stringify;
-const finite=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('AC_NUMBER');
+const finite=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?x:fail('AC_NUMBER');
 const phasor=x=>Array.isArray(x)&&x.length===2&&own(x,0)&&own(x,1)?x.map(finite):fail('AC_PHASOR');
 const flag=x=>{if(typeof x!=='boolean')fail('BOOLEAN')};
 function admitElectrical(p,documentRatings=false){
@@ -21,33 +20,41 @@ function admitElectrical(p,documentRatings=false){
  }
  validateGroups(p)
 }
-function evidence(p,s,vertices){
+function visitEvidence(p,s,vertices,onInjection,onVoltage){
  const mode=s.profile===null?null:get(p.profiles,s.profile).currentKind;
  if(!['DC','AC1','AC3'].includes(mode))return null;
- const dc=mode==='DC',inj=new Map(),volt=new Map(),terminal=a=>{
+ const dc=mode==='DC',terminal=a=>{
   if(!Array.isArray(a)||!vertices.has(key(a)))fail('ELECTRICAL_TERMINAL');return key(a)
  };
  for(const [id,v] of dict(dc?s.injectionsMa:s.injectionsA)){
   const a=terminal(addressSegments(id));
   if(dc&&v!==null&&!Number.isSafeInteger(v))fail('INTEGER');
-  inj.set(a,dc?[v===null?null:rat(BigInt(v),1000n),zero]:phasor(v))
+  const value=dc?v:phasor(v);if(onInjection)onInjection(a,value,dc)
  }
  for(const [id,v] of dict(s.voltages)){
   const [a,b]=pairSegments(id).map(terminal);
-  volt.set(id,{a,b,x:dc?[finite(v),zero]:phasor(v)})
+  const value=dc?finite(v):phasor(v);if(onVoltage)onVoltage(id,a,b,value,dc)
  }
- return {mode,inj,volt,complete:s.injectionsComplete}
+ return mode
 }
 // Structural admission checks every observation, without solving any mode.
 function admitElectricalStructure(p){
  admitElectrical(p,true);
  const physical=structuralGeometry(p,{electrical:true,documentRatings:true,structuralOnly:true});
  const vertices=new Set(Object.keys(physical.geometry.terminals));
- for(const [,s] of dict(p.scenarios))evidence(p,s,vertices);
+ for(const [,s] of dict(p.scenarios))visitEvidence(p,s,vertices);
  return physical
 }
 module.exports={admitElectricalStructure};
 // NATIVE_RESEARCH_ONLY
+const {binary,rat,zero}=require('./hybrid-arithmetic.cjs');
+function evidence(p,s,vertices){
+ const inj=new Map(),volt=new Map(),exact=v=>v===null?null:binary(v);
+ const mode=visitEvidence(p,s,vertices,
+  (a,v,dc)=>inj.set(a,dc?[v===null?null:rat(BigInt(v),1000n),zero]:v.map(exact)),
+  (id,a,b,v,dc)=>volt.set(id,{a,b,x:dc?[exact(v),zero]:v.map(exact)}));
+ return mode===null?null:{mode,inj,volt,complete:s.injectionsComplete}
+}
 const {geometry}=require('./spatial-witness.cjs');
 // Native mode analysis retains the complete engineering report.
 function prepare(p,scenario,choices,documentRatings){
