@@ -1,7 +1,8 @@
 'use strict';
 // Finite structural and observation witness, not a simulator or solver.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {run}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-project.json'):null);
+const {memberKeys,occurrenceTypes}=require('./identity.cjs');
+const {run,validateRows}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-project.json'):null);
 const {evalExpr,relation:exactRelation,exactEnv}=require('./hybrid-arithmetic.cjs');
 const clone=x=>JSON.parse(JSON.stringify(x)),own=(o,k)=>Object.hasOwn(o,k),obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),fail=x=>{throw Error(x)};
 function dict(x){if(!obj(x)||Object.keys(x).some(k=>!k))fail('DICT');return Object.entries(x)}
@@ -29,17 +30,31 @@ function relation(e,env,states,eq=false){
  if(!Array.isArray(e)||e.length!==3||!(eq?e[0]==='eq':['eq','ge','le','gt'].includes(e[0])))fail('RELATION');
  if(!same(expr(e[1],env,states,eq),expr(e[2],env,states)))fail('DIMENSION')
 }
-function model(t){
- const b=t.behavior;shape(b,['parameters','inputs','modes','transitions']);
+function model(t,p){
+ const b=t.behavior;shape(b,['parameters','inputs','modes','transitions'],['contacts']);
  const env=Object.create(null),states=Object.create(null),params=Object.create(null);
  function add(k,u){if(own(env,k))fail('DUPLICATE');env[k]=get(units,u)}
  add('t','s');
  for(const [k,q] of dict(t.quantities||{})){add(k,q.unit);if(q.role==='state')states[k]=env[k]}
  for(const [k,p] of dict(b.parameters)){shape(p,['unit','value']);if(!finite(p.value))fail('NUMBER');add(k,p.unit);params[k]=p.value}
  for(const [k,p] of dict(b.inputs)){shape(p,['unit']);add(k,p.unit)}
+ const cs=own(b,'contacts')?b.contacts:{};
+ for(const [,c] of dict(cs)){
+  shape(c,['ends','limits']);if(!Array.isArray(c.ends)||c.ends.length!==2)fail('PAIR');
+  const [u,v]=c.ends;get(t.terminals,u);get(t.terminals,v);if(u===v)fail('SELF_EDGE');
+  validateRows(p,c.limits,'fixed')
+ }
  if(!dict(b.modes).length)fail('MODE');
- for(const [,m] of dict(b.modes)){shape(m,['equations','constraints']);for(const [,e] of dict(m.equations))relation(e,env,states,true);for(const [,e] of dict(m.constraints))relation(e,env,states)}
- for(const [,tr] of dict(b.transitions)){shape(tr,['from','to','guard']);get(b.modes,tr.from);get(b.modes,tr.to);relation(tr.guard,env,states)}
+ for(const [,m] of dict(b.modes)){
+  shape(m,['equations','constraints'],['closedContacts']);
+  for(const [,e] of dict(m.equations))relation(e,env,states,true);for(const [,e] of dict(m.constraints))relation(e,env,states);
+  if(Object.keys(cs).length&&!own(m,'closedContacts'))fail('CONTACT_SET');
+  for(const k of memberKeys(own(m,'closedContacts')?m.closedContacts:{},'CONTACT_SET'))get(cs,k)
+ }
+ for(const [,tr] of dict(b.transitions)){
+  shape(tr,['from','to','guard'],['reset']);get(b.modes,tr.from);get(b.modes,tr.to);relation(tr.guard,env,states);
+  if(own(tr,'reset'))for(const [k,e] of dict(tr.reset))if(!same(get(states,k),expr(e,env,states)))fail('RESET_DIMENSION')
+ }
  return {b,states,params,env}
 }
 // A read-only structural view: no rewriting of node/type/edge identities.
@@ -47,26 +62,34 @@ function passiveProject(p){
  const {initial,moduleTypes,...rest}=p;
  return {...rest,format:'AES/research-b2c-4',moduleTypes:Object.fromEntries(dict(moduleTypes).map(([id,{behavior,...t}])=>[id,t]))}
 }
-function admit(p,runtime={}){
- if(p.format!=='AES/research-s3-a')fail('FORMAT');
- run(passiveProject(p),null,null,runtime);
- const models=new Map();
- for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t));
+function admitBehavior(p,runtime={}){
+ const scopes=runtime.occurrences??occurrenceTypes(p),models=new Map();
+ for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t,p));
  const occurrences=new Map();
  function walk(nodes,initial,path){
   for(const [k] of dict(initial))get(nodes,k);
   for(const [k,n] of dict(nodes)){
    const t=get(p.moduleTypes,n.type),m=models.get(n.type),entry=own(initial,k)?initial[k]:{},address=[...path,k];
-   shape(entry,[],['state','parts']);
+   shape(entry,[],['state','parts','parameters']);
+   if(own(entry,'parameters')){if(!m)fail('PARAMETER_OWNER');for(const [name,v] of dict(entry.parameters)){get(m.params,name);if(!numeric(v))fail('PARAMETER_VALUE')}}
    if(m){if(!own(entry,'state'))fail('INITIAL');shape(entry.state,['q','x']);get(m.b.modes,entry.state.q);const xs=entry.state.x;dict(xs);if(Object.keys(xs).length!==Object.keys(m.states).length)fail('INITIAL');
     for(const key of Object.keys(m.states))if(!numeric(get(xs,key)))fail('NUMBER');
-    occurrences.set(JSON.stringify(address),{m,state:clone(entry.state)});
+    occurrences.set(JSON.stringify(address),{m:own(entry,'parameters')?{...m,params:Object.assign(Object.create(null),m.params,entry.parameters)}:m,state:clone(entry.state)});
    }else if(own(entry,'state'))fail('INITIAL');
    walk(t.parts||{},own(entry,'parts')?entry.parts:{},address);
    if(own(initial,k)&&!m&&!Object.keys(entry.parts||{}).length)fail('EMPTY_INITIAL')
   }
  }
- walk(p.nodes,p.initial,[]);return occurrences
+ walk(p.nodes,p.initial,[]);
+ run(passiveProject(p),null,null,{...runtime,occurrences:scopes,contacts:contactOccurrences(occurrences)});return occurrences
+}
+function admit(p,runtime={}){if(p.format!=='AES/research-s3-a')fail('FORMAT');return admitBehavior(p,runtime)}
+function contacts(m,address,q){
+ const set=q===null?null:new Set(Object.keys(get(m.b.modes,q).closedContacts||{}));
+ return dict(m.b.contacts||{}).map(([id,c])=>({address:['contact',...address,id],ends:c.ends.map(k=>[...address,k]),limits:clone(c.limits),status:set===null?'UNKNOWN':set.has(id)?'CLOSED':'OPEN'})).sort((a,b)=>JSON.stringify(a.address).localeCompare(JSON.stringify(b.address)))
+}
+function contactOccurrences(occ,assignment=null){
+ return new Map([...occ].flatMap(([k,o])=>contacts(o.m,JSON.parse(k),assignment===null?null:assignment.get(k)).map(({address,...c})=>[JSON.stringify(address),c])))
 }
 function value(e,env){return evalExpr(e,exactEnv(env))}
 function guard(e,env){const v=exactRelation(e,exactEnv(env));return v==='UNKNOWN'?null:v==='PASS'}
@@ -90,7 +113,7 @@ const address=(k)=>JSON.stringify([k,'K']),select=(p,k='A')=>admit(p).get(addres
 const at=(m,q,T)=>observe(m,{q,x:{T}},{});
 const bad=(fn,re)=>assert.throws(fn,re);
 let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
-module.exports={admit,passiveProject,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+module.exports={admit,admitBehavior,passiveProject,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
 if(require.main===module)(async()=>{
  const p=db.parseJson(JSON.stringify(F)),a=select(p),b=select(p,'B'),m=a.m;
  test('A01',()=>{assert.equal(admit(p).size,2);assert.deepEqual(a.state,{q:'charge',x:{T:69}});assert.deepEqual(b.state,{q:'protect',x:{T:75}});assert.deepEqual(select(rev(p)).state,a.state);assert.deepEqual(at(m,'charge',80).state,{q:'protect',x:{T:80}});assert.equal(b.state.x.T,75);assert.equal(p.initial.A.parts.K.state.x.T,69)});

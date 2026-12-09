@@ -1,77 +1,18 @@
 'use strict';
-const {memberKeys,addressSegments}=require('./identity.cjs');
 // Finite witness: local parameter substitution, simultaneous reset, contact evidence.
 // Does not solve or certify the electrical network.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {admit,passiveProject,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv}=require('./hybrid-witness.cjs');
-const {run,validateRows}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-b-project.json'):null);
+const {admit,admitBehavior,contacts,dict,clone,value,choose,observationEnv,fail}=require('./hybrid-witness.cjs');
+const {run}=require('./characteristics-witness.cjs'),F=(require.main===module?require('./hybrid-b-project.json'):null);
 const key=JSON.stringify;
 const {serial,rational}=require('./hybrid-arithmetic.cjs');
-function admitB(p,runtime={}){
- if(p.format!=='AES/research-s3-b')fail('FORMAT');
- const a=clone(p);a.format='AES/research-s3-a';
- for(const t of Object.values(a.moduleTypes))if(own(t,'behavior')){
-  const b=t.behavior;delete b.contacts;
-  for(const m of Object.values(b.modes))delete m.closedContacts;
-  for(const tr of Object.values(b.transitions))delete tr.reset
- }
- function strip(entries){for(const [,v] of dict(entries)){delete v.parameters;if(own(v,'parts'))strip(v.parts)}}
- strip(a.initial);
- const isContact=k=>addressSegments(k)[0]==='contact';
- for(const sc of Object.values(a.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).filter(([k])=>!isContact(k)));
- const occ=admit(a,runtime);
- // Validate every contact definition, including unused types, directly.
- for(const [id,t] of dict(p.moduleTypes)){
-  if(!own(t,'behavior'))continue;
-  const b=t.behavior,contacts=own(b,'contacts')?b.contacts:{};
-  dict(contacts);
-  for(const [,v] of dict(contacts)){
-   shape(v,['ends','limits']);
-   if(!Array.isArray(v.ends)||v.ends.length!==2)fail('PAIR');
-   const [u,w]=v.ends;get(t.terminals,u);get(t.terminals,w);if(u===w)fail('SELF_EDGE');
-   validateRows(p,v.limits,'fixed')
-  }
-  for(const [,m] of dict(b.modes)){
-   if(Object.keys(contacts).length&&!own(m,'closedContacts'))fail('CONTACT_SET');
-   const set=memberKeys(own(m,'closedContacts')?m.closedContacts:{},'CONTACT_SET');
-   for(const k of set)get(contacts,k)
-  }
-  const m=require('./hybrid-witness.cjs').model(a.moduleTypes[id]);
-  for(const [,tr] of dict(b.transitions))if(own(tr,'reset'))for(const [k,e] of dict(tr.reset)){
-   if(!same(get(m.states,k),expr(e,m.env,m.states)))fail('RESET_DIMENSION')
-  }
- }
- // Resolve the original definitions and local overrides without mutating A's
- // shared type model. Every occurrence has an independent parameter environment.
- function walk(nodes,initial,path){
-  for(const [k,n] of dict(nodes)){
-   const address=[...path,k],t=get(p.moduleTypes,n.type),e=own(initial,k)?initial[k]:{},o=occ.get(key(address));
-   if(own(e,'parameters')){
-    if(!o)fail('PARAMETER_OWNER');
-    for(const [name,v] of dict(e.parameters)){
-     get(o.m.params,name);if(!numeric(v))fail('PARAMETER_VALUE')
-    }
-   }
-   if(o)o.m={...o.m,b:t.behavior,params:Object.assign(Object.create(null),o.m.params,e.parameters||{})};
-   walk(t.parts||{},e.parts||{},address)
-  }
- }
- walk(p.nodes,p.initial,[]);
- run(passiveProject(p),null,null,{...runtime,contacts:contactOccurrences(occ)});return occ
-}
+function admitB(p,runtime={}){if(p.format!=='AES/research-s3-b')fail('FORMAT');return admitBehavior(p,runtime)}
 function step(m,state,observations){
  const env=observationEnv(m,state,observations),decision=choose(m,state,env);
  if(decision.status!=='TRANSITION')return {status:decision.status,state:clone(state)};
  const reset=decision.transition.reset||{},pairs=dict(reset).map(([k,e])=>[k,value(e,env)]);
  if(pairs.some(([,v])=>v===null))return {status:'UNKNOWN',state:clone(state)};
  return {status:'TRANSITION',state:{q:decision.transition.to,x:{...Object.fromEntries(dict(state.x).map(([k,v])=>[k,serial(rational(v))])),...Object.fromEntries(pairs.map(([k,v])=>[k,serial(v)]))}}}
-}
-function contacts(m,address,q){
- const set=q===null?null:new Set(Object.keys(get(m.b.modes,q).closedContacts||{}));
- return dict(m.b.contacts||{}).map(([id,c])=>({address:['contact',...address,id],ends:c.ends.map(k=>[...address,k]),limits:clone(c.limits),status:set===null?'UNKNOWN':set.has(id)?'CLOSED':'OPEN'})).sort((a,b)=>key(a.address).localeCompare(key(b.address)))
-}
-function contactOccurrences(occ,assignment=null){
- return new Map([...occ].flatMap(([k,o])=>contacts(o.m,JSON.parse(k),assignment===null?null:assignment.get(k)).map(({address,...c})=>[key(address),c])))
 }
 function afterContacts(m,address,result){
  return contacts(m,address,['UNKNOWN','AMBIGUOUS'].includes(result.status)?null:result.state.q)
@@ -88,7 +29,7 @@ function reach(p,cs,allowUnknown){
  return seen.has(key(['R2','b']))
 }
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={admitB,step,contacts,contactOccurrences};
+module.exports={admitB,step,contacts};
 if(require.main===module)(async()=>{
  const p=db.parseJson(key(F)),a=select(p,pathA),b=select(p,pathB),l=select(p,r1),r=select(p,r2);
  test('B01 parameters',()=>{assert.equal(a.m.params.hotThreshold,85);assert.equal(b.m.params.hotThreshold,80);assert.equal(p.moduleTypes.SolarController.behavior.parameters.hotThreshold.value,80);

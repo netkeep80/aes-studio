@@ -1,8 +1,8 @@
 'use strict';
 // Finite conditional composition: reuse C6 graph and exact limit algebra.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {admitB,contactOccurrences}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
-const {clone,passiveProject,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
+const {admitB}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
+const {clone,passiveProject,contactOccurrences,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
 const key=JSON.stringify;
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 const exact=xs=>xs.every(x=>x===xs[0])?xs[0]:null;

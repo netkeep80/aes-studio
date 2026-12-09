@@ -1,8 +1,8 @@
 'use strict';
 // Finite DC evidence witness. Does not solve equations or assert existence.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {admitB,contactOccurrences}=require('./hybrid-b-witness.cjs'),{worlds,conditional}=require('./hybrid-c-witness.cjs');
-const {clone,passiveProject,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=require('./hybrid-c2-project.json');
+const {admitB}=require('./hybrid-b-witness.cjs'),{worlds,conditional}=require('./hybrid-c-witness.cjs');
+const {clone,passiveProject,contactOccurrences,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=require('./hybrid-c2-project.json');
 const {pairKey,pairSegments}=require('./identity.cjs');
 const key=JSON.stringify;
 const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,relation}=require('./hybrid-arithmetic.cjs');
