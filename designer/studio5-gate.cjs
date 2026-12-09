@@ -2,12 +2,12 @@
 // Shared subject boundary: native and browser use this exact implementation.
 const db=require('../research/multiproject/subject-runtime.cjs');
 const {validatedPhysical,assessProject,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
-const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
+const {clone,dict,shape,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs');
 const {planDefinitions}=require('../research/multiproject/definition-closure.cjs');
 const network=require('./studio5-network.cjs');
-const {addressKey,addressSegments,occurrenceTypes,memberKeys}=require('../research/multiproject/identity.cjs');
+const {addressKey,addressSegments,pairKey,pairSegments,occurrenceTypes,memberKeys}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
 // One complete admission per subject snapshot; callers may reuse its derived facts.
 function admittedPhysical(project){
@@ -24,17 +24,55 @@ function inventoryView(project){const {inventory,markingChoices}=admittedPhysica
 // Read-only scenario selection, without running a calculation.
 function calculationInputs(p){
  const scenarios=Object.keys(p.scenarios).sort().map(key=>({key,profile:p.scenarios[key].profile,mode:p.profiles[p.scenarios[key].profile]?.currentKind??null}));
- const occurrences=[];
+ const occurrences=[],terminals=[];
  for(const [key,type] of occurrenceTypes(p)){
-  const t=p.moduleTypes[type];if(!t.behavior)continue;
-  const path=JSON.parse(key);let entry=p.initial[path[0]];
-  for(const k of path.slice(1))entry=entry?.parts?.[k];
-  occurrences.push({address:addressKey(path),modes:Object.keys(t.behavior.modes).sort(),initial:entry.state.q})
+  const t=p.moduleTypes[type],path=JSON.parse(key);
+  for(const k of Object.keys(t.terminals).sort())terminals.push(addressKey([...path,k]));
+  if(!t.behavior)continue;
+  let entry=p.initial[path[0]];
+  for(const k of path.slice(1))entry=entry.parts[k];
+  const parameters=Object.fromEntries(dict(t.behavior.parameters).map(([k,v])=>[k,{unit:v.unit,value:own(entry.parameters??{},k)?entry.parameters[k]:v.value}]));
+  const states=Object.fromEntries(dict(entry.state.x).map(([k,v])=>[k,{unit:t.quantities[k].unit,value:v}]));
+  occurrences.push({address:addressKey(path),modes:Object.keys(t.behavior.modes).sort(),initial:entry.state.q,parameters,states})
  }
- return {scenarios,occurrences}
+ return {scenarios,occurrences,terminals}
+}
+// Override actual scenario fields and declared initial-state fields, not a second model.
+function calculationCandidate(project,scenario,values,overrides){
+ db.assertJson(values);db.assertJson(overrides);
+ if(!own(project.scenarios,scenario))fail('SCENARIO');
+ const original=project.scenarios[scenario],mode=project.profiles[original.profile]?.currentKind;
+ if(!['DC','AC1','AC3'].includes(mode))fail('ELECTRICAL_PROFILE');
+ const injection=mode==='DC'?'injectionsMa':'injectionsA';
+ shape(values,['topologyComplete','injectionsComplete',injection,'voltages']);
+ const p=clone(project);
+ p.scenarios[scenario]={...p.scenarios[scenario],...clone(values)};
+ const occurrences=occurrenceTypes(p);
+ for(const [address,row] of dict(overrides)){
+  shape(row,[],['parameters','x']);
+  const path=addressSegments(address),type=occurrences.get(JSON.stringify(path));
+  if(!type||!p.moduleTypes[type].behavior)fail('PARAMETER_OWNER');
+  let entry=p.initial[path[0]];
+  for(const k of path.slice(1))entry=entry.parts[k];
+  if(own(row,'parameters')){
+   dict(row.parameters);
+   entry.parameters=Object.fromEntries([...dict(entry.parameters??{}),...dict(clone(row.parameters))]);
+   if(!Object.keys(entry.parameters).length)delete entry.parameters
+  }
+  if(own(row,'x')){
+   dict(row.x);
+   entry.state.x=Object.fromEntries([...dict(entry.state.x),...dict(clone(row.x))])
+  }
+ }
+ admitProject(p);return p
+}
+async function changeCalculationInputs(api,view,id,scenario,values,overrides){
+ if(!own(view.projects,id))fail('PROJECT_REFERENCE');
+ return replaceProject(api,view,id,calculationCandidate(view.projects[id],scenario,values,overrides))
 }
 // No transaction and no automatically trusted document characteristics.
-function calculateScenario(p,scenario,choices={}){
+function calculateScenario(p,scenario,choices={},input=null){
+ if(input!==null)p=calculationCandidate(p,scenario,input.values,input.overrides);
  db.assertJson(choices);
  const assignment=new Map(dict(choices).map(([a,v])=>[JSON.stringify(addressSegments(a)),memberKeys(v,'MODE_CHOICES')]));
  const worlds=[];
@@ -922,7 +960,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,addressSegments,pairKey,pairSegments,calculationCandidate,changeCalculationInputs,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

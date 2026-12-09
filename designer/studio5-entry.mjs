@@ -188,7 +188,12 @@ export async function main(db,mount){
  const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status');
  inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryStatus,inventoryTable);
  const calcPanel=el('section','studio-calculation-panel'),scenarioSelect=el('select','studio-scenario'),modeFields=el('div','studio-mode-fields'),calculate=el('button','studio-calculate','Рассчитать'),calcStatus=el('p','studio-calculation-status'),worldSelect=el('select','studio-calculation-world'),calcResult=el('div','studio-calculation-result');
- const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calculate);
+ const calcEvidence=el('details','studio-calculation-evidence'),calcTopology=el('input','studio-calc-topology'),calcComplete=el('input','studio-calc-complete'),calcTerminalA=el('select','studio-calc-terminal-a'),calcTerminalB=el('select','studio-calc-terminal-b'),calcAddI=el('button','studio-calc-add-injection','Добавить ток'),calcAddV=el('button','studio-calc-add-voltage','Добавить напряжение'),calcObservations=el('div','studio-calc-observations'),calcParameters=el('div','studio-calc-parameters'),calcSave=el('button','studio-calc-save','Сохранить исходные данные'),calcReset=el('button','studio-calc-reset','Сбросить временные значения');
+ let calcDirty=false;
+ calcTopology.type=calcComplete.type='checkbox';
+ const checkLabel=(control,title)=>{const label=el('label');label.append(control,document.createTextNode(' '+title));return label};
+ calcEvidence.append(el('summary',null,'Исходные данные и параметры'),el('p',null,'Расчёт использует временные значения. Запись — только отдельной командой. Пустое числовое поле означает неизвестное значение, не ноль.'),checkLabel(calcTopology,'Топология полна'),checkLabel(calcComplete,'Вводы токов полны'),labelled('Клемма A',calcTerminalA),calcTerminalA,labelled('Клемма B',calcTerminalB),calcTerminalB,calcAddI,calcAddV,calcObservations,calcParameters,calcSave,calcReset);
+ const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calcEvidence,calculate);
  calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
  for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
@@ -215,7 +220,7 @@ export async function main(db,mount){
  const dirty=()=>nameDirty()||rawDirty();
  const draftLayout=()=>gate.layoutValue(positions,manualPaths,colors,selected()?.layout?.network??null,cardWidth);
  const layoutDirty=()=>!!selected()&&gate.layoutSignature(draftLayout())!==gate.layoutSignature(selected().layout);
- const pending=()=>dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty;
+ const pending=()=>dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty||calcDirty;
  function activateWorkspace(next){
   if(!own(panels,next))return false;
   if(next===workspace)return true
@@ -262,14 +267,82 @@ export async function main(db,mount){
    boardNav.append(button)
   }
  }
- let calcReport=null,calcInputs=null;
- function clearCalculation(){calcReport=null;worldSelect.replaceChildren();calcResult.replaceChildren();calcStatus.textContent='Выберите сценарий и состояния аппаратов. Расчёт выполняется только по команде.';calculationControls()}
+ let calcReport=null,calcInputs=null,calcMode=null,calcRows=[],calcParameterRows=[];
+ function calculationChanged(){calcDirty=true;clearCalculation();controls()}
+ function numberField(value,integer=false){
+  const n=el('input');n.type='number';n.step=integer?'1':'any';n.value=value===null?'':String(value);n.placeholder='Неизвестно';n.oninput=calculationChanged;return n
+ }
+ function readCalcNumber(n){
+  if(n.validity.badInput||n.value!==''&&!Number.isFinite(n.valueAsNumber))throw Error('Неверное число');
+  return n.value===''?null:n.valueAsNumber
+ }
+ function addCalcRow(kind,key,value){
+  if(calcRows.some(x=>x.kind===kind&&x.key===key))return;
+  const dc=calcMode==='DC',row=el('div');row.className='studio-evidence-row';
+  const label=kind==='I'?gate.addressSegments(key).join(' / '):gate.pairSegments(key).map(a=>a.join(' / ')).join(' − ');
+  const fields=(dc?[value]:value).map((v,i)=>{
+   const n=numberField(v,dc&&kind==='I');n.setAttribute(kind==='I'?'data-calculation-injection':'data-calculation-voltage',key);n.setAttribute('data-coordinate',String(i));
+   n.setAttribute('aria-label',(kind==='I'?'Ток ':'Напряжение ')+label+(dc?'':i===0?' · первая координата':' · вторая координата'));return n
+  });
+  const remove=el('button',null,'Удалить');remove.onclick=()=>{calcRows=calcRows.filter(x=>x.row!==row);row.remove();calculationChanged()};
+  row.append(el('span',null,(kind==='I'?'I · ':'U · ')+label+' · '+(kind==='I'?(dc?'мА':'А'):'В')),...fields,remove);
+  calcObservations.append(row);calcRows.push({kind,key,row,fields})
+ }
+ function refreshCalculationEvidence(){
+  calcDirty=false;calcRows=[];calcParameterRows=[];calcObservations.replaceChildren();calcParameters.replaceChildren();
+  calcMode=calcInputs?.scenarios.find(x=>x.key===scenarioSelect.value)?.mode??null;
+  const scenario=selected()?.scenarios[scenarioSelect.value];
+  calcTopology.checked=scenario?.topologyComplete??false;calcComplete.checked=scenario?.injectionsComplete??false;
+  for(const n of [calcTerminalA,calcTerminalB])n.replaceChildren(option('','—'),...(calcInputs?.terminals??[]).map(k=>option(k,gate.addressSegments(k).join(' / '))));
+  if(calcMode===null||!scenario)return;
+  calcObservations.append(el('h3',null,calcMode==='DC'?'Токи (мА) и напряжения (В)':'Токи (А) и напряжения (В), '+(calcMode==='AC1'?'Re / Im':'a / b')));
+  for(const [key,v] of Object.entries(scenario[calcMode==='DC'?'injectionsMa':'injectionsA']))addCalcRow('I',key,v);
+  for(const [key,v] of Object.entries(scenario.voltages))addCalcRow('U',key,v);
+  for(const x of calcInputs.occurrences){
+   if(!Object.keys(x.parameters).length&&!Object.keys(x.states).length)continue;
+   const box=el('fieldset');box.append(el('legend',null,x.address));
+   for(const [kind,group] of [['parameters',x.parameters],['x',x.states]])for(const [key,v] of Object.entries(group)){
+    const row=el('label',null,(kind==='x'?'Состояние ':'Параметр ')+key+' · '+v.unit),n=numberField(v.value);
+    n.setAttribute('data-calc-parameter',JSON.stringify([x.address,kind,key]));row.append(n);box.append(row);
+    calcParameterRows.push({address:x.address,kind,key,initial:v.value,input:n})
+   }
+   calcParameters.append(box)
+  }
+ }
+ function calculationEvidenceControls(blocked){
+  const disabled=blocked||calcMode===null;
+  for(const n of [calcTopology,calcComplete,calcTerminalA,calcTerminalB,...calcObservations.querySelectorAll('input,button'),...calcParameters.querySelectorAll('input')])n.disabled=disabled;
+  calcAddI.disabled=disabled||!calcTerminalA.value;
+  calcAddV.disabled=disabled||!calcTerminalA.value||!calcTerminalB.value||calcTerminalA.value===calcTerminalB.value;
+  calcSave.disabled=disabled||!calcDirty;calcReset.disabled=busy||!calcDirty
+ }
+ function readCalculationInput(){
+  const dc=calcMode==='DC',values={topologyComplete:calcTopology.checked,injectionsComplete:calcComplete.checked,[dc?'injectionsMa':'injectionsA']:Object.fromEntries(calcRows.filter(x=>x.kind==='I').map(x=>[x.key,dc?readCalcNumber(x.fields[0]):x.fields.map(readCalcNumber)])),voltages:Object.fromEntries(calcRows.filter(x=>x.kind==='U').map(x=>[x.key,dc?readCalcNumber(x.fields[0]):x.fields.map(readCalcNumber)]))};
+  const rows=new Map();
+  for(const x of calcParameterRows){const v=readCalcNumber(x.input);if(v===x.initial)continue;
+   if(!rows.has(x.address))rows.set(x.address,{parameters:new Map(),x:new Map()});
+   rows.get(x.address)[x.kind].set(x.key,v)
+  }
+  const overrides=Object.fromEntries([...rows].map(([a,r])=>[a,Object.fromEntries(Object.entries(r).filter(([,m])=>m.size).map(([k,m])=>[k,Object.fromEntries(m)]))]));
+  return {values,overrides}
+ }
+ calcTopology.onchange=calcComplete.onchange=calculationChanged;
+ calcTerminalA.onchange=calcTerminalB.onchange=calculationControls;
+ calcAddI.onclick=()=>{if(calcAddI.disabled)return;addCalcRow('I',calcTerminalA.value,calcMode==='DC'?null:[null,null]);calculationChanged()};
+ calcAddV.onclick=()=>{if(calcAddV.disabled)return;addCalcRow('U',gate.pairKey(gate.addressSegments(calcTerminalA.value),gate.addressSegments(calcTerminalB.value)),calcMode==='DC'?null:[null,null]);calculationChanged()};
+ calcReset.onclick=()=>{refreshCalculationEvidence();clearCalculation();controls()};
+ calcSave.onclick=()=>{
+  if(calcSave.disabled)return;
+  try{const x=readCalculationInput();return commit(()=>gate.changeCalculationInputs(db,view,id,scenarioSelect.value,x.values,x.overrides))}
+  catch(e){calcStatus.textContent=String(e.message||e)}
+ };
+ function clearCalculation(){calcReport=null;worldSelect.replaceChildren();calcResult.replaceChildren();calcStatus.textContent=calcDirty?'Исходные данные изменены временно; расчёт или явная запись.':'Выберите сценарий и состояния аппаратов. Расчёт выполняется только по команде.';calculationControls()}
  function calculationControls(){
-  const blocked=busy||!selected()||pending()||workspace!=='calculation';
-  scenarioSelect.disabled=blocked||!scenarioSelect.options.length;
+  const blocked=busy||!selected()||dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty||workspace!=='calculation';
+  scenarioSelect.disabled=blocked||calcDirty||!scenarioSelect.options.length;
   for(const x of modeFields.querySelectorAll('select'))x.disabled=blocked;
   calculate.disabled=blocked||!calcInputs?.scenarios.some(x=>x.key===scenarioSelect.value&&x.mode!==null)||[...modeFields.querySelectorAll('select')].some(x=>!x.selectedOptions.length);
-  worldSelect.disabled=blocked||!calcReport
+  worldSelect.disabled=blocked||!calcReport;calculationEvidenceControls(blocked)
  }
  function refreshCalculation(){
   calcInputs=selected()?gate.calculationInputs(selected()):null;
@@ -282,7 +355,7 @@ export async function main(db,mount){
    input.append(...x.modes.map(m=>option(m)));for(const o of input.options)o.selected=o.value===x.initial;
    input.onchange=clearCalculation;label.append(input);modeFields.append(label)
   }
-  clearCalculation()
+  refreshCalculationEvidence();clearCalculation()
  }
  function paintCalculation(){
   calcResult.replaceChildren();if(!calcReport)return;
@@ -301,14 +374,14 @@ export async function main(db,mount){
    const d=el('details');d.append(el('summary',null,title),el('pre',null,JSON.stringify(values,null,2)));calcResult.append(d)
   }
  }
- scenarioSelect.onchange=clearCalculation;worldSelect.onchange=paintCalculation;
+ scenarioSelect.onchange=()=>{refreshCalculationEvidence();clearCalculation();controls()};worldSelect.onchange=paintCalculation;
  calculate.onclick=()=>{
   if(calculate.disabled)return;clearCalculation();
   try{
    const choices=Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]));
-   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,choices);
+   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,choices,calcDirty?readCalculationInput():null);
    worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>k+': '+v).join(', '))));
-   calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+calcReport.verdict+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
+   calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+calcReport.verdict+(calcDirty?' · временные исходные данные':'')+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
    paintCalculation()
   }catch(e){calcStatus.textContent='Расчёт недоступен: '+String(e.message||e)}
   calculationControls()

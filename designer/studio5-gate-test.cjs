@@ -217,5 +217,21 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   try{core.assessProject=(...args)=>{calls++;return original(...args)};delete require.cache[gatePath];const g=require(gatePath);g.admitProject(p);g.physicalView(p);g.inventoryView(p);g.calculationInputs(p);eq(calls,0);g.calculateScenario(p,'M2',chosen);eq(calls,1)}
   finally{core.assessProject=original;require.cache[gatePath]=loaded}
  });
- assert.equal(n,17);console.log('S6-B and KVM native subject gate 17/17 PASS')
+ test('UI-R2 structured scenario and mode parameter overrides preserve source snapshot',()=>{
+  const gate=require('./studio5-gate.cjs'),q=mut(p,x=>{x.moduleTypes.Relay.behavior.parameters.R={unit:'1',value:1}});
+  const snap=key(q),input=gate.calculationInputs(q),s=q.scenarios.M2,values={topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{...s.injectionsMa,'/S/BAT+':null},voltages:clone(s.voltages)};
+  assert(input.terminals.includes('/S/BAT+'));eq(input.occurrences.find(x=>x.address==='/A/K').parameters.R,{unit:'1',value:1});
+  const overrides={'/A/K':{parameters:{R:2}}},candidate=gate.calculationCandidate(q,'M2',values,overrides),expected=clone(q);
+  expected.scenarios.M2={...expected.scenarios.M2,...values};expected.initial.A.parts.K.parameters={R:2};
+  eq(candidate,expected);eq(key(q),snap);
+  const chosen=Object.fromEntries([...choices].map(([k,qs])=>[gate.addressKey(JSON.parse(k)),Object.fromEntries(qs.map(q=>[q,true]))]));
+  eq(gate.calculateScenario(q,'M2',chosen,{values,overrides}),gate.calculateScenario(candidate,'M2',chosen));
+  assert.throws(()=>gate.calculationCandidate(q,'M2',{...values,injectionsMa:{'/S/missing':0}},{}),/REFERENCE|ELECTRICAL_TERMINAL/);
+  assert.throws(()=>gate.calculationCandidate(q,'M2',values,{'/S':{parameters:{R:2}}}),/PARAMETER_OWNER/);
+  const ac=mut(q,x=>{x.profiles.ac={currentKind:'AC1',description:'AC1',source:'synthetic',frequencyHz:50};x.scenarios.AC={profile:'ac',topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[1,null]},voltages:{}}});
+  const v={topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[null,2]},voltages:{}};
+  eq(gate.calculationCandidate(ac,'AC',v,{}).scenarios.AC.injectionsA,v.injectionsA);
+  assert.throws(()=>gate.calculationCandidate(ac,'AC',{...v,injectionsA:{'/S/BAT+':[1]}},{}),/AC_PHASOR/);eq(key(q),snap)
+ });
+ assert.equal(n,18);console.log('S6-B and KVM native subject gate 18/18 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
