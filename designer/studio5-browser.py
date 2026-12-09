@@ -74,7 +74,17 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(graphic.locator('.studio-focused')).to_have_count(1)
     assert page.locator('#head').input_value()==initial
     frame.locator("#studio-electrical-canvas-fit").click()
+    fit_percent=int(frame.locator("#studio-electrical-canvas-percent").text_content().replace("%",""))
+    tree_box=frame.locator("#studio-occurrence-tree")
+    tree_box.evaluate("e => e.scrollTop=e.scrollHeight")
+    expect(frame.locator("#studio-nav-scheme")).to_be_in_viewport()
+    expect(frame.locator("#studio-nav-project")).to_be_in_viewport()
+    frame.locator("#studio-electrical-canvas-wide").click()
+    frame.locator("#studio-electrical-canvas-fit-width").click()
+    width_percent=int(frame.locator("#studio-electrical-canvas-percent").text_content().replace("%",""))
+    assert width_percent>fit_percent and page.locator("#head").input_value()==initial
     capture("01-electrical")
+    frame.locator("#studio-electrical-canvas-wide").click()
     frame.locator("#studio-electrical-canvas-actual").click()
     frame.locator("#studio-layout-discard").click()
     assert graphic.evaluate("e => e.innerHTML")==original_svg

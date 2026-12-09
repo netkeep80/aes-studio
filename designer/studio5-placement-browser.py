@@ -111,10 +111,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.set_viewport_size({"width":1800,"height":1200})
     del p["physical"]["placements"]["/P/N"]
     assert project()==p
-    mode.select_option("create")
-    new_node.select_option('["P","N"]')
-    expect(kind).to_have_value("free")
-    board.select_option("DB2")
+    expect(mode).to_have_value("edit")
     before=head()
     surface=graph.locator("[data-board-surface]")
     # Direct initial position on the known board; unknown Z is not inferred.
@@ -126,6 +123,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-mount-info")).to_contain_text("Укажите глубину Z")
     assert origin.input_value().split(",")[-1].strip()=="" and head()==before and project()==p
     expect(apply).to_be_disabled()
+    expect(boards).to_be_disabled()
+    frame.locator("#studio-nav-scheme").click()
+    expect(frame.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
     origin.fill("10000,10000,10000")
     apply.click();confirm()
     p["physical"]["placements"]["/P/N"]={"place":"DB2","originUm":[10000]*3}
@@ -182,6 +182,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.mouse.click(x,y)
     expect(frame.locator("#studio-mount-info")).to_contain_text("Выбрана позиция на рейке")
     assert int(offset.input_value())>70000 and head()==before and project()==p
+    frame.locator("#studio-mount-discard").click()
     boards.select_option("DB2")
     print("UI-R2 direct rail position selection without implicit transaction PASS")
     # Two distinct rails on the same board, actual drag, no implicit commit.
