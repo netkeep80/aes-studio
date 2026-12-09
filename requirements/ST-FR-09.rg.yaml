@@ -102,3 +102,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-cable-route-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4e-C2.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-internal-route-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-internal-route-browser.py"

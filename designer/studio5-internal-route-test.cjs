@@ -1,0 +1,47 @@
+'use strict';
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
+const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
+(async()=>{
+ const p=fixture(),original=clone(p),x=['X','H','L'],y=['Y','H','L'],h=['X','H'],direct=[[10,11,10],[40,11,10]],manual=[[10,11,10],[10,5,10],[40,5,10],[40,11,10]],cable=[[20,20,20],[20,120,20],[320,120,20],[320,20,20]];
+ const owners=gate.physicalView(p).owners;assert(owners.some(o=>o.id===JSON.stringify(x)&&o.wireChoices.some(w=>w.id==='W')));assert(owners.some(o=>o.id===JSON.stringify(y)&&o.wireChoices.some(w=>w.id==='W'&&w.pointsMm===null)));
+ eq(gate.autoInternalRoute(p,x,'W','internal',null),direct);
+ eq(gate.internalRouteCandidate(p,x,'W','internal',direct),p);
+ const a=gate.internalRouteCandidate(p,x,'W','internal',manual),expected=clone(p);
+ expected.physical.internalRoutes.XW.pointsMm=manual;eq(a,expected);eq(p,original);
+ const b=gate.internalRouteCandidate(a,y,'W','internal',manual),target=['internal',...y,'W'],key=JSON.stringify(target);expected.physical.internalRoutes[key]={target,pointsMm:manual};eq(b,expected);
+ const conflict=clone(p);conflict.physical.internalRoutes[key]=conflict.physical.internalRoutes.XW;delete conflict.physical.internalRoutes.XW;
+ const c=gate.internalRouteCandidate(conflict,y,'W','internal',manual);eq(c.physical.internalRoutes[key],conflict.physical.internalRoutes[key]);eq(c.physical.internalRoutes[key+'#1'],{target,pointsMm:manual});
+ console.log('S6C4EC2-01 exact nested occurrences, existing key, creation, occupied-key protection and no-op PASS');
+ const local=clone(p);delete local.physical.placements.X.originUm;
+ eq(gate.autoInternalRoute(local,x,'W','internal',null),direct);
+ const unknown=clone(p);delete unknown.physical.placements['XH.L.K'].originUm;
+ assert.throws(()=>gate.autoInternalRoute(unknown,x,'W','internal',null),/ROUTE_COORDINATES_UNKNOWN/);
+ const nonmm=clone(p);nonmm.moduleTypes.Pin.terminals.n.pointUm=[0,1001,0];assert.throws(()=>gate.autoInternalRoute(nonmm,x,'W','internal',null),/ROUTE_MM_EXACT/);
+ for(const args of [[['missing'],'W','internal',direct],[x,'W','internalCore',direct],[x,'C','internalCable',direct],[x,'W','internal',[[10,11,10],[40,12,10]]],[x,'W','internal',[[10,11,10],[40,11,10],[101,11,10]]],[x,'W','internal',[[10,11,10],[41,11,10]]]])assert.throws(()=>gate.internalRouteCandidate(p,...args));
+ console.log('S6C4EC2-02 local auto without world coordinates and exact refusals PASS');
+ // Cable on the boundary of the direct child volumes; no core endpoint inference.
+ const shell=[[0,150,20],[400,150,20]],auto=gate.autoInternalRoute(p,h,'C','internalCable',shell);
+ const ca=gate.internalRouteCandidate(b,h,'C','internalCable',auto);expected.physical.internalRoutes.XC.pointsMm=auto;eq(ca,expected);
+ const d=gate.physicalView(ca).owners.find(o=>o.id===JSON.stringify(h)).routes.find(x=>x.id==='C');
+ eq([d.bounds,d.endpoints,d.declaredLengthM,d.geometricLengthUm],['PASS','NOT_APPLICABLE',0.8,'400000']);
+ const detour=[[0,150,20],[0,170,20],[400,170,20],[400,150,20]],shifted=gate.slideWireSegment(detour,1,10);
+ const cb=gate.internalRouteCandidate(ca,h,'C','internalCable',shifted);expected.physical.internalRoutes.XC.pointsMm=shifted;eq(cb,expected);
+ assert.throws(()=>gate.internalRouteCandidate(p,h,'C','internalCable',[[0,50,50],[400,50,50]]),/ROUTE_OBSTACLE/);
+ console.log('S6C4EC2-03 internal shell, obstacle, preserved length and common segment shift PASS');
+ const root={entry:null,settings:{display:'synthetic'},library:{},projects:{P1:p,Peer:clone(p)}},store=db.newStore(),gen=await db.genesis(store,root,{publish:true});db.commit(store,gen.stage);
+ let head=gen.head,calls=0,cancel=true;
+ const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const r=await db.preparePatch(store,head,ops);if(cancel)throw Error('CANCEL');head=db.commit(store,r.stage);return {head}}};
+ const view=await gate.readView(api),snapshot=db.snapshot(store);
+ await assert.rejects(gate.changeInternalRoute(api,view,'P1',x,'W','internal',manual),/CANCEL/);
+ eq(head,gen.head);eq(db.snapshot(store),snapshot);cancel=false;
+ await gate.changeInternalRoute(api,view,'P1',x,'W','internal',manual);
+ await assert.rejects(gate.changeInternalRoute(api,view,'P1',y,'W','internal',manual),/STALE_PROJECT_VIEW/);
+ await gate.changeInternalRoute(api,await gate.readView(api),'P1',y,'W','internal',manual);
+ const current=await gate.readView(api),after=clone(root);after.projects.P1=b;
+ eq(db.readState(store,head),after);eq(await gate.changeInternalRoute(api,current,'P1',y,'W','internal',manual),{head});eq(calls,3);
+ const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
+ eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);
+ console.log('S6C4EC2-04 real transaction, cancel, stale, no-op, isolation and history PASS');
+ console.log('S6-C4e-C2 native internal route 4/4 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});
