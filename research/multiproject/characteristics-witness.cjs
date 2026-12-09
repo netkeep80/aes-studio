@@ -3,7 +3,7 @@
 const assert=require.main===module?require('node:assert/strict'):null;
 const db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {report}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
+const {report,prepareCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
 const F=(require.main===module?require('./characteristics-project.json'):null), old=(require.main===module?require('./port-project.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
@@ -81,7 +81,7 @@ function validate(m,runtime){
   delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
  runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m)};
- report(q,null,null,runtime);
+ const evaluate=prepareCable(q,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -126,12 +126,12 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,voltages})
  }
- return {q,subjects,data,runtime}
+ return {evaluate,subjects,data}
 }
 function run(m,mode='M1',onEvidence=null,runtime={}){
- const admitted=validate(m,runtime),{q,subjects,data}=admitted;runtime=admitted.runtime;if(mode===null)return true;
+ const {evaluate,subjects,data}=validate(m,runtime);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
- const r=report(q,mode,onEvidence,runtime),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
+ const r=evaluate(mode,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};

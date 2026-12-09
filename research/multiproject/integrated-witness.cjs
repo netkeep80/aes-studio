@@ -22,7 +22,7 @@ function withinCurrent(ma,max){
  const rhs=mantissa*1000n,n=absMa(BigInt(ma));
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
-function inspect(m,mode='M1',onEvidence=null,runtime={}){
+function prepare(m,runtime={}){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
  const types=m.moduleTypes, adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
@@ -74,7 +74,6 @@ function inspect(m,mode='M1',onEvidence=null,runtime={}){
   if(address[0]!=='contact'||address.length<3||!['OPEN','CLOSED','UNKNOWN'].includes(c.status))fail('CONTACT');
   terminal(a);terminal(b);ep(a,b);
   if(c.status==='CLOSED')add(address,a,b,null);
-  else if(c.status==='UNKNOWN'&&mode!==null)fail('CONTACT_MODE')
  }
  function wire(address,ends,type){
   const limits=get(m.conductorTypes,type).limits,[a,b]=pair(ends);if(a!==null)terminal(a);if(b!==null)terminal(b);
@@ -112,8 +111,9 @@ function inspect(m,mode='M1',onEvidence=null,runtime={}){
   for(const [id,v] of dict(vs)){pairSegments(id).forEach(terminal);if(v!==null)num(v)}
   modes.set(id,{s,inj,vs})
  }
- // Admission validates all declared scenarios without running any analysis.
- if(mode===null)return true;
+ // One admitted topology and scenario set, evaluated without reconstructing the graph.
+ return function analyze(mode,onEvidence=null){
+ if([...runtime.contacts?.values()??[]].some(c=>c.status==='UNKNOWN'))fail('CONTACT_MODE');
  const selected=modes.get(mode);if(!selected)fail('SCENARIO');const {s,inj,vs}=selected,closed=complete&&s.topologyComplete;
  let steps=0;
  function paths(a,b){let found=false;const all=new Set(),seen=new Set([a]),walk=[];
@@ -154,10 +154,12 @@ function inspect(m,mode='M1',onEvidence=null,runtime={}){
  // This verdict covers only declared limits, not the complete electrical installation.
  const coverage={scope:'declared-limits-only',unratedTerminals:[...adj.keys()].filter(k=>!terminalLimits.has(k)).sort().map(JSON.parse),unknownCurrent:Object.keys(current).filter(k=>current[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownTerminalCurrent:Object.keys(terminalCurrent).filter(k=>terminalCurrent[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownVoltage:Object.keys(voltage).filter(k=>voltage[k].verdict==='UNKNOWN').sort().map(JSON.parse),completeElectricalAssessment:false};
  return {relations,separation,reverse,current,terminalCurrent,currentMa,terminalCurrentMa,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,portConnectivity};
+ }
 }
+function inspect(m,mode='M1',onEvidence=null,runtime={}){const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
 const mutate=fn=>{const m=clone(F);fn(m);return m}, e=(...p)=>key(p), bad=(fn,rx)=>assert.throws(fn,rx);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={inspect,withinCurrent};
+module.exports={prepare,inspect,withinCurrent};
  if(require.main===module)(async()=>{
  test('C1-01',()=>{const r=inspect(F);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.relations.E1.wires,[['core','C0','p'],['core','C1','p']]);assert.equal(r.separation.PN,'PASS');assert.deepEqual(r.reverse[e('core','C0','p')],['E1','E2'])});
  test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('core','C0','p')].value,32);assert.equal(r.checked,'FAIL')});

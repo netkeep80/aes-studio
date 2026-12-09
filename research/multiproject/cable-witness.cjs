@@ -2,7 +2,7 @@
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {inspect,withinCurrent}=require('./integrated-witness.cjs'),F=(require.main===module?require('./cable-project.json'):null);
+const {prepare,withinCurrent}=require('./integrated-witness.cjs'),F=(require.main===module?require('./cable-project.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fields=(x,req,opt=[])=>{if(!obj(x)||req.some(k=>!own(x,k))||Object.keys(x).some(k=>!req.includes(k)&&!opt.includes(k)))fail('SHAPE');return x};
@@ -48,11 +48,12 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
  }
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),cableTypes:m.cableTypes};inspect(q,null,null,graphRuntime);return {q,types,data,graphRuntime}
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),cableTypes:m.cableTypes};const analyze=prepare(q,graphRuntime);return {types,data,analyze}
 }
-function report(m,mode='M1',onEvidence=null,runtime={}){
- const {q,types,data,graphRuntime}=validate(m,runtime);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,onEvidence,graphRuntime);
+function prepareCable(m,runtime={}){
+ const {types,data,analyze}=validate(m,runtime);
+ return function evaluate(mode,onEvidence=null){
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=analyze(mode,onEvidence);
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }
@@ -77,10 +78,12 @@ function report(m,mode='M1',onEvidence=null,runtime={}){
  }
  const checked=r.checked==='FAIL'||all.includes('FAIL')?'FAIL':r.checked==='PASS'&&all.every(x=>x==='PASS')?'PASS':'UNKNOWN';
  return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
+ }
 }
+function report(m,mode='M1',onEvidence=null,runtime={}){const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
 const mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={report};
+module.exports={prepareCable,report};
 if(require.main===module)(async()=>{
  test('C3-01',()=>{const r=report(F);assert.equal(r.cables.C0.applicable,true);assert.deepEqual(r.cables.C0.current.p,{value:32,max:25,kind:'exact',verdict:'FAIL'});assert.equal(r.cables.C0.current.n.verdict,'FAIL');assert.equal(r.cables.C1.current.p.verdict,'PASS');assert.equal(r.base.relations.E1.verdict,'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C3-02',()=>{const r=report(F);assert.equal(r.cables.C0.toEarth.p.verdict,'PASS');assert.equal(r.cables.C0.betweenCores[pkey('p','n')].verdict,'PASS');assert.equal(r.cables.C0.loadedMin,2);assert.equal(r.cables.C0.loadedMax,2)});
