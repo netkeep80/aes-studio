@@ -1489,13 +1489,7 @@
       }
     },
     "internalRoutes": {
-      "XC": {
-        "target": [
-          "internalCable",
-          "X",
-          "H",
-          "C"
-        ],
+      "/internalCable/X/H/C": {
         "pointsMm": [
           [
             20,
@@ -1509,13 +1503,7 @@
           ]
         ]
       },
-      "YC": {
-        "target": [
-          "internalCable",
-          "Y",
-          "H",
-          "C"
-        ],
+      "/internalCable/Y/H/C": {
         "pointsMm": [
           [
             20,
@@ -1539,14 +1527,7 @@
           ]
         ]
       },
-      "XW": {
-        "target": [
-          "internal",
-          "X",
-          "H",
-          "L",
-          "W"
-        ],
+      "/internal/X/H/L/W": {
         "pointsMm": [
           [
             10,

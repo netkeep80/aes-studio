@@ -41,7 +41,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('F04 common-frame cancellation',()=>{
   const a=run(mut(x=>delete x.physical.places.R.originUm));assert.equal(route(a,wire).endpoints,'PASS');assert.deepEqual(net(a),net(r));
-  const b=run(mut(x=>{x.physical.internalRoutes.XW.pointsMm[0]=[11,11,10];delete x.physical.places.R.originUm}));assert.equal(route(b,wire).endpoints,'FAIL');assert.equal(route(b,wire).bounds,'PASS');assert.equal(net(b).checks[core].current.verdict,'FAIL');
+  const b=run(mut(x=>{x.physical.internalRoutes['/internal/X/H/L/W'].pointsMm[0]=[11,11,10];delete x.physical.places.R.originUm}));assert.equal(route(b,wire).endpoints,'FAIL');assert.equal(route(b,wire).bounds,'PASS');assert.equal(net(b).checks[core].current.verdict,'FAIL');
   const c=run(mut(x=>delete x.physical.placements['XH.L.K'].originUm));assert.equal(route(c,wire).endpoints,'UNKNOWN');
   const d=run(mut(x=>{delete x.physical.placements.X.originUm;delete x.physical.placements.XH.originUm;delete x.physical.placements['XH.L'].originUm}));assert.equal(route(d,wire).endpoints,'PASS');
   const e=run(mut(x=>{x.conductors.Anchor={type:'Cu4',ends:[['X','H','L','K','p'],['X','H','L','J','p']]};x.physical.places.Other={kind:'building'};x.physical.conductorRoutes={Anchor:{frame:'Other',pointsMm:[[1530,1530,30],[1560,1530,30]]}};delete x.physical.places.R.originUm}));assert.equal(route(e,key(['external','Anchor'])).endpoints,'FAIL');
@@ -49,9 +49,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('F05 occurrence lengths independent of routes',()=>{
   assert.equal(cable(r,cx).lengthM,0.8);assert.equal(cable(r,cy).lengthM,null);assert.equal(route(r,cx).declaredLengthM,0.8);assert.equal(route(r,cy).declaredLengthM,null);assert.equal(w(r).lengthM,0.045);assert.equal(w(r,yw).lengthM,0.055);assert.equal(route(r,wire).declaredLengthM,0.045);assert.equal(route(r,yw),undefined);
-  const a=run(mut(x=>{x.physical.internalLengths.XC.lengthM=0.9;x.physical.internalRoutes.XC.pointsMm=[[20,20,20],[320,120,20]]}));assert.equal(cable(a,cx).lengthM,0.9);assert.equal(cable(a,cy).lengthM,null);assert.equal(route(a,cx).declaredLengthM,0.9);assert.deepEqual(net(a),net(r));
+  const a=run(mut(x=>{x.physical.internalLengths.XC.lengthM=0.9;x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[[20,20,20],[320,120,20]]}));assert.equal(cable(a,cx).lengthM,0.9);assert.equal(cable(a,cy).lengthM,null);assert.equal(route(a,cx).declaredLengthM,0.9);assert.deepEqual(net(a),net(r));
   const b=run(mut(x=>{delete x.physical.internalLengths.YC;delete x.physical.internalLengths.YW;x.moduleTypes.Harness.internalCables.C.lengthM=0.7}));assert.equal(cable(b,cx).lengthM,0.8);assert.equal(cable(b,cy).lengthM,0.7);assert.equal(w(b,yw).lengthM,null);
-  for(const fn of [x=>x.physical.internalLengths.copy=clone(x.physical.internalLengths.XC),x=>x.physical.internalLengths.XC.target=['internalCore','X','H','C','p'],x=>x.physical.internalLengths.XC.target=['internalCable','X','H','missing'],x=>x.physical.internalLengths.XC.lengthM=-1,x=>x.physical.internalRoutes.XC.lengthM=0.8])bad(()=>run(mut(fn)),/DUPLICATE_LENGTH|LENGTH_TARGET|CABLE_LENGTH|SHAPE/)
+  for(const fn of [x=>x.physical.internalLengths.copy=clone(x.physical.internalLengths.XC),x=>x.physical.internalLengths.XC.target=['internalCore','X','H','C','p'],x=>x.physical.internalLengths.XC.target=['internalCable','X','H','missing'],x=>x.physical.internalLengths.XC.lengthM=-1,x=>x.physical.internalRoutes['/internalCable/X/H/C'].lengthM=0.8])bad(()=>run(mut(fn)),/DUPLICATE_LENGTH|LENGTH_TARGET|CABLE_LENGTH|SHAPE/)
  });
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P:p}}),incoming=db.parseJson(key(db.readState(s,h,'/projects/P'))),before=db.snapshot(s);const [d,b]=await make({entry:null,settings:{other:true},library:{},projects:{P:require('./connection-limits-project.json')}}),stage=await db.preparePatch(d,b,[{op:'add',path:'/projects/P2',value:incoming}],{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(d,stage.stage),reopened=db.adoptStore(db.snapshot(d));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
@@ -68,16 +68,16 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    x.moduleTypes.ZRail={ports:{},terminals:{},parts:{L:{type:'Cross'},R:{type:'Cross'}},wires:{W:{type:'Cu4',ends:[['L','a'],['R','a']]}},widthUm:35000};
    x.nodes.Z={type:'ZRail'};x.physical.rails.R2={place:'DB',lengthUm:105000,originUm:null};
    for(const [id,path,startUm] of [['Z0',['Z'],0],['Z1',['Z','L'],35000],['Z2',['Z','R'],70000]])x.physical.placements[id]={node:path,rail:'R2',startUm};
-   x.physical.internalRoutes.ZW={target:['internal','Z','W'],pointsMm:[[35,0,0],[70,0,0]]};
+   x.physical.internalRoutes['/internal/Z/W']={pointsMm:[[35,0,0],[70,0,0]]};
   }),id=key(['internal','Z','W']);
   const a=run(x);assert.equal(a.geometry.nodes[key(['Z','L'])].worldUm,null);assert.equal(route(a,id).endpoints,'PASS');
-  x.physical.internalRoutes.ZW.pointsMm[0]=[34,0,0];assert.equal(route(run(x),id).endpoints,'FAIL');
+  x.physical.internalRoutes['/internal/Z/W'].pointsMm[0]=[34,0,0];assert.equal(route(run(x),id).endpoints,'FAIL');
   x.physical.rails.R3={place:'DB',lengthUm:105000,originUm:null};x.physical.placements.Z1.rail='R3';assert.equal(route(run(x),id).endpoints,'UNKNOWN')
  });
  const combined=mut(x=>{
   x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['out'];
   for(const k of ['X','Y']){x.connections[k+'p'].ends[0]=[k,'H','out'];for(const s of Object.values(x.scenarios))s.injectionsMa[k+'Lp'].terminal=[k,'H','out']}
-  delete x.physical.places.R.originUm;x.physical.internalRoutes.XW.pointsMm[0]=[11,11,10];
+  delete x.physical.places.R.originUm;x.physical.internalRoutes['/internal/X/H/L/W'].pointsMm[0]=[11,11,10];
  });
  const expected=run(combined),old=db.snapshot(reopened);
  const edit=await db.preparePatch(reopened,head,[{op:'replace',path:'/projects/P2',value:combined}],{timestamp:'2026-01-02T00:00:00.000Z'}),edited=db.commit(reopened,edit.stage);assert.equal((await db.openDatabase(reopened,edited)).status,'complete');

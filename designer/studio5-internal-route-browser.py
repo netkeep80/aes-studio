@@ -74,13 +74,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     manual=[[10,11,10],[10,5,10],[40,5,10],[40,11,10]]
     fill(manual);apply.click();expect(page.locator("#tx-preview")).to_be_visible()
     page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено");assert head()==before and project()==p
-    apply.click();confirm(before);p["physical"]["internalRoutes"]["XW"]["pointsMm"]=manual
+    apply.click();confirm(before);p["physical"]["internalRoutes"]["/internal/X/H/L/W"]["pointsMm"]=manual
     assert project()==p
     owner.select_option('["Y","H","L"]');wire.select_option("W")
     expect(points).to_have_value("")
     auto.click();before=head();apply.click();confirm(before)
-    target=["internal","Y","H","L","W"];key="/internal/Y/H/L/W"
-    p["physical"]["internalRoutes"][key]={"target":target,"pointsMm":[[10,11,10],[40,11,10]]}
+    key="/internal/Y/H/L/W"
+    p["physical"]["internalRoutes"][key]={"pointsMm":[[10,11,10],[40,11,10]]}
     assert project()==p
     print("S6C4EC2-B01 exact owner selection, independent occurrence, auto, cancel and commit PASS")
     owner.select_option('["X","H"]');kind.select_option("cable");wire.select_option("C")
@@ -94,7 +94,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(info).to_contain_text("Перемещён сегмент");dragged=parsed()
     assert dragged[0]==detour[0] and dragged[-1]==detour[-1] and dragged[1][1]>170 and dragged[1][1]==dragged[2][1]
     assert all(pt[2]==20 for pt in dragged) and head()==before and project()==p
-    apply.click();confirm(before);p["physical"]["internalRoutes"]["XC"]["pointsMm"]=dragged
+    apply.click();confirm(before);p["physical"]["internalRoutes"]["/internalCable/X/H/C"]["pointsMm"]=dragged
     assert project()==p
     expect(frame.locator('[data-physical-cable="C"]')).to_contain_text("NOT_APPLICABLE")
     expect(frame.locator('[data-physical-cable="C"]')).to_contain_text("0.8 м")

@@ -1,6 +1,7 @@
 'use strict';
 // Finite axis-aligned geometry. BigInt micrometres are transient, not persisted.
 const {report:reportC}=require('./connection-limits-witness.cjs');
+const {addressSegments}=require('./identity.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const zero=[0n,0n,0n],plus=(a,b)=>a===null||b===null?null:a.map((x,i)=>x+b[i]),abs=x=>x<0n?-x:x,serial=a=>a===null?null:a.map(String);
@@ -152,8 +153,8 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
  for(const [id,x] of entries(ph.conductorRoutes)){
   shape(x,['frame','pointsMm']);const f=place(x.frame),w=get(p.conductors,id);if(own(w,'core'))fail('CORE_ROUTE');route(['external',id],f,x.pointsMm,w.lengthM,w.ends);qp.conductorRoutes[id].frame=f.building
  }
- for(const [,x] of entries(ph.internalRoutes)){
-  shape(x,['target','pointsMm']);const a=x.target;
+ for(const [id,x] of entries(ph.internalRoutes)){
+  shape(x,['pointsMm']);const a=addressSegments(id);
   if(!Array.isArray(a)||a.length<3||!['internal','internalCable'].includes(a[0]))fail('ROUTE_TARGET');
   const owner=a.slice(1,-1),o=occ.get(key(owner));if(!o)fail('ROUTE_TARGET');
   const c=get(bag(a[0]==='internal'?o.t.wires:o.t.internalCables),a.at(-1));

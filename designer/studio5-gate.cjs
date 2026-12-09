@@ -401,8 +401,7 @@ function autoCommonRoute(project,place,id,kind,shellEnds){
  commonRouteCandidate(project,place,id,kind,points);return points
 }
 function changeCommonRoute(api,view,id,place,wire,kind,points){return changeExternalRoute(api,view,id,place,wire,points,kind,true)}
-// Internal routes are per occurrence, not per module type. The route-record
-// key and its target address have independent roles in the accepted S4 model.
+// Internal routes are keyed by the unique physical occurrence address.
 function occurrenceType(p,path){
  if(!Array.isArray(path)||!path.length||path.some(k=>typeof k!=='string'||!k.length))fail('ROUTE_OWNER');
  let n=own(p.nodes,path[0])?p.nodes[path[0]]:null;
@@ -413,18 +412,15 @@ function occurrenceType(p,path){
   n=own(t.parts??{},path[i+1])?t.parts[path[i+1]]:null
  }
 }
-function internalRouteIndex(p){
- return new Map(dict(p.physical.internalRoutes??{}).map(([id,r])=>[JSON.stringify(r.target),{key:id,record:r}]))
-}
 function internalOwnerViews(p,g){
- const indexed=internalRouteIndex(p),out=[];
+ const routesByAddress=p.physical.internalRoutes??{},out=[];
  for(const k of Object.keys(g.nodes).sort()){
   const owner=JSON.parse(k),t=occurrenceType(p,owner),frame=g.nodes[k],routes=[],wireChoices=[],cableChoices=[];
   for(const [kind,group,choices] of [['internal',t.wires??{},wireChoices],['internalCable',t.internalCables??{},cableChoices]]){
    for(const id of Object.keys(group).sort()){
-    const target=[kind,...owner,id],stored=indexed.get(JSON.stringify(target));
-    choices.push({id,target,ends:kind==='internal'?group[id].ends.map(a=>[...owner,...a]):null,pointsMm:stored?clone(stored.record.pointsMm):null});
-    if(stored)routes.push({id,kind:kind==='internalCable'?'cable':'wire',routeKey:stored.key,pointsMm:clone(stored.record.pointsMm),...g.routes[JSON.stringify(target)],obstacles:wireObstacleVerdict(g,owner,stored.record.pointsMm)})
+    const target=[kind,...owner,id],stored=routesByAddress[addressKey(target)];
+    choices.push({id,target,ends:kind==='internal'?group[id].ends.map(a=>[...owner,...a]):null,pointsMm:stored?clone(stored.pointsMm):null});
+    if(stored)routes.push({id,kind:kind==='internalCable'?'cable':'wire',pointsMm:clone(stored.pointsMm),...g.routes[JSON.stringify(target)],obstacles:wireObstacleVerdict(g,owner,stored.pointsMm)})
    }
   }
   if(wireChoices.length||cableChoices.length)out.push({id:k,owner,frame,rails:[],nodes:Object.values(g.nodes).filter(n=>JSON.stringify(n.parent)===JSON.stringify(frame.address)),collisions:[],routes,wireChoices,cableChoices})
@@ -437,9 +433,9 @@ function internalContext(p,owner,id,kind){
  if(!['internal','internalCable'].includes(kind))fail('ROUTE_TARGET');
  const group=kind==='internal'?t.wires??{}:t.internalCables??{};
  if(typeof id!=='string'||!own(group,id))fail('ROUTE_TARGET');
- const g=validatedGeometry(engineeringProject(p)),target=[kind,...owner,id],address=JSON.stringify(target),routes=p.physical.internalRoutes??{},stored=internalRouteIndex(p).get(address);
+ const g=validatedGeometry(engineeringProject(p)),target=[kind,...owner,id],address=JSON.stringify(target),routes=p.physical.internalRoutes??{},k=addressKey(target),stored=routes[k];
  const ends=kind==='internal'?group[id].ends.map(a=>[...owner,...a]):null;
- return {g,target,address,routes,stored,ends}
+ return {g,address,k,stored,ends}
 }
 // Use local parent translations; do not require world coordinates of owner.
 function localInternalTerminal(p,g,owner,address){
@@ -455,15 +451,12 @@ function localInternalTerminal(p,g,owner,address){
  return v
 }
 function internalRouteCandidate(project,owner,id,kind,points){
- const {g,target,address,routes,stored,ends}=internalContext(project,owner,id,kind);
+ const {g,address,k,stored,ends}=internalContext(project,owner,id,kind);
  db.assertJson(points);routePolyline(points);
  if(ends)for(const a of ends)localInternalTerminal(project,g,owner,a);
  const p=clone(project);
- const baseKey=addressKey(target);
- let k=stored?.key??baseKey;
- if(!stored){let suffix=0;while(own(routes,k))k=baseKey+'#'+(++suffix)}
- const value={target,pointsMm:clone(points)},same=stored&&JSON.stringify(stored.record.pointsMm)===JSON.stringify(points);
- if(!same)p.physical.internalRoutes=Object.fromEntries(stored?dict(routes).map(([id,v])=>[id,id===k?value:clone(v)]):[...dict(routes).map(([id,v])=>[id,clone(v)]),[k,value]]);
+ const same=stored&&JSON.stringify(stored.pointsMm)===JSON.stringify(points);
+ if(!same)(p.physical.internalRoutes??={})[k]={pointsMm:clone(points)};
  admitProject(p);
  const d=(same?g:validatedGeometry(engineeringProject(p))).routes[address],expected=kind==='internal'?'PASS':'NOT_APPLICABLE';
  if(d.bounds!=='PASS'||d.endpoints!==expected)fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
