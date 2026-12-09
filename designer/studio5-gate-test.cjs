@@ -59,7 +59,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    ['moduleTypes','Box','parts'],['moduleTypes','Box','bindings'],['moduleTypes','Box','ports'],['moduleTypes','Box','terminals'],
    ['moduleTypes','Relay','behavior','contacts'],['moduleTypes','Relay','behavior','modes'],['moduleTypes','Relay','behavior','transitions'],
    ['cableTypes','DC2','cores'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
-   ['scenarios','M1','conditions'],['scenarios','M1','cableVoltages']
+   ...['conditions','cableVoltages','internalCableVoltages','injectionsMa','voltages'].map(k=>['scenarios','M1',k]),
+   ...['cableVoltages','internalCableVoltages'].flatMap(g=>Object.entries(p.scenarios.M1[g]).flatMap(([k,v])=>Object.keys(v).map(f=>['scenarios','M1',g,k,f])))
   ];
   for(const path of paths){
    const q=clone(p),owner=path.slice(0,-1).reduce((o,k)=>o[k],q),k=path.at(-1),v=owner[k];

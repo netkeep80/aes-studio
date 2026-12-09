@@ -146,6 +146,19 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-apply-json")).to_be_disabled()
     assert page.locator("#head").input_value()==invalid_head
     print("S6B-BROWSER-05 reject authenticated carrier with invalid peer PASS")
+    page.goto(saved.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    bad_library,bad_library_head=variant("invalid-library.html",[{"op":"remove","path":"/library/sources/SYN"}])
+    page.goto(bad_library.as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    frame=page.frame_locator("#entry-area iframe")
+    expect(frame.locator("#studio-status")).to_contain_text("REFERENCE",timeout=20000)
+    expect(frame.locator("#studio-project").locator("option")).to_have_count(0)
+    expect(frame.locator("#studio-apply-json")).to_be_disabled()
+    assert page.locator("#head").input_value()==bad_library_head
+    print("KVM-B browser refuses unresolved shared catalogue without mutation PASS")
     # Same shared gate and real RPC: commit once, retain the previous view and
     # attempt a second write from it. The probe is NOT in the production entry.
     # Load saved good carrier to construct the independent fixture.
