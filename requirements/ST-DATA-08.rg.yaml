@@ -78,3 +78,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-diagram-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C3a.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-layout-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-layout-browser.py"
