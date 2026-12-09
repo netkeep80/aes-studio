@@ -314,6 +314,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         frame.locator('[data-library-add='+selector+']').click()
     frame.locator("#studio-library-edit-mode").select_option("edit")
     frame.locator("#studio-library-edit-existing").select_option("New/~terminal")
+    width_path=json.dumps(lp(["widthUm"]))
+    frame.locator("[data-library-add-field="+width_path+"]").click()
+    assert json.loads(frame.locator("#studio-library-edit-text").input_value())["widthUm"] is None
+    library_field(["widthUm"]).fill("12000")
+    library_field(["widthUm"]).press("Tab")
+    assert json.loads(frame.locator("#studio-library-edit-text").input_value())["widthUm"]==12000
+    frame.locator("[data-library-remove-field="+width_path+"]").click()
+    assert "widthUm" not in json.loads(frame.locator("#studio-library-edit-text").input_value())
     library_member(["terminals"],"U")
     frame.locator('[data-library-section="advanced"] > summary').click()
     frame.locator('[data-library-section="behavior"] > summary').click()

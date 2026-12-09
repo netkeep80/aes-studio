@@ -655,8 +655,8 @@ export async function main(db,mount){
   }
   function lookup(path){let v=def;for(const k of path){if(v===null||typeof v!=='object'||!own(v,k))return undefined;v=v[k]}return v}
   function addProperty(parent,path,label,value){
-   if(lookup(path)!==undefined)return;
-   const b=el('button',null,label);b.setAttribute('data-library-add-field',JSON.stringify(path));b.onclick=()=>change(path,value,'add');parent.append(b)
+   const exists=lookup(path)!==undefined;
+   const b=el('button',null,exists?'Удалить поле: '+path.at(-1):label);b.setAttribute(exists?'data-library-remove-field':'data-library-add-field',JSON.stringify(path));b.onclick=()=>exists?change(path,null,'remove'):change(path,value,'add');parent.append(b)
   }
   function members(parent,path,title,choices,template,render){
    const box=el('fieldset');box.append(el('legend',null,title));parent.append(box);
@@ -694,7 +694,7 @@ export async function main(db,mount){
   }
   const section=title=>{const box=el('fieldset');box.append(el('legend',null,title));libraryForm.append(box);return box};
   const vector=(parent,path,title)=>{
-   if(lookup(path)===undefined){addProperty(parent,path,'Задать '+title,[null,null,null]);return}
+   addProperty(parent,path,'Задать '+title,[null,null,null]);if(lookup(path)===undefined)return;
    if(lookup(path)===null){const b=el('button',null,'Задать '+title);b.onclick=()=>change(path,[null,null,null]);parent.append(b);return}
    ['X','Y','Z'].forEach((a,i)=>field(parent,[...path,i],title+' '+a+' · мкм',true))
   };
@@ -727,9 +727,9 @@ export async function main(db,mount){
    members(box,['terminals'],'Клеммы',null,()=>({}),(parent,p,t)=>{
     vector(parent,[...p,'pointUm'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Пределы клеммы '+p.at(-1),['current'],parent);
     const path=[...p,'attachment'];const a=disclosure('attachment:'+JSON.stringify(path),'Присоединение',parent);
-    if(t.attachment===undefined)addProperty(a,path,'Задать ограничения присоединения',{source:null});
-    else if(t.attachment===null){const b=el('button',null,'Задать ограничения присоединения');b.onclick=()=>change(path,{source:null});a.append(b)}
-    else{
+    addProperty(a,path,'Задать ограничения присоединения',{source:null});
+    if(t.attachment===null){const b=el('button',null,'Задать ограничения присоединения');b.onclick=()=>change(path,{source:null});a.append(b)}
+    else if(t.attachment!==undefined){
      field(a,[...path,'source'],'Источник',false,options('sources').filter(k=>view.library.sources[k].kind==='synthetic'));
      addProperty(a,[...path,'maxEnds'],'Задать число концов',null);field(a,[...path,'maxEnds'],'Максимум концов',true);
      addProperty(a,[...path,'sectionMm2'],'Задать диапазон сечений',[null,null]);for(const i of [0,1])field(a,[...path,'sectionMm2',i],'Сечение '+(i?'max':'min')+', мм²',true);
@@ -797,8 +797,8 @@ export async function main(db,mount){
     if(v.role!=='state'){addProperty(parent,[...p,'acCoordinate'],'Задать AC-координату','real');field(parent,[...p,'acCoordinate'],'AC-координата',false,['real','imag','a','b'])}
    });
    const behavior=disclosure('behavior','Дискретные режимы и законы',advanced);
-   if(!def.behavior)addProperty(behavior,['behavior'],'Добавить поведение',{parameters:{},inputs:{},modes:{},transitions:{}});
-   else{
+   addProperty(behavior,['behavior'],'Добавить поведение',{parameters:{},inputs:{},modes:{},transitions:{}});
+   if(def.behavior){
     const b=def.behavior,states=Object.keys(def.quantities??{}).filter(k=>def.quantities[k].role==='state'),symbols=['t',...Object.keys(def.quantities??{}),...Object.keys(b.parameters),...Object.keys(b.inputs)];
     const literal=()=>['num',null,'1'],relation=()=>['eq',literal(),literal()];
     function expression(parent,path,kind='value',depth=0){
