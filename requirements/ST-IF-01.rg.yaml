@@ -1,6 +1,6 @@
 format: repo-guard/requirement-v1
 id: ST-IF-01
-normative: "### ST-IF-01 — Отказ при неподдерживаемой версии\n\nПри попытке открыть документ с неподдерживаемой версией предметного формата AES Studio должна сообщить о неподдерживаемой версии, не заменять текущую ревизию проекта и не изменять исходный файл. Поддержка AES/1, AES/2 и прежних контейнеров /4 в целевой Studio не требуется.\n\nКритерий приёмки: При открытой корректной ревизии выбрать исходный документ AES/2, затем документ /4. Получить сообщение об отказе; текущая ревизия и контрольная сумма каждого исходного файла прежние. Открытие документа поддерживаемой версии при соблюдении остальных условий не отклоняется по версии."
+normative: "### ST-IF-01 — Единственный поддерживаемый предметный формат, без legacy\n\nAES Studio должна принимать только текущий утверждённый предметный формат в единственной целевой поставке на HTML_DBMS/5. В активной поставке и коде не допускаются старые редакторы, параллельные модели, парсеры прежних предметных форматов, fallback, адаптеры и автоматическая миграция. Архив доступен только из исторических снимков Git. При попытке открыть или импортировать неподдерживаемый формат Studio должна диагностировать отказ, не изменяя текущую ревизию и исходный файл. Источник: https://github.com/netkeep80/aes-studio/issues/2#issuecomment-7556023524.\n\nКритерий приёмки: при открытой допустимой модели попытки импорта AES/1, AES/2 и иных неподдерживаемых форматов отклоняются до транзакции; старый контейнер /4 не является носителем текущего редактора. Контрольная модель текущего формата открывается и переносится. В активном дереве отсутствуют исходники и сборка старого редактора; публикация, native и browser проверки используют единственный /5 HTML. Проверить граф зависимостей сборки и фактический публичный артефакт."
 lifecycle:
   accepted: true
   current: false
@@ -14,3 +14,27 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/SRS-S1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-gate-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/build.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-build.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
