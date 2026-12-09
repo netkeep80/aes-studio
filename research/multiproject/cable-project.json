@@ -11,8 +11,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": "BAT+",
-        "n": "BAT-"
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -58,9 +62,15 @@
     },
     "Cross": {
       "ports": {
-        "in": "a",
-        "out1": "b",
-        "out2": "c"
+        "in": {
+          "a": true
+        },
+        "out1": {
+          "b": true
+        },
+        "out2": {
+          "c": true
+        }
       },
       "terminals": {
         "a": {
@@ -132,12 +142,24 @@
     },
     "Cabinet": {
       "ports": {
-        "pIn": "pIn",
-        "p1": "p1",
-        "p2": "p2",
-        "nIn": "nIn",
-        "n1": "n1",
-        "n2": "n2"
+        "pIn": {
+          "pIn": true
+        },
+        "p1": {
+          "p1": true
+        },
+        "p2": {
+          "p2": true
+        },
+        "nIn": {
+          "nIn": true
+        },
+        "n1": {
+          "n1": true
+        },
+        "n2": {
+          "n2": true
+        }
       },
       "terminals": {
         "pIn": {},
@@ -220,8 +242,12 @@
     },
     "Load": {
       "ports": {
-        "p": "p",
-        "n": "n"
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},

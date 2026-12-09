@@ -42,12 +42,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -422,12 +422,12 @@
     },
     "Relay": {
       "ports": {
-        "left": [
-          "a"
-        ],
-        "right": [
-          "b"
-        ]
+        "left": {
+          "a": true
+        },
+        "right": {
+          "b": true
+        }
       },
       "terminals": {
         "a": {},
@@ -483,14 +483,14 @@
               ]
             ],
             "constraints": [],
-            "closedContacts": []
+            "closedContacts": {}
           },
           "closed": {
             "equations": [],
             "constraints": [],
-            "closedContacts": [
-              "K"
-            ]
+            "closedContacts": {
+              "K": true
+            }
           }
         },
         "transitions": {

@@ -18,7 +18,7 @@ function electricalProjection(project,positions=new Map(),manualPaths=new Map())
    if(!coordinate(x)||!coordinate(y)||!Number.isSafeInteger(x+428)||!Number.isSafeInteger(y+height+12))throw Error('LAYOUT_COORDINATE');
    used.add(key);
    const ps=Object.keys(t.ports).sort().map((p,i)=>{
-    const port={address:[...address,p],mapped:t.ports[p].length>0,x:x+428,y:y+43+26*i};
+    const port={address:[...address,p],mapped:Object.keys(t.ports[p]).length>0,x:x+428,y:y+43+26*i};
     ports.set(JSON.stringify(port.address),port);return port
    });
    modules.push({address,type:n.type,label:n.label??k,x,y,width:428,height,ports:ps});

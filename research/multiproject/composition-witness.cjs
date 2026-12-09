@@ -1,4 +1,5 @@
 'use strict';
+const {memberKeys}=require('./identity.cjs');
 // B2b: малый исследовательский корпус; не production resolver.
 const assert=require('node:assert/strict');
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
@@ -19,7 +20,7 @@ function graph(m){
  const rel=(t,x)=>{const [p,k]=pair(x);get(type(get(parts(t),p).type).terminals,k);return x};
  for(const id of ordered(types,Object.keys(types))){
   const t=type(id),mapped=new Set();
-  for(const p of Object.values(t.ports||{})){if(p===null)continue;get(t.terminals,p);if(mapped.has(p))fail('PORT_MAPPING');mapped.add(p)}
+  for(const p of Object.values(t.ports||{})){const ks=memberKeys(p,'PORT_MAPPING');if(ks.length>1)fail('PORT_MAPPING');for(const k of ks){get(t.terminals,k);if(mapped.has(k))fail('PORT_MAPPING');mapped.add(k)}}
   for(const [a,b] of Object.values(t.fixed||{}).map(pair)){get(t.terminals,a);get(t.terminals,b);if(a===b)fail('SELF_FIXED')}
   for(const [a,b] of entries(t.bindings||{})){get(t.terminals,a);rel(t,b)}
   for(const [a,b] of Object.values(t.wires||{}).map(pair)){rel(t,a);rel(t,b);if(key(a)===key(b))fail('SELF_WIRE')}
@@ -32,7 +33,7 @@ function graph(m){
  for(const [n,v] of entries(m.nodes))expand([n],v.type);
  function scope(path){if(!scopes.has(key(path)))fail('SCOPE '+key(path));return scopes.get(key(path))}
  function terminal(ref){if(!Array.isArray(ref)||ref.length<2)fail('ADDRESS');get(scope(ref.slice(0,-1)).terminals,ref.at(-1));return key(ref)}
- function port(ref){if(!Array.isArray(ref)||ref.length<2)fail('ADDRESS');const p=get(scope(ref.slice(0,-1)).ports||{},ref.at(-1));return p===null?null:terminal([...ref.slice(0,-1),p])}
+ function port(ref){if(!Array.isArray(ref)||ref.length<2)fail('ADDRESS');const p=get(scope(ref.slice(0,-1)).ports||{},ref.at(-1));const k=Object.keys(p)[0];return k===undefined?null:terminal([...ref.slice(0,-1),k])}
  function edge(a,b,w=null){a=terminal(a);b=terminal(b);if(a===b)fail('SELF_EDGE');if(w!==null){w=key(w);if(wires.has(w))fail('WIRE_ID');wires.add(w)}adj.get(a).push([b,w]);adj.get(b).push([a,w])}
  for(const [s,t] of scopes){const p=JSON.parse(s);for(const [a,b] of Object.values(t.fixed||{}))edge([...p,a],[...p,b]);for(const [a,b] of entries(t.bindings||{}))edge([...p,a],[...p,...b]);for(const [w,[a,b]] of entries(t.wires||{}))edge([...p,...a],[...p,...b],['internal',...p,w])}
  for(const [id,w] of entries(m.conductors||{})){const [a,b]=pair(w.ends);if(a!==null)terminal(a);if(b!==null)terminal(b);if(a!==null&&b!==null)edge(a,b,['external',id])}
@@ -61,9 +62,9 @@ function include(local,source,root){
  return {root:get(mapping,root),mapping,added};
 }
 function assertDeep(a,b){try{assert.deepEqual(a,b);return true}catch{return false}}
-const leaf={ports:{p:'t'},terminals:{t:{}},ratingA:10};
-const inner={ports:{a:'a',b:'b'},terminals:{a:{},b:{}},parts:{K:{type:'Leaf'},R:{type:'Leaf'}},bindings:{a:['K','t'],b:['R','t']},wires:{W:[['K','t'],['R','t']]}};
-const outer={ports:{a:'a',b:'b'},terminals:{a:{},b:{}},parts:{M:{type:'Inner'}},bindings:{a:['M','a'],b:['M','b']}};
+const leaf={ports:{p:{t:true}},terminals:{t:{}},ratingA:10};
+const inner={ports:{a:{a:true},b:{b:true}},terminals:{a:{},b:{}},parts:{K:{type:'Leaf'},R:{type:'Leaf'}},bindings:{a:['K','t'],b:['R','t']},wires:{W:[['K','t'],['R','t']]}};
+const outer={ports:{a:{a:true},b:{b:true}},terminals:{a:{},b:{}},parts:{M:{type:'Inner'}},bindings:{a:['M','a'],b:['M','b']}};
 const model={format:'AES/research-s2c',name:'Сборки',moduleTypes:{Leaf:leaf,Inner:inner,Outer:outer},nodes:{P:{type:'Outer'},Q:{type:'Outer'}},connections:{E:[['P','a'],['Q','b']],EP:[['P','a'],['P','b']]},conductors:{W:{ends:[['P','b'],['Q','a']]}},cables:{}};
 const expected={E:{found:true,wires:[['external','W'],['internal','P','M','W'],['internal','Q','M','W']]},EP:{found:true,wires:[['internal','P','M','W']]}};
 const mut=(fn,m=model)=>{const x=clone(m);fn(x);return x};

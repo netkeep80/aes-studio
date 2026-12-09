@@ -25,7 +25,7 @@ function project(p,assignment){
  function specialize(path,id){
   const t=clone(get(p.moduleTypes,id)),b=t.behavior;delete t.behavior;
   if(b){
-   const closed=new Set(get(b.modes,assignment.get(key(path))).closedContacts||[]);
+   const closed=new Set(Object.keys(get(b.modes,assignment.get(key(path))).closedContacts||{}));
    for(const [k,c] of dict(b.contacts||{})){
     const address=['contact',...path,k],status=closed.has(k)?'CLOSED':'OPEN';
     contacts.set(key(address),{address,status,limits:c.limits});
@@ -96,7 +96,7 @@ if(require.main===module)(async()=>{
   const u=evaluate(p,'M2',choices(['closed','open'],['closed']));assert.equal(u.balance,'UNKNOWN');assert.equal(u.checks[CA].current.valueMa,null);assert.equal(u.checks[CA].current.verdict,'UNKNOWN');assert.equal(u.checks[F0].current.valueMa,'32000');
   const z=mut(x=>x.moduleTypes.Relay.behavior.contacts.K.limits.L1.max=null);assert.equal(evaluate(z,'M2',choices(['closed'],['closed'])).checks[CA].current.verdict,'UNKNOWN')
  });
- test('C1-04 correlated modes',()=>{const x=mut(x=>{const t=x.moduleTypes.Relay;t.terminals.mid={};t.behavior.contacts.K.ends=['a','mid'];t.behavior.contacts.J={...clone(t.behavior.contacts.K),ends:['mid','b']};t.behavior.modes.open.closedContacts=['J'];t.behavior.modes.closed.closedContacts=['K']});
+ test('C1-04 correlated modes',()=>{const x=mut(x=>{const t=x.moduleTypes.Relay;t.terminals.mid={};t.behavior.contacts.K.ends=['a','mid'];t.behavior.contacts.J={...clone(t.behavior.contacts.K),ends:['mid','b']};t.behavior.modes.open.closedContacts={J:true};t.behavior.modes.closed.closedContacts={K:true}});
   const r=evaluate(x,'M1',choices(['closed','open'],['closed','open']));assert.equal(r.worldCount,4);assert.equal(r.relations.Switch.verdict,'FAIL');assert.equal(r.separation.Switch,'PASS');for(const w of r.worlds){assert.notEqual(w.contacts[CA],w.contacts[key(['contact','A','K','J'])])}
  });
  test('C1-05 identity and admission',()=>{const x=mut(x=>{x.moduleTypes.Relay.fixed={'contact:K':{ends:['a','b'],limits:{}}}});const r=evaluate(x,'M1',choices(['closed'],['closed']));assert.ok(own(r.checks,key(['fixed','A','K','contact:K'])));assert.ok(own(r.checks,CA));assert.equal(r.worlds[0].contacts[CA],'CLOSED');

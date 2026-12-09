@@ -1,4 +1,5 @@
 'use strict';
+const {memberKeys}=require('./identity.cjs');
 // B2a: bounded passive witness, not a production validator or solver.
 const assert=require('node:assert/strict');
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
@@ -13,10 +14,10 @@ function inspect(m,complete){
  const adj=new Map(),edges=[],used=new Set();
  const type=n=>get(m.moduleTypes,get(m.nodes,n).type);
  const pin=x=>{const [n,t]=pair(x);get(type(n).terminals,t);return key(x)};
- const port=x=>{const [n,p]=pair(x),t=type(n),q=get(t.ports,p);return q===null?null:pin([n,q])};
+ const port=x=>{const [n,p]=pair(x),t=type(n),q=Object.keys(get(t.ports,p))[0];return q===undefined?null:pin([n,q])};
  for(const t of Object.values(m.moduleTypes)){
   const mapped=new Set();
-  for(const p of Object.values(t.ports)){if(p===null)continue;get(t.terminals,p);if(mapped.has(p))fail('PORT_MAPPING');mapped.add(p)}
+  for(const p of Object.values(t.ports)){const ks=memberKeys(p,'PORT_MAPPING');if(ks.length>1)fail('PORT_MAPPING');for(const k of ks){get(t.terminals,k);if(mapped.has(k))fail('PORT_MAPPING');mapped.add(k)}}
   for(const e of Object.values(t.fixed||{})){const [a,b]=pair(e);get(t.terminals,a);get(t.terminals,b);if(a===b)fail('SELF_FIXED')}
  }
  for(const [n,v] of entries(m.nodes))for(const t of Object.keys(type(n).terminals))adj.set(key([n,t]),[]);
@@ -34,7 +35,7 @@ function inspect(m,complete){
   if(ends.includes(null))closed=false;
   else add(key(['wire',id]),...ends,id);
  }
- for(const n of Object.keys(m.nodes))if(Object.values(type(n).ports).includes(null))closed=false;
+ for(const n of Object.keys(m.nodes))if(Object.values(type(n).ports).some(p=>!Object.keys(p).length))closed=false;
  const ends=(e)=>{const [a,b]=pair(e);if(key(a)===key(b))fail('SELF_INTENT');return [port(a),port(b)]};
  // Enumerate only in this small fixture. Vertex-simple paths; distinct parallel edges remain distinct.
  function paths(a,b){
@@ -66,13 +67,13 @@ function test(id,fn){fn();passed++;console.log(id+' PASS')}
  test('B2a-05',()=>{const m=mutate(B,m=>m.connections.E3=[p('B'),p('C')]);const r=inspect(m,true);assert.deepEqual(r.relations.E3,{verdict:'PASS',wires:['W2','W3']});assert.deepEqual(Object.keys(r.relations),['E1','E2','E3']);assert.deepEqual(r.reverse.W1,['E1','E2'])});
  test('B2a-06',()=>{const m=mutate(A,m=>m.conductors.W2.ends[1]=null);const r=inspect(m,true);assert.deepEqual(r.relations.L,{verdict:'UNKNOWN',wires:[]});assert.equal(r.relations.N.verdict,'PASS');assert.equal(r.separation.LN,'UNKNOWN')});
  test('B2a-07',()=>{const m=mutate(A,m=>delete m.conductors.W2);assert.equal(inspect(m,true).relations.L.verdict,'FAIL');assert.equal(inspect(m,false).relations.L.verdict,'UNKNOWN')});
- test('B2a-08',()=>{const m=mutate(B,m=>m.moduleTypes.T.ports.p=null);assert.deepEqual(inspect(m,true).relations.E1,{verdict:'UNKNOWN',wires:[]})});
+ test('B2a-08',()=>{const m=mutate(B,m=>m.moduleTypes.T.ports.p={});assert.deepEqual(inspect(m,true).relations.E1,{verdict:'UNKNOWN',wires:[]})});
  test('B2a-09',()=>{const m=mutate(A,m=>m.conductors.short={ends:[['S','l'],['S','n']]});assert.equal(inspect(m,false).separation.LN,'FAIL')});
  test('B2a-10',()=>{const m=mutate(A,m=>m.conductors.W4.core='1');assert.throws(()=>inspect(m,true),/CORE_COLLISION/);assert.throws(()=>inspect(mutate(A,m=>delete m.conductors.W1.core),true),/CORE_PAIR/)});
  test('B2a-11',()=>{const m=mutate(B,m=>m.nodes.A.type='J');assert.throws(()=>inspect(m,true),/REFERENCE J/);assert.throws(()=>inspect(mutate(A,m=>m.connections.L[1]=['A','p']),true),/REFERENCE A/)});
  test('B2a-12',()=>{const m=mutate(A,m=>{m.cableRoutes.C=[[0,0,0],[1000,0,0]];m.conductors=Object.fromEntries(Object.entries(m.conductors).reverse());m.nodes=Object.fromEntries(Object.entries(m.nodes).reverse())});assert.deepEqual(inspect(m,true),inspect(A,true));assert.equal(m.cables.C.lengthM,12)});
  test('B2a-13',()=>{const m=mutate(A,m=>{m.moduleTypes.T.fixed={F:['l','n']};m.connections={internal:[['S','L'],['S','N']]};m.separate={};m.conductors={}});assert.deepEqual(inspect(m,true).relations.internal,{verdict:'PASS',wires:[]})});
- test('B2a-14',()=>{const m=mutate(B,m=>m.moduleTypes.T.ports.q='t');assert.throws(()=>inspect(m,true),/PORT_MAPPING/)});
+ test('B2a-14',()=>{const m=mutate(B,m=>m.moduleTypes.T.ports.q={t:true});assert.throws(()=>inspect(m,true),/PORT_MAPPING/)});
  const stamp='2026-01-01T00:00:00.000Z';
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P1:A,P2:B}});

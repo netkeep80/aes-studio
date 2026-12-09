@@ -24,13 +24,13 @@ const limit=(max,quantity='current')=>({quantity,unit:quantity==='current'?'A':'
 function fixture(){
  const p={format:'AES/research-s5-c1b',name:'Сквозной синтетический профиль',sources:clone(F.sources),profiles:clone(F.profiles),
  moduleTypes:{T:{ports:{},terminals:{p:{},n:{}}},Relay:clone(F.moduleTypes.Relay)},conductorTypes:{Cu4:clone(F.conductorTypes.Cu4)},cableTypes:{},nodes:{S:{type:'T'},R:{type:'Relay'},L:{type:'T'}},connections:{},separate:{},cables:{},conductors:{},physical:{places:{B:clone(F.physical.places.B)},rails:{},placements:{},cableRoutes:{}},scenarios:{},initial:{R:{state:{q:'closed',x:{}}}}};
- const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2=['c'];t.ports.right2=['d'];t.mountAccess.push(['c'],['d']);
- t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.push('K2');
+ const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2={c:true};t.ports.right2={d:true};t.mountAccess['/c']=true;t.mountAccess['/d']=true;
+ t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.K2=true;
  for(const [id,a,b] of [['S',['S','p'],['R','a']],['L',['R','b'],['L','p']],['SN',['S','n'],['R','c']],['LN',['R','d'],['L','n']]])p.conductors[id]={type:'Cu4',ends:[a,b],lengthM:1};
  p.scenarios.D={profile,topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[n+k,{terminal:[n,k],value}])),voltages:{S:{ends:[['S','p'],['S','n']],valueV:48},L:{ends:[['L','p'],['L','n']],valueV:44.25}},conductorVoltages:Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis}]))};
  decorate(p);
  for(const [type,section,max] of [['Cu2',2.5,8],['Cu6',6,60]]){const z=clone(p.conductorTypes.Cu4);z.sectionMm2=section;z.limits.L1.max=max;p.conductorTypes[type]=z}
- for(const t of Object.values(p.moduleTypes))for(const x of Object.values(t.terminals)){x.limits={I:limit(100)};x.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}}
+ for(const t of Object.values(p.moduleTypes))for(const x of Object.values(t.terminals)){x.limits={I:limit(100)};x.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}}
  p.moduleTypes.New=clone(t);
  return p
 }

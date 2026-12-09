@@ -11,12 +11,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -59,36 +59,28 @@
           "role": "state"
         }
       },
-      "mountAccess": [
-        [
-          "PV+"
-        ],
-        [
-          "PV-"
-        ],
-        [
-          "BAT+"
-        ],
-        [
-          "BAT-"
-        ]
-      ]
+      "mountAccess": {
+        "/PV+": true,
+        "/PV-": true,
+        "/BAT+": true,
+        "/BAT-": true
+      }
     },
     "Cross": {
       "ports": {
-        "in": [
-          "a",
-          "j"
-        ],
-        "out1": [
-          "b"
-        ],
-        "out2": [
-          "c"
-        ],
-        "alias": [
-          "a"
-        ]
+        "in": {
+          "a": true,
+          "j": true
+        },
+        "out1": {
+          "b": true
+        },
+        "out2": {
+          "c": true
+        },
+        "alias": {
+          "a": true
+        }
       },
       "terminals": {
         "a": {
@@ -204,44 +196,34 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "j"
-        ],
-        [
-          "b"
-        ],
-        [
-          "c"
-        ],
-        [
-          "PE"
-        ]
-      ]
+      "mountAccess": {
+        "/a": true,
+        "/j": true,
+        "/b": true,
+        "/c": true,
+        "/PE": true
+      }
     },
     "Cabinet": {
       "ports": {
-        "pIn": [
-          "pIn"
-        ],
-        "p1": [
-          "p1"
-        ],
-        "p2": [
-          "p2"
-        ],
-        "nIn": [
-          "nIn"
-        ],
-        "n1": [
-          "n1"
-        ],
-        "n2": [
-          "n2"
-        ]
+        "pIn": {
+          "pIn": true
+        },
+        "p1": {
+          "p1": true
+        },
+        "p2": {
+          "p2": true
+        },
+        "nIn": {
+          "nIn": true
+        },
+        "n1": {
+          "n1": true
+        },
+        "n2": {
+          "n2": true
+        }
       },
       "terminals": {
         "pIn": {},
@@ -357,57 +339,41 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "pIn"
-        ],
-        [
-          "p1"
-        ],
-        [
-          "p2"
-        ],
-        [
-          "nIn"
-        ],
-        [
-          "n1"
-        ],
-        [
-          "n2"
-        ]
-      ]
+      "mountAccess": {
+        "/pIn": true,
+        "/p1": true,
+        "/p2": true,
+        "/nIn": true,
+        "/n1": true,
+        "/n2": true
+      }
     },
     "Load": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},
         "n": {}
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      }
     },
     "Relay": {
       "ports": {
-        "left": [
-          "a"
-        ],
-        "right": [
-          "b"
-        ]
+        "left": {
+          "a": true
+        },
+        "right": {
+          "b": true
+        }
       },
       "terminals": {
         "a": {},
@@ -463,14 +429,14 @@
               ]
             ],
             "constraints": [],
-            "closedContacts": []
+            "closedContacts": {}
           },
           "closed": {
             "equations": [],
             "constraints": [],
-            "closedContacts": [
-              "K"
-            ]
+            "closedContacts": {
+              "K": true
+            }
           }
         },
         "transitions": {
@@ -508,23 +474,19 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/a": true,
+        "/b": true
+      }
     },
     "Box": {
       "ports": {
-        "left": [
-          "L"
-        ],
-        "right": [
-          "R"
-        ]
+        "left": {
+          "L": true
+        },
+        "right": {
+          "R": true
+        }
       },
       "terminals": {
         "L": {},
@@ -569,44 +531,30 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "L"
-        ],
-        [
-          "R"
-        ],
-        [
-          "K",
-          "a"
-        ],
-        [
-          "K",
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/L": true,
+        "/R": true,
+        "/K/a": true,
+        "/K/b": true
+      }
     },
     "Pin": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},
         "n": {}
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      }
     },
     "PinBox": {
       "ports": {},
@@ -616,16 +564,10 @@
           "type": "Pin"
         }
       },
-      "mountAccess": [
-        [
-          "K",
-          "p"
-        ],
-        [
-          "K",
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/K/p": true,
+        "/K/n": true
+      }
     },
     "Harness": {
       "ports": {},
@@ -638,7 +580,7 @@
           "type": "PinBox"
         }
       },
-      "mountAccess": [],
+      "mountAccess": {},
       "internalCables": {
         "C": {
           "type": "DC3",
@@ -684,7 +626,7 @@
           "type": "Harness"
         }
       },
-      "mountAccess": []
+      "mountAccess": {}
     }
   },
   "conductorTypes": {

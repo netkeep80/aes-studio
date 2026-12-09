@@ -11,12 +11,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -29,9 +29,9 @@
               1.5,
               4
             ],
-            "materials": [
-              "Cu"
-            ]
+            "materials": {
+              "Cu": true
+            }
           }
         },
         "BAT-": {}
@@ -71,36 +71,28 @@
           "role": "state"
         }
       },
-      "mountAccess": [
-        [
-          "PV+"
-        ],
-        [
-          "PV-"
-        ],
-        [
-          "BAT+"
-        ],
-        [
-          "BAT-"
-        ]
-      ]
+      "mountAccess": {
+        "/PV+": true,
+        "/PV-": true,
+        "/BAT+": true,
+        "/BAT-": true
+      }
     },
     "Cross": {
       "ports": {
-        "in": [
-          "a",
-          "j"
-        ],
-        "out1": [
-          "b"
-        ],
-        "out2": [
-          "c"
-        ],
-        "alias": [
-          "a"
-        ]
+        "in": {
+          "a": true,
+          "j": true
+        },
+        "out1": {
+          "b": true
+        },
+        "out2": {
+          "c": true
+        },
+        "alias": {
+          "a": true
+        }
       },
       "terminals": {
         "a": {
@@ -216,23 +208,13 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "j"
-        ],
-        [
-          "b"
-        ],
-        [
-          "c"
-        ],
-        [
-          "PE"
-        ]
-      ],
+      "mountAccess": {
+        "/a": true,
+        "/j": true,
+        "/b": true,
+        "/c": true,
+        "/PE": true
+      },
       "sizeUm": [
         35000,
         90000,
@@ -241,24 +223,24 @@
     },
     "Cabinet": {
       "ports": {
-        "pIn": [
-          "pIn"
-        ],
-        "p1": [
-          "p1"
-        ],
-        "p2": [
-          "p2"
-        ],
-        "nIn": [
-          "nIn"
-        ],
-        "n1": [
-          "n1"
-        ],
-        "n2": [
-          "n2"
-        ]
+        "pIn": {
+          "pIn": true
+        },
+        "p1": {
+          "p1": true
+        },
+        "p2": {
+          "p2": true
+        },
+        "nIn": {
+          "nIn": true
+        },
+        "n1": {
+          "n1": true
+        },
+        "n2": {
+          "n2": true
+        }
       },
       "terminals": {
         "pIn": {},
@@ -374,57 +356,41 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "pIn"
-        ],
-        [
-          "p1"
-        ],
-        [
-          "p2"
-        ],
-        [
-          "nIn"
-        ],
-        [
-          "n1"
-        ],
-        [
-          "n2"
-        ]
-      ]
+      "mountAccess": {
+        "/pIn": true,
+        "/p1": true,
+        "/p2": true,
+        "/nIn": true,
+        "/n1": true,
+        "/n2": true
+      }
     },
     "Load": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},
         "n": {}
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      }
     },
     "Relay": {
       "ports": {
-        "left": [
-          "a"
-        ],
-        "right": [
-          "b"
-        ]
+        "left": {
+          "a": true
+        },
+        "right": {
+          "b": true
+        }
       },
       "terminals": {
         "a": {},
@@ -480,14 +446,14 @@
               ]
             ],
             "constraints": [],
-            "closedContacts": []
+            "closedContacts": {}
           },
           "closed": {
             "equations": [],
             "constraints": [],
-            "closedContacts": [
-              "K"
-            ]
+            "closedContacts": {
+              "K": true
+            }
           }
         },
         "transitions": {
@@ -525,23 +491,19 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/a": true,
+        "/b": true
+      }
     },
     "Box": {
       "ports": {
-        "left": [
-          "L"
-        ],
-        "right": [
-          "R"
-        ]
+        "left": {
+          "L": true
+        },
+        "right": {
+          "R": true
+        }
       },
       "terminals": {
         "L": {},
@@ -586,31 +548,21 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "L"
-        ],
-        [
-          "R"
-        ],
-        [
-          "K",
-          "a"
-        ],
-        [
-          "K",
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/L": true,
+        "/R": true,
+        "/K/a": true,
+        "/K/b": true
+      }
     },
     "Pin": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {
@@ -621,9 +573,9 @@
               1.5,
               4
             ],
-            "materials": [
-              "Cu"
-            ]
+            "materials": {
+              "Cu": true
+            }
           },
           "pointUm": [
             0,
@@ -639,9 +591,9 @@
               1.5,
               4
             ],
-            "materials": [
-              "Cu"
-            ]
+            "materials": {
+              "Cu": true
+            }
           },
           "pointUm": [
             0,
@@ -650,14 +602,10 @@
           ]
         }
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ],
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      },
       "sizeUm": [
         20000,
         20000,
@@ -675,16 +623,10 @@
           "type": "Pin"
         }
       },
-      "mountAccess": [
-        [
-          "K",
-          "p"
-        ],
-        [
-          "K",
-          "n"
-        ]
-      ],
+      "mountAccess": {
+        "/K/p": true,
+        "/K/n": true
+      },
       "wires": {
         "W": {
           "type": "Cu4",
@@ -708,9 +650,9 @@
     },
     "Harness": {
       "ports": {
-        "out": [
-          "out"
-        ]
+        "out": {
+          "out": true
+        }
       },
       "terminals": {
         "out": {
@@ -721,9 +663,9 @@
               1.5,
               4
             ],
-            "materials": [
-              "Cu"
-            ]
+            "materials": {
+              "Cu": true
+            }
           }
         }
       },
@@ -735,7 +677,7 @@
           "type": "PinBox"
         }
       },
-      "mountAccess": [],
+      "mountAccess": {},
       "internalCables": {
         "C": {
           "type": "DC3",
@@ -777,9 +719,9 @@
         300000,
         200000
       ],
-      "innerMountAccess": [
-        "out"
-      ]
+      "innerMountAccess": {
+        "out": true
+      }
     },
     "Rack": {
       "ports": {},
@@ -789,7 +731,7 @@
           "type": "Harness"
         }
       },
-      "mountAccess": [],
+      "mountAccess": {},
       "sizeUm": [
         600000,
         400000,
@@ -798,32 +740,26 @@
     },
     "Changeover": {
       "ports": {
-        "c": [
-          "c"
-        ],
-        "a": [
-          "a"
-        ],
-        "b": [
-          "b"
-        ]
+        "c": {
+          "c": true
+        },
+        "a": {
+          "a": true
+        },
+        "b": {
+          "b": true
+        }
       },
       "terminals": {
         "c": {},
         "a": {},
         "b": {}
       },
-      "mountAccess": [
-        [
-          "c"
-        ],
-        [
-          "a"
-        ],
-        [
-          "b"
-        ]
-      ],
+      "mountAccess": {
+        "/c": true,
+        "/a": true,
+        "/b": true
+      },
       "behavior": {
         "parameters": {},
         "inputs": {
@@ -869,31 +805,31 @@
           "normal": {
             "equations": [],
             "constraints": [],
-            "closedContacts": [
-              "NC"
-            ]
+            "closedContacts": {
+              "NC": true
+            }
           },
           "actuated": {
             "equations": [],
             "constraints": [],
-            "closedContacts": [
-              "NO"
-            ]
+            "closedContacts": {
+              "NO": true
+            }
           },
           "gap": {
             "equations": [],
             "constraints": [],
-            "closedContacts": []
+            "closedContacts": {}
           }
         },
         "transitions": {}
       },
       "contactGroups": {
         "pole": {
-          "members": [
-            "NC",
-            "NO"
-          ],
+          "members": {
+            "NC": true,
+            "NO": true
+          },
           "maxClosed": 1,
           "source": "SYN"
         }

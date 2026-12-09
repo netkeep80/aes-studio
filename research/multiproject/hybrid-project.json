@@ -8,12 +8,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},

@@ -157,7 +157,7 @@ function references(kind,v){
  }
  return out
 }
-function equal(a,b,kind){const norm=v=>{const x=clone(v);if(kind==='moduleTypes')for(const p of Object.values(x.ports))p.sort();return x};const aStrict=require('node:assert/strict');try{aStrict.deepEqual(norm(a),norm(b));return true}catch{return false}}
+function equal(a,b,kind){const aStrict=require('node:assert/strict');try{aStrict.deepEqual(a,b);return true}catch{return false}}
 function include(local,source,kind,root){return planDefinitions(local,source,kind,root,{kinds,blank,validate:p=>run(p,null),refs:references,equal})}
 function apply(m,p,id){
  const x=clone(m);if(own(x.cables,id))fail('INSTANCE_OCCUPIED');

@@ -5,7 +5,7 @@ const {run,blank}=require('./characteristics-witness.cjs'),F=require('./characte
 const key=JSON.stringify,clone=v=>JSON.parse(key(v)),stamp='2026-01-01T00:00:00.000Z',ptr='/projects/P1',ref=(...p)=>key(p);
 const p=blank();p.name='Контроль S2 — одиночная цепь';
 for(const k of ['sources','profiles','conductorTypes','cableTypes'])p[k]=clone(F[k]);
-p.moduleTypes.T={ports:{p:['t']},terminals:{t:{}}};
+p.moduleTypes.T={ports:{p:{t:true}},terminals:{t:{}}};
 p.nodes={K1:{type:'T',label:'Источник'},H1:{type:'T',label:'Нагрузка'}};
 p.connections={E1:{ends:[['K1','p'],['H1','p']]}};
 p.scenarios={M1:{profile:'dc-test',topologyComplete:false,injectionsComplete:false,injectionsMa:{},voltages:{}}};
@@ -52,7 +52,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-09',()=>{assert.deepEqual(value(),original);assert.equal(root().projects.P3.nodes.K1.label,'Копия');assert.deepEqual(root().projects.P2,F);assert.deepEqual(root().settings,settings);assert.deepEqual(root().library,library)});
  const saved=root(),raw=key({projects:{P1:original}}),beforeExport=db.snapshot(s);
  const admit=raw=>{const x=db.parseJson(raw);if(!x||Array.isArray(x)||Object.keys(x).length!==1||!Object.hasOwn(x,'projects')||!x.projects||Array.isArray(x.projects)||typeof x.projects!=='object'||Object.keys(x.projects).length!==1||!Object.keys(x.projects)[0])throw Error('ENVELOPE');const p=Object.values(x.projects)[0];run(p,null);return p};
- const [t,g]=await create({entry:null,settings:{display:'B'},library:{moduleTypes:{T:{ports:{p:['z']},terminals:{z:{}}}}},projects:{P1:F}});
+ const [t,g]=await create({entry:null,settings:{display:'B'},library:{moduleTypes:{T:{ports:{p:{z:true}},terminals:{z:{}}}}},projects:{P1:F}});
  const payload=admit(raw),oldT=db.readState(t,g,''),ops=[{op:'test',path:'/projects',value:{P1:F}},{op:'add',path:'/projects/P2',value:payload}],stage=await db.preparePatch(t,g,ops,{timestamp:stamp}),th=db.commit(t,stage.stage);
  const reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,th)).status,'complete');
  test('S2-10',()=>{assert.deepEqual(db.snapshot(s),beforeExport);assert.deepEqual(root(),saved);assert.deepEqual(Object.keys(db.parseJson(raw)),['projects']);assert.deepEqual(Object.keys(db.parseJson(raw).projects),['P1']);assert.deepEqual(db.readState(reopened,th,'/projects/P2'),original);assert.deepEqual(run(db.readState(reopened,th,'/projects/P2')),run(original));assert.deepEqual(db.readState(reopened,th,'/projects/P1'),F);assert.deepEqual(db.readState(reopened,th,'/settings'),oldT.settings);assert.deepEqual(db.readState(reopened,th,'/library'),oldT.library)});
@@ -78,7 +78,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  // R2 reproductions E01–E04. Expected arithmetic is independent of the analyzer.
  const graph=(vertices,edges,values,max=25)=>{
   const x=blank();x.sources=clone(F.sources);x.profiles=clone(F.profiles);x.conductorTypes=clone(F.conductorTypes);x.conductorTypes.Cu4.limits.L1.max=max;
-  x.moduleTypes.T={ports:Object.fromEntries(vertices.map(v=>[v,[v]])),terminals:Object.fromEntries(vertices.map(v=>[v,{limits:{L1:clone(x.conductorTypes.Cu4.limits.L1)}}]))};x.nodes={X:{type:'T'}};
+  x.moduleTypes.T={ports:Object.fromEntries(vertices.map(v=>[v,{[v]:true}])),terminals:Object.fromEntries(vertices.map(v=>[v,{limits:{L1:clone(x.conductorTypes.Cu4.limits.L1)}}]))};x.nodes={X:{type:'T'}};
   x.conductors=Object.fromEntries(edges.map(([id,a,b])=>[id,{type:'Cu4',ends:[['X',a],['X',b]]}]));
   x.scenarios={M1:{profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries(vertices.map((v,i)=>[v,{terminal:['X',v],value:values[i]}])),voltages:{}}};return x
  };
@@ -86,7 +86,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-18 E01',()=>{
   const x=graph(['a','b','c'],[['w','a','b']],[32000,-32000,0]);x.connections={E:{ends:[['X','a'],['X','c']]}};x.separate={S:clone(x.connections.E)};
   const r=run(x);assert.equal(edge(r,'w').value,32);assert.equal(edge(r,'w').verdict,'FAIL');assert.equal(r.checked,'FAIL');assert.equal(r.relations.E.verdict,'FAIL');assert.equal(r.separation.S,'PASS');
-  x.moduleTypes.T.ports.spare=[];x.connections.Empty={ends:[['X','spare'],['X','a']]};x.separate.Empty=clone(x.connections.Empty);
+  x.moduleTypes.T.ports.spare={};x.connections.Empty={ends:[['X','spare'],['X','a']]};x.separate.Empty=clone(x.connections.Empty);
   const a=run(x);assert.deepEqual(edge(a,'w'),edge(r,'w'));assert.equal(a.checked,'FAIL');assert.equal(a.relations.E.verdict,'FAIL');assert.equal(a.separation.S,'PASS');assert.equal(a.relations.Empty.verdict,'UNKNOWN');assert.equal(a.separation.Empty,'UNKNOWN');assert.equal(a.portConnectivity[ref('X','spare')].verdict,'UNKNOWN');
   x.conductors.w.ends[1]=null;assert.equal(edge(run(x),'w').value,null);
  });
@@ -121,7 +121,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    const edges=es.filter((_,i)=>mask&(1<<i)),reachable=(start,excluded)=>{const seen=new Set([start]),todo=[start];for(const u of todo)for(const [id,a,b] of edges){if(id===excluded)continue;const v=a===u?b:b===u?a:null;if(v!==null&&!seen.has(v)){seen.add(v);todo.push(v)}}return seen};
    const values=vs.map(()=>0),seen=new Set();for(const v of vs)if(!seen.has(v)){const members=[...reachable(v)];members.forEach(k=>seen.add(k));if(members.length>1){values[vs.indexOf(members[0])]=32000;values[vs.indexOf(members.at(-1))]=-32000}}
    for(const [a,b] of picks){
-    const x=graph(vs,edges,values);x.moduleTypes.T.ports.p=a;x.moduleTypes.T.ports.q=b;x.connections={E:{ends:[['X','p'],['X','q']]}};x.separate={S:clone(x.connections.E)};const r=run(x),u=[...new Set([...a,...b])],used=new Set();
+    const x=graph(vs,edges,values);x.moduleTypes.T.ports.p=Object.fromEntries(a.map(k=>[k,true]));x.moduleTypes.T.ports.q=Object.fromEntries(b.map(k=>[k,true]));x.connections={E:{ends:[['X','p'],['X','q']]}};x.separate={S:clone(x.connections.E)};const r=run(x),u=[...new Set([...a,...b])],used=new Set();
     assert.equal(r.relations.E.verdict,u.every(v=>reachable(u[0]).has(v))?'PASS':'FAIL');assert.equal(r.separation.S,a.some(v=>b.some(w=>reachable(v).has(w)))?'FAIL':'PASS');
     function seq(path){const last=path.at(-1);if(path.length>1&&u.includes(last)){for(let i=1;i<path.length;i++)for(const [id,a,b] of edges)if((a===path[i-1]&&b===path[i])||(b===path[i-1]&&a===path[i]))used.add(id)}
      for(const v of vs)if(!path.includes(v)&&edges.some(([,a,b])=>(a===last&&b===v)||(b===last&&a===v)))seq([...path,v])}

@@ -5,8 +5,12 @@
     "moduleTypes": {
       "T": {
         "ports": {
-          "L": "l",
-          "N": "n"
+          "L": {
+            "l": true
+          },
+          "N": {
+            "n": true
+          }
         },
         "terminals": {
           "l": {},
@@ -178,7 +182,9 @@
     "moduleTypes": {
       "T": {
         "ports": {
-          "p": "t"
+          "p": {
+            "t": true
+          }
         },
         "terminals": {
           "t": {}

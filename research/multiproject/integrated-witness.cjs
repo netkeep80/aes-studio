@@ -1,4 +1,5 @@
 'use strict';
+const {memberKeys}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
 const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
@@ -35,7 +36,7 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  for(const id of ordered){
   const t=get(types,id),seen=new Set(),terminal=k=>get(t.terminals,k),child=x=>{const [p,k]=pair(x);get(get(types,get(t.parts,p).type).terminals,k)};
   for(const [,v] of dict(t.terminals)){fields(v,[],['limits']);if(own(v,'limits'))limit(v.limits,'maxCurrentA')}
-  for(const [,p] of dict(t.ports)){if(portSets){if(!Array.isArray(p)||new Set(p).size!==p.length)fail('PORT_SET');for(const k of p)terminal(k)}else{if(p===null)continue;terminal(p);if(seen.has(p))fail('PORT_MAPPING');seen.add(p)}}
+  for(const [,p] of dict(t.ports)){const keys=memberKeys(p,'PORT_SET');if(!portSets&&keys.length>1)fail('PORT_MAPPING');for(const k of keys){terminal(k);if(!portSets){if(seen.has(k))fail('PORT_MAPPING');seen.add(k)}}}
   if(own(t,'widthUm'))positive(int(t.widthUm));
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
   for(const [a,r] of dict(bag(t.bindings))){terminal(a);fields(r,['target','limits']);child(r.target);limit(r.limits,'maxCurrentA')}
@@ -53,12 +54,12 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  let complete=true;
  function expand(path,id){if(scopes.size>=512)fail('PROFILE_LIMIT');const t=get(types,id);scopes.set(key(path),t);for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(own(v,'limits'))terminalLimits.set(p,v.limits)}
   // Preserve scalar/null historical regression semantics only.
-   if(!portSets&&Object.values(t.ports).includes(null))complete=false;
+   if(!portSets&&Object.values(t.ports).some(p=>!Object.keys(p).length))complete=false;
   for(const [p,v] of dict(bag(t.parts)))expand([...path,p],v.type)}
  for(const [n,v] of dict(m.nodes)){fields(v,['type'],['label']);if(own(v,'label'))text(v.label);expand([n],v.type)}
  function scope(p){if(!Array.isArray(p)||!p.length||!scopes.has(key(p)))fail('SCOPE '+key(p));return scopes.get(key(p))}
  function terminal(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');get(scope(p.slice(0,-1)).terminals,p.at(-1));return key(p)}
- function port(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');const t=get(scope(p.slice(0,-1)).ports,p.at(-1));return portSets?t.map(k=>terminal([...p.slice(0,-1),k])):t===null?null:terminal([...p.slice(0,-1),t])}
+ function port(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');const t=get(scope(p.slice(0,-1)).ports,p.at(-1));const mapped=Object.keys(t).sort().map(k=>terminal([...p.slice(0,-1),k]));return portSets?mapped:mapped[0]??null}
  function add(id,a,b,limits,wire=false){a=terminal(a);b=terminal(b);ep(a,b);const k=key(id);if(edges.has(k))fail('EDGE_ID');if(edges.size>=2048)fail('PROFILE_LIMIT');const e={id,a,b,limits,wire};edges.set(k,e);adj.get(a).push(e);adj.get(b).push(e)}
  for(const [s,t] of scopes){const p=JSON.parse(s);
   for(const [id,r] of dict(bag(t.fixed)))add(['fixed',...p,id],...r.ends.map(x=>[...p,x]),r.limits);

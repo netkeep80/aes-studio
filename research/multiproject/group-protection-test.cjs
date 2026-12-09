@@ -7,8 +7,8 @@ const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
  const p={format:'AES/research-s5-c1b',name:'Двухполюсный синтетический аппарат',sources:clone(F.sources),profiles:clone(F.profiles),
  moduleTypes:{T:clone(T),Relay:clone(F.moduleTypes.Relay)},conductorTypes:{Cu4:clone(F.conductorTypes.Cu4)},cableTypes:{},nodes:{S:{type:'T'},R:{type:'Relay'},L:{type:'T'}},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},initial:{R:{state:{q:'closed',x:{}}}}};
- const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2=['c'];t.ports.right2=['d'];t.mountAccess.push(['c'],['d']);
- t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.push('K2');
+ const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2={c:true};t.ports.right2={d:true};t.mountAccess['/c']=true;t.mountAccess['/d']=true;
+ t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.K2=true;
  for(const v of [...Object.values(t.behavior.contacts),p.conductorTypes.Cu4])for(const x of Object.values(v.limits||{}))x.basis='DC_ABS';
  for(const [id,a,b] of [['S',['S','p'],['R','a']],['L',['R','b'],['L','p']],['SN',['S','n'],['R','c']],['LN',['R','d'],['L','n']]])p.conductors[id]={type:'Cu4',ends:[a,b],lengthM:1};
  p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[n+k,{terminal:[n,k],value}])),voltages:{}};
@@ -29,7 +29,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const z=mut(p,x=>{x.conductors.B={type:'Cu4',ends:[['R','a'],['R','b']]};x.scenarios.D.topologyComplete=false;x.scenarios.D.injectionsComplete=false});
   eq(group(z).cutIsolation,'FAIL');eq(group(z).placement,'FAIL');
   eq(group(p,{...gp,sourcesComplete:false}).placement,'UNKNOWN');
-  eq(group(mut(p,x=>x.moduleTypes.Relay.behavior.modes.open.closedContacts=['K2'])).placement,'UNKNOWN');
+  eq(group(mut(p,x=>x.moduleTypes.Relay.behavior.modes.open.closedContacts={K2:true})).placement,'UNKNOWN');
   assert.throws(()=>group(p,mut(gp,x=>x.poles[1].contact=a)),/GROUP_DUPLICATE/)
  });
  test('S5C2B2B2-03 physical prospective fault, not normal load',()=>{
@@ -99,12 +99,12 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   p.profiles.three={currentKind:'AC3',description:'Синтетический AC3',source:'synthetic',frequencyHz:50};
   p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:ts,phaseOrder:ts.slice(0,3)}}};
   const template=clone(t.behavior.contacts.K);
-  t.terminals={};t.ports={};t.mountAccess=[];t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations=[];t.behavior.modes.closed.closedContacts=[];
+  t.terminals={};t.ports={};t.mountAccess={};t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations=[];t.behavior.modes.closed.closedContacts={};
   p.conductors={};p.scenarios={};const inj={},volts={},paths={},poles=[],defs=[['conductorTypes','Cu4']];
   for(let j=0;j<4;j++){
    const k=role[j],term=ts[j],up='in'+k,down='out'+k,contact='K'+k;
-   t.terminals[up]={};t.terminals[down]={};t.ports[up]=[up];t.ports[down]=[down];t.mountAccess.push([up],[down]);
-   t.behavior.contacts[contact]={...clone(template),ends:[up,down]};t.behavior.modes.closed.closedContacts.push(contact);
+   t.terminals[up]={};t.terminals[down]={};t.ports[up]={[up]:true};t.ports[down]={[down]:true};t.mountAccess['/'+up]=true;t.mountAccess['/'+down]=true;
+   t.behavior.contacts[contact]={...clone(template),ends:[up,down]};t.behavior.modes.closed.closedContacts[contact]=true;
    for(const x of Object.values(t.behavior.contacts[contact].limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
    const a=['contact','R',contact];poles.push({contact:a,downstream:['R',down]});defs.push(['moduleTypes','Relay','behavior','contacts',contact]);
    p.conductors['S'+k]={type:'Cu4',ends:[['S',term],['R',up]],lengthM:1};
@@ -151,7 +151,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>phaseVoltage('XX',i(1)),/FAULT_PHASE_PAIR/)
  });
  test('S5C2B2B2-15 AC3 three switched phases and unswitched neutral',()=>{
-  const z=mut(x3.p,p=>{const t=p.moduleTypes.Relay;delete t.behavior.contacts.KN;t.behavior.modes.closed.closedContacts=t.behavior.modes.closed.closedContacts.filter(k=>k!=='KN');t.fixed={neutral:{ends:['inN','outN'],limits:{}}}});
+  const z=mut(x3.p,p=>{const t=p.moduleTypes.Relay;delete t.behavior.contacts.KN;delete t.behavior.modes.closed.closedContacts.KN;t.fixed={neutral:{ends:['inN','outN'],limits:{}}}});
   const q=mut(x3.request,q=>{q.group.poles=q.group.poles.filter(v=>v.contact[2]!=='KN');q.paths.N[1]=['fixed','R','neutral']});
   const m=mut(x3.model,m=>{delete m.impedances[key(['moduleTypes','Relay','behavior','contacts','KN'])];const definition=['moduleTypes','Relay','fixed','neutral'];m.impedances[key(definition)]={definition,kind:'lumped',value:v(r(1,20)),when:{},source:'SYN'}});
   const x=one3(z,q,m);eq(x.coverage,'PASS');eq(x.cases.AN.contacts,[['contact','R','KA']]);eq(x.cases.AN.prospectiveFault.minSquare,r(40000));eq(run3(z,q,m).rolePoles.N,null)
@@ -277,7 +277,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   for(const z of Object.values(p.conductorTypes))z.limits.U1.max=250;
   for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
    v.limits={I:{quantity:'current',unit:'A',max:100,profile:'three',source:'SYN',when:{},basis:'AC_RMS'}};
-   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
   }
   p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
   for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[id].value=val
@@ -329,7 +329,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   if(mode==='AC1')p.profiles.ac={currentKind:'AC1',description:'Синтетический AC1',source:'synthetic',frequencyHz:50};
   const g=clone(gp),request={source:clone(q.source),receiving:clone(q.receiving),paths:{A:clone(q.outgoing),N:clone(q.returning)},group:g,fault:{source:'SYN',complete:true,openCircuitV:v(48,mode==='DC'?0:36),sourceOhm:v(r(1,10)),faultOhm:v(0)}};
   if(single){
-   const t=p.moduleTypes.Relay;delete t.behavior.contacts.K2;t.behavior.modes.closed.closedContacts=['K'];delete t.terminals.c;delete t.terminals.d;delete t.ports.left2;delete t.ports.right2;t.mountAccess=t.mountAccess.filter(a=>!['c','d'].includes(a[0]));
+   const t=p.moduleTypes.Relay;delete t.behavior.contacts.K2;t.behavior.modes.closed.closedContacts={K:true};delete t.terminals.c;delete t.terminals.d;delete t.ports.left2;delete t.ports.right2;delete t.mountAccess['/c'];delete t.mountAccess['/d'];
    delete p.conductors.LN;p.conductors.SN.ends=[['S','n'],['L','n']];p.conductors.SN.lengthM=2;g.poles.pop();request.paths.N=[['external','SN']]
   }
   for(const [type,section,limit] of [['Cu2',2.5,8],['Cu6',6,60],['CuUnknown',2.5,null]]){
@@ -339,7 +339,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   for(const c of Object.values(p.moduleTypes.Relay.behavior.contacts))for(const x of Object.values(c.limits)){x.profile=profile;x.basis=basis}
   for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
    v.limits={I:{quantity:'current',unit:'A',max:100,profile,source:'SYN',when:{},basis}};
-   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
   }
   p.moduleTypes.New=clone(p.moduleTypes.Relay);p.moduleTypes.Bad=clone(p.moduleTypes.Relay);p.moduleTypes.Bad.behavior.contacts.K.limits.L1.max=5;
   const sc=p.scenarios.D;sc.profile=profile;

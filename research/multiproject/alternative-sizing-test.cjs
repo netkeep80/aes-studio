@@ -39,7 +39,7 @@ const limit=(max,quantity='current')=>({quantity,unit:quantity==='current'?'A':'
 const type=(sectionMm2,max)=>({material:'Cu',sectionMm2,limits:{I:limit(max),U:limit(70,'voltageToEarth')}});
 function base(){
  const p=clone(d);p.conductorTypes={Cu2:type(2.5,9),Cu4:type(4,20),Cu6:type(6,30),Unknown:type(2.5,null),Cu10:type(10,40)};
- for(const v of Object.values(p.moduleTypes.T.terminals)){v.limits={I:limit(40)};v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}}
+ for(const v of Object.values(p.moduleTypes.T.terminals)){v.limits={I:limit(40)};v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}}
  p.scenarios.D.conductorVoltages=Object.fromEntries(['P','N'].map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis:'DC_ABS'}]));
  return p
 }

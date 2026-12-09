@@ -64,7 +64,7 @@ function aggregate(p,g,inventory,markingChoices,scale){
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
-const {addressKey}=require('../research/multiproject/identity.cjs');
+const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
 function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
  const coarse=aggregate(p,g,inventory,markingChoices,scale);
  const subjects=coarse.edges.flatMap(x=>x.members).concat(coarse.internal,coarse.incomplete,coarse.free).sort((a,b)=>cmp(key(a.address),key(b.address)));
@@ -133,11 +133,11 @@ function visualBuses(conductors,buses){
  const byKey=new Map(conductors.map(w=>[addressKey(w.address),w])),used=new Set();
  return [...buses.keys()].sort().map(id=>{
   if(typeof id!=='string'||!id.trim()||id.length>128)throw Error('NETWORK_BUS_ID');
-  const members=dict(buses.get(id)).sort(([a],[b])=>cmp(a,b));
+  const members=memberKeys(buses.get(id),'NETWORK_BUS_REFERENCE');
   if(members.length<2||members.length>512)throw Error('NETWORK_BUS_SIZE');
-  const rows=members.map(([k,member])=>{
+  const rows=members.map(k=>{
    const w=byKey.get(k);
-   if(member!==true||!w||!Array.isArray(w.ends)||w.ends.length!==2||w.ends.some(a=>a===null))throw Error('NETWORK_BUS_REFERENCE');
+   if(!w||!Array.isArray(w.ends)||w.ends.length!==2||w.ends.some(a=>a===null))throw Error('NETWORK_BUS_REFERENCE');
    if(used.has(k))throw Error('NETWORK_BUS_DUPLICATE');
    used.add(k);return w
   });

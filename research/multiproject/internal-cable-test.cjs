@@ -14,9 +14,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('S4B-02 owner-relative mounting',()=>{
   assert.equal(getCore(r,X,'p').access,'PASS');assert.deepEqual(getCore(r,X,'p').endpoints[0].boundaries,[{owner:['X','H','L'],verdict:'PASS'},{owner:['X','H','L','K'],verdict:'PASS'}]);
-  const x=mut(x=>x.moduleTypes.PinBox.mountAccess=[]);assert.equal(getCore(run(x),X,'p').access,'FAIL');assert.deepEqual(run(x).network,r.network);
+  const x=mut(x=>x.moduleTypes.PinBox.mountAccess={});assert.equal(getCore(run(x),X,'p').access,'FAIL');assert.deepEqual(run(x).network,r.network);
   const y=mut(x=>x.moduleTypes.PinBox.mountAccess=null);assert.equal(getCore(run(y),X,'p').access,'UNKNOWN');
-  const z=mut(x=>{x.moduleTypes.PinBox.mountAccess=null;x.moduleTypes.Pin.mountAccess=[]});assert.equal(getCore(run(z),X,'p').access,'FAIL');
+  const z=mut(x=>{x.moduleTypes.PinBox.mountAccess=null;x.moduleTypes.Pin.mountAccess={}});assert.equal(getCore(run(z),X,'p').access,'FAIL');
   const w=mut(x=>{x.moduleTypes.Rack.mountAccess=null;x.moduleTypes.Harness.mountAccess=null});assert.deepEqual(run(w).internalCables,r.internalCables)
  });
  test('S4B-03 exact limits and independent conditions',()=>{
@@ -42,9 +42,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S4B-07 portable owner identity',()=>{const x=db.readState(reopened,head,'/projects/P2');assert.deepEqual(x,p);assert.deepEqual(run(x),r);assert.deepEqual(db.snapshot(s),before);assert.deepEqual(db.readState(reopened,head,'/projects/P'),require('./mounting-project.json'))});
  let subcases=0;
  test('S4B-08 owner boundary finite oracle and exact projection',()=>{
-  const vals=['PASS','FAIL','UNKNOWN'],set=(v,allowed)=>v==='PASS'?allowed:v==='FAIL'?[]:null;
+  const vals=['PASS','FAIL','UNKNOWN'],set=(v,allowed)=>v==='PASS'?allowed:v==='FAIL'?{}:null;
   for(const a of vals)for(const b of vals)for(const c of vals){
-   const x=mut(x=>{x.moduleTypes.Rack.mountAccess=set(a,[]);x.moduleTypes.PinBox.mountAccess=set(b,[['K','p'],['K','n']]);x.moduleTypes.Pin.mountAccess=set(c,[['p'],['n']])});
+   const x=mut(x=>{x.moduleTypes.Rack.mountAccess=set(a,{});x.moduleTypes.PinBox.mountAccess=set(b,{'/K/p':true,'/K/n':true});x.moduleTypes.Pin.mountAccess=set(c,{'/p':true,'/n':true})});
    const expected=b==='FAIL'||c==='FAIL'?'FAIL':b==='PASS'&&c==='PASS'?'PASS':'UNKNOWN',q=run(x);
    assert.equal(getCore(q,X,'p').access,expected);assert.equal(getCore(q,Y,'n').access,expected);assert.deepEqual(q.network,r.network);subcases++
   }

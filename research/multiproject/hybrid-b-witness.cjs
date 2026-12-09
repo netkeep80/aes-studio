@@ -1,4 +1,5 @@
 'use strict';
+const {memberKeys}=require('./identity.cjs');
 // Finite witness: local parameter substitution, simultaneous reset, contact evidence.
 // Does not solve or certify the electrical network.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
@@ -38,8 +39,7 @@ function admitB(p){
   }
   for(const [,m] of dict(b.modes)){
    if(Object.keys(contacts).length&&!own(m,'closedContacts'))fail('CONTACT_SET');
-   const set=own(m,'closedContacts')?m.closedContacts:[];
-   if(!Array.isArray(set)||new Set(set).size!==set.length)fail('CONTACT_SET');
+   const set=memberKeys(own(m,'closedContacts')?m.closedContacts:{},'CONTACT_SET');
    for(const k of set)get(contacts,k)
   }
   const m=require('./hybrid-witness.cjs').model(a.moduleTypes[id]);
@@ -76,7 +76,7 @@ function step(m,state,observations){
  return {status:'TRANSITION',state:{q:decision.transition.to,x:{...Object.fromEntries(dict(state.x).map(([k,v])=>[k,serial(rational(v))])),...Object.fromEntries(pairs.map(([k,v])=>[k,serial(v)]))}}}
 }
 function contacts(m,address,q){
- const set=q===null?null:new Set(get(m.b.modes,q).closedContacts||[]);
+ const set=q===null?null:new Set(Object.keys(get(m.b.modes,q).closedContacts||{}));
  return dict(m.b.contacts||{}).map(([id,c])=>({address:['contact',...address,id],ends:c.ends.map(k=>[...address,k]),limits:clone(c.limits),status:set===null?'UNKNOWN':set.has(id)?'CLOSED':'OPEN'})).sort((a,b)=>key(a.address).localeCompare(key(b.address)))
 }
 function afterContacts(m,address,result){
@@ -118,14 +118,14 @@ if(require.main===module)(async()=>{
   bad(mutate(x=>x.initial.A.parts.K.parameters.missing=1),/REFERENCE/);
   bad(mutate(x=>x.moduleTypes.SolarController.behavior.transitions.hot.reset.Uin=['num',1,'V']),/REFERENCE/);
   bad(mutate(x=>x.moduleTypes.SolarController.behavior.transitions.hot.reset.Tsample=['num',1,'V']),/RESET_DIMENSION/);
-  bad(mutate(x=>x.moduleTypes.Relay.behavior.modes.closed.closedContacts=['missing']),/REFERENCE/);
-  bad(mutate(x=>x.moduleTypes.Relay.behavior.modes.closed.closedContacts=['K','K']),/CONTACT_SET/);
+  bad(mutate(x=>x.moduleTypes.Relay.behavior.modes.closed.closedContacts={missing:true}),/REFERENCE/);
+  bad(mutate(x=>x.moduleTypes.Relay.behavior.modes.closed.closedContacts=['K']),/CONTACT_SET/);
   bad(mutate(x=>delete x.moduleTypes.Relay.behavior.modes.open.closedContacts),/CONTACT_SET/);
   bad(mutate(x=>x.moduleTypes.Relay.behavior.contacts.K.ends=['a','missing']),/REFERENCE/);
   bad(mutate(x=>x.moduleTypes.Relay.behavior.contacts.K.limits.L1.max=-1),/NONNEGATIVE|LIMIT/);
   const x=clone(p);x.moduleTypes.SolarController.behavior.transitions.other={from:'charge',to:'charge',guard:['ge',['ref','T'],['num',85,'degC']],reset:{Tsample:['num',0,'degC']}};
   const u=select(x,pathA),before=withT(u,85);assert.deepEqual(step(u.m,before,{}),{status:'AMBIGUOUS',state:before});
-  const z=clone(p);z.moduleTypes.Unused=clone(z.moduleTypes.Relay);z.moduleTypes.Unused.behavior.modes.closed.closedContacts=['missing'];bad(()=>admitB(z),/REFERENCE/)
+  const z=clone(p);z.moduleTypes.Unused=clone(z.moduleTypes.Relay);z.moduleTypes.Unused.behavior.modes.closed.closedContacts={missing:true};bad(()=>admitB(z),/REFERENCE/)
  });
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
  const [s,h]=await make({entry:null,settings:{display:'A'},library:{},projects:{P:p}}),raw=key({projects:{P:db.readState(s,h,'/projects/P')}}),before=db.snapshot(s);

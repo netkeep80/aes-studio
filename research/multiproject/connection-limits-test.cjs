@@ -13,7 +13,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const x=mut(x=>delete x.moduleTypes.Changeover.contactGroups);assert.deepEqual(run(x).base,r.base);assert.deepEqual(run(x).groups,{})
  });
  test('S4C-02 incompatible and unknown modes',()=>{
-  const x=mut(x=>x.moduleTypes.Changeover.behavior.modes.invalid={equations:[],constraints:[],closedContacts:['NC','NO']});
+  const x=mut(x=>x.moduleTypes.Changeover.behavior.modes.invalid={equations:[],constraints:[],closedContacts:{NC:true,NO:true}});
   assert.equal(run(x).typeGroups[gp].invalid.verdict,'FAIL');const y=run(x,new Map([...baseChoices,[key(['Q1']),['invalid']]]));assert.equal(y.groups[group('Q1')].verdict,'FAIL');assert.equal(y.groups[group('Q2')].verdict,'PASS');
   const z=run(x,new Map([...baseChoices,[key(['Q1']),['invalid','gap']]]));assert.equal(z.groups[group('Q1')].verdict,'UNKNOWN');assert.equal(z.base.network.worldCount,2);
   const a=mut(x=>x.moduleTypes.Changeover.contactGroups.pole.source=null);assert.equal(run(a).groups[group('Q1')].verdict,'UNKNOWN');assert.deepEqual(run(a).base,r.base);
@@ -38,8 +38,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.equal(a[key(['X','H','R','K','p'])].maxEnds,2);assert.ok(a[key(['X','H','R','K','p'])].possible.every(v=>v[1]==='X'))
  });
  test('S4C-06 admission and permutation',()=>{
-  for(const fn of [x=>x.moduleTypes.Changeover.contactGroups.pole.members.push('NC'),x=>x.moduleTypes.Changeover.contactGroups.pole.members.push('missing'),x=>x.moduleTypes.Changeover.contactGroups.pole.maxClosed=3,x=>x.moduleTypes.Changeover.contactGroups.pole.source='missing',x=>x.moduleTypes.Pin.terminals.p.attachment.maxEnds=-1,x=>x.moduleTypes.Pin.terminals.p.attachment.sectionMm2=[4,1],x=>x.moduleTypes.Pin.terminals.p.attachment.materials=['Cu','Cu'],x=>{x.moduleTypes.Unused=clone(x.moduleTypes.Changeover);x.moduleTypes.Unused.contactGroups.pole.members=['missing']}])bad(()=>run(mut(fn)),/GROUP_|REFERENCE|ATTACHMENT_/);
-  const before=key(p),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;const x=rev(p);x.moduleTypes.Changeover.contactGroups.pole.members.reverse();assert.deepEqual(run(x),r);assert.equal(key(p),before);assert.equal(r.completeMountingAssessment,false)
+  for(const fn of [x=>x.moduleTypes.Changeover.contactGroups.pole.members=['NC'],x=>x.moduleTypes.Changeover.contactGroups.pole.members.missing=true,x=>x.moduleTypes.Changeover.contactGroups.pole.maxClosed=3,x=>x.moduleTypes.Changeover.contactGroups.pole.source='missing',x=>x.moduleTypes.Pin.terminals.p.attachment.maxEnds=-1,x=>x.moduleTypes.Pin.terminals.p.attachment.sectionMm2=[4,1],x=>x.moduleTypes.Pin.terminals.p.attachment.materials=['Cu'],x=>{x.moduleTypes.Unused=clone(x.moduleTypes.Changeover);x.moduleTypes.Unused.contactGroups.pole.members={missing:true}}])bad(()=>run(mut(fn)),/GROUP_|REFERENCE|ATTACHMENT_/);
+  const before=key(p),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;const x=rev(p);x.moduleTypes.Changeover.contactGroups.pole.members=Object.fromEntries(Object.entries(x.moduleTypes.Changeover.contactGroups.pole.members).reverse());assert.deepEqual(run(x),r);assert.equal(key(p),before);assert.equal(r.completeMountingAssessment,false)
  });
  let cases=0;
  test('S4C-07 finite group and attachment oracle',()=>{

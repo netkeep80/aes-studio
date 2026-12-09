@@ -28,7 +28,7 @@ function evaluateGroup(p,scenario,req,choices=new Map(),admittedRows=new Map()){
    if(!ends.includes(key(v.downstream)))fail('GROUP_DOWNSTREAM');
    return {contact:v.contact,definition:def,upstream:ends.find(k=>k!==key(v.downstream)),status:contacts[key(v.contact)],current:row.quantities.current.evidence,rating:row.quantities.current.verdict,behavior}
   });
-  const b=poles[0].behavior,from=get(result.modes,key(path)),a=new Set(get(b.modes,from).closedContacts||[]),z=new Set(get(b.modes,req.openMode).closedContacts||[]);
+  const b=poles[0].behavior,from=get(result.modes,key(path)),a=new Set(Object.keys(get(b.modes,from).closedContacts||{})),z=new Set(Object.keys(get(b.modes,req.openMode).closedContacts||{}));
   const opens=sorted([...a].filter(k=>!z.has(k))),closes=[...z].filter(k=>!a.has(k)),requested=sorted(req.poles.map(v=>v.contact.at(-1)));
   const transition=Object.values(b.transitions||{}).some(t=>t.from===from&&t.to===req.openMode);
   const groupMode=poles.every(v=>v.status==='CLOSED')&&key(opens)===key(requested)&&!closes.length&&transition?'PASS':'UNKNOWN';
