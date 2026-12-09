@@ -45,5 +45,18 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
  eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);
  console.log('S6C4EC2-04 real transaction, cancel, stale, no-op, isolation and history PASS');
+ const ownView=owners.find(o=>o.id===JSON.stringify(x)),ends=[['X','H','L','K','p'],['X','H','L','J','p']],path=gate.newInternalWirePath(p,x,ends),newKey='New/~wire';
+ const added=gate.createInternalWireCandidate(p,x,ownView.type,newKey,'Cu4',ends,0.12,path),want=clone(p),targetKey=gate.addressKey(['internal',...x,newKey]);
+ want.moduleTypes[ownView.type].wires[newKey]={type:'Cu4',ends:[['K','p'],['J','p']]};
+ want.physical.internalRoutes[targetKey]={pointsMm:path};(want.physical.internalLengths??={})[targetKey]={lengthM:0.12};
+ eq(added,want);eq(p,original);assert(ownView.typeOccurrenceCount>1);
+ const peer=gate.physicalView(added).owners.find(o=>o.id===JSON.stringify(y));assert(peer.wireChoices.some(w=>w.id===newKey&&w.pointsMm===null));
+ assert.throws(()=>gate.createInternalWireCandidate(p,x,'Pin',newKey,'Cu4',ends,null,path),/WIRE_OWNER_TYPE/);
+ assert.throws(()=>gate.createInternalWireCandidate(p,x,ownView.type,'W','Cu4',ends,null,path),/WIRE_ID/);
+ const vv=await gate.readView(api),ss=db.snapshot(store);cancel=true;
+ await assert.rejects(gate.createInternalWire(api,vv,'P1',x,ownView.type,newKey,'Cu4',ends,0.12,path),/CANCEL/);eq(db.snapshot(store),ss);cancel=false;
+ await gate.createInternalWire(api,vv,'P1',x,ownView.type,newKey,'Cu4',ends,0.12,path);
+ eq(db.readState(store,head).projects.P1,gate.createInternalWireCandidate(b,x,ownView.type,newKey,'Cu4',ends,0.12,path));eq(db.readState(store,head).projects.Peer,p);
+ console.log('UI-R2 type-wide internal wire and occurrence-local route/length, cancellation and isolation PASS');
  console.log('S6-C4e-C2 native internal route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

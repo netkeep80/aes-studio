@@ -96,4 +96,28 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator('[data-board-cable="C1"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC3-B03 no-op, frame switch, isolation and offline reopen PASS")
+    frame.locator("#studio-cable-create > summary").click()
+    frame.locator("#studio-cable-create-key").fill("Cable/~new")
+    frame.locator("#studio-cable-create-type").select_option("DC2")
+    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option('["T1","p"]')
+    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option('["T2","p"]')
+    frame.locator('[data-cable-core="n"][data-core-end="0"]').select_option('["T1","n"]')
+    frame.locator("#studio-cable-create-start").fill("200,150,1020")
+    frame.locator("#studio-cable-create-end").fill("900,150,1020")
+    frame.locator("#studio-cable-create-preview").click()
+    expect(frame.locator("[data-new-cable-draft]")).to_have_count(1)
+    assert project()==p and head()==before
+    frame.locator("#studio-nav-scheme").click()
+    expect(frame.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
+    frame.locator("#studio-cable-create-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert project()==p and head()==before
+    frame.locator("#studio-cable-create-apply").click();confirm(before)
+    actual=project();key="Cable/~new"
+    assert actual["cables"][key]=={"type":"DC2","lengthM":None,"assignments":{"p":{"ends":[["T1","p"],["T2","p"]]},"n":{"ends":[["T1","n"],None]}}}
+    assert actual["physical"]["cableRoutes"][key]["frame"]=="R"
+    assert actual["physical"]["cableRoutes"][key]["pointsMm"][0]==[200,150,1020] and actual["physical"]["cableRoutes"][key]["pointsMm"][-1]==[900,150,1020]
+    del actual["cables"][key];del actual["physical"]["cableRoutes"][key];assert actual==p
+    print("UI-R2 actual common cable creation, incomplete core, cancel and atomic shell PASS")
     browser.close()

@@ -116,4 +116,29 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator('[data-board-cable="C"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC2-B03 no-op, scope switch, isolation and offline reopen PASS")
+    frame.locator("#studio-route-owner").select_option('["X","H","L"]')
+    frame.locator("#studio-wire-create > summary").click()
+    frame.locator("#studio-wire-create-key").fill("New/~wire")
+    frame.locator("#studio-wire-create-type").select_option("Cu4")
+    for addr in ('["X","H","L","K","p"]','["X","H","L","J","p"]'):
+        frame.locator("#studio-wire-create-terminal").select_option(addr)
+        frame.locator("#studio-wire-pick").click()
+    frame.locator("#studio-wire-create-length").fill("0.12")
+    frame.locator("#studio-wire-create-preview").click()
+    expect(frame.locator("[data-new-wire-draft]")).to_have_count(1)
+    expect(frame.locator("#studio-wire-create-apply")).to_be_disabled()
+    frame.locator("#studio-wire-type-scope").check()
+    frame.locator("#studio-wire-create-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert project()==p and head()==before
+    frame.locator("#studio-wire-create-apply").click();confirm(before)
+    actual=project();key="/internal/X/H/L/New~1~0wire"
+    assert actual["moduleTypes"]["PinBox"]["wires"]["New/~wire"]=={"type":"Cu4","ends":[["K","p"],["J","p"]]}
+    assert actual["physical"]["internalLengths"][key]=={"lengthM":0.12}
+    assert actual["physical"]["internalRoutes"][key]["pointsMm"][0]==[10,10,10]
+    del actual["moduleTypes"]["PinBox"]["wires"]["New/~wire"]
+    del actual["physical"]["internalLengths"][key];del actual["physical"]["internalRoutes"][key]
+    assert actual==p
+    print("UI-R2 actual internal wire, explicit type scope and occurrence-local geometry PASS")
     browser.close()

@@ -73,5 +73,16 @@ function setup(){
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
  eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);eq(p,original);
  console.log('S6C4EC3-04 cancel, stale, no-op, isolation and history PASS');
+ const newKey='Cable/~new',assignments={p:{ends:[['T1','p'],['T2','p']]},n:{ends:[['T1','n'],null]}};
+ const path=gate.newCommonCablePath(p,'R',shell),newCable=gate.createCommonCableCandidate(p,'R',newKey,'DC2',null,assignments,path),newExpected=clone(p);
+ newExpected.cables[newKey]={type:'DC2',lengthM:null,assignments};newExpected.physical.cableRoutes[newKey]={frame:'R',pointsMm:path};eq(newCable,newExpected);eq(p,original);
+ assert.throws(()=>gate.createCommonCableCandidate(p,'R',newKey,'DC2',null,{p:{ends:[['T1','p'],['T3','p']]}},path),/ROUTE_TERMINAL_PLACE/);
+ assert.throws(()=>gate.createCommonCableCandidate(p,'R',newKey,'DC2',null,{p:{ends:[null,null]}},path),/CORE_ASSIGNMENT/);
+ assert.throws(()=>gate.createCommonCableCandidate(p,'R','C0','DC2',null,{},path),/CABLE_ID/);
+ const vv=await gate.readView(api),ss=db.snapshot(store);cancel=true;
+ await assert.rejects(gate.createCommonCable(api,vv,'P1','R',newKey,'DC2',null,assignments,path),/CANCEL/);eq(db.snapshot(store),ss);cancel=false;
+ await gate.createCommonCable(api,vv,'P1','R',newKey,'DC2',null,assignments,path);
+ eq(db.readState(store,head).projects.P1,gate.createCommonCableCandidate(b,'R',newKey,'DC2',null,assignments,path));eq(db.readState(store,head).projects.Peer,p);
+ console.log('UI-R2 new common cable shell and independent core assignments, atomic cancellation and exact scope PASS');
  console.log('S6-C4e-C3 native common route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
