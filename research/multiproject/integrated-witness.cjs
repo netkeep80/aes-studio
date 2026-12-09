@@ -22,7 +22,7 @@ function withinCurrent(ma,max){
  const rhs=mantissa*1000n,n=absMa(BigInt(ma));
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
-function inspect(m,mode='M1',onEvidence=null){
+function inspect(m,mode='M1',onEvidence=null,contacts=new Map()){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
  const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
@@ -64,6 +64,14 @@ function inspect(m,mode='M1',onEvidence=null){
   for(const [a,r] of dict(bag(t.bindings)))add(['binding',...p,a],[...p,a],[...p,...r.target],r.limits);
   for(const [id,r] of dict(bag(t.wires)))add(['internal',...p,id],...r.ends.map(x=>[...p,...x]),get(m.conductorTypes,r.type).limits,true);
   for(const [id,r] of dict(bag(t.insulation))){const [a,b]=r.ends.map(x=>terminal([...p,x]));insulation.set(key(['insulation',...p,id]),{a,b,limits:r.limits})}
+ }
+ // Contacts retain their real occurrence addresses, never fixed-relation aliases.
+ for(const [k,c] of contacts){
+  const address=JSON.parse(k),[a,b]=pair(c.ends);
+  if(address[0]!=='contact'||address.length<3||!['OPEN','CLOSED','UNKNOWN'].includes(c.status))fail('CONTACT');
+  terminal(a);terminal(b);ep(a,b);
+  if(c.status==='CLOSED')add(address,a,b,null);
+  else if(c.status==='UNKNOWN'&&mode!==null)fail('CONTACT_MODE')
  }
  function wire(address,ends,type){
   const limits=get(m.conductorTypes,type).limits,[a,b]=pair(ends);if(a!==null)terminal(a);if(b!==null)terminal(b);

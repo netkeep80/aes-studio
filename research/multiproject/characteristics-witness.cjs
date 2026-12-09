@@ -62,7 +62,7 @@ function check(rows,quantity,profile,env,evidence){
  const results=Object.fromEntries(entries(rows).filter(([,r])=>r.quantity===quantity).map(([id,r])=>[id,compareRow(r,profile,env,evidence)]));
  return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
 }
-function validate(m){
+function validate(m,contacts){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
  for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
  const q=clone(m);delete q.sources;q.format='AES/research-b2c-3';
@@ -80,7 +80,7 @@ function validate(m){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
   delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
- report(q,null);
+ report(q,null,null,contacts);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -93,6 +93,10 @@ function validate(m){
   for(const [k,p] of entries(bag(t.parts)))expand([...path,k],p.type)
  }
  for(const [id,node] of entries(m.nodes))expand([id],node.type);
+ for(const [k,c] of contacts){
+  validateRows(m,c.limits,'fixed');
+  direct(JSON.parse(k),'fixed',c.limits,{kind:'contact',status:c.status})
+ }
  for(const [id,w] of entries(m.conductors))direct(['external',id],'conductor',get(m.conductorTypes,w.type).limits,{kind:'external',id});
  for(const [id,c] of entries(m.cables)){
   const t=get(m.cableTypes,c.type),condition=target(['cable',id],'cable'),ks=Object.keys(t.cores).sort();
@@ -121,10 +125,10 @@ function validate(m){
  }
  return {q,subjects,data}
 }
-function run(m,mode='M1',onEvidence=null){
- const {q,subjects,data}=validate(m);if(mode===null)return true;
+function run(m,mode='M1',onEvidence=null,contacts=new Map()){
+ const {q,subjects,data}=validate(m,contacts);if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
- const r=report(q,mode,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
+ const r=report(q,mode,onEvidence,contacts),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};
@@ -137,6 +141,7 @@ function run(m,mode='M1',onEvidence=null){
    else if(quantity==='voltageToEarth'){const v=d.voltages[addressKey(JSON.parse(k))];if(v)evidence={kind:v.kind,value:v.maxAbsV}}
    else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value,base.terminalCurrentMa[key([...o.path,o.k])]);
    else if(o.kind==='insulation')evidence=exact(base.voltage[k].value);
+   else if(o.kind==='contact'&&o.status==='OPEN')evidence=exact(0,'0');
    else evidence=exact(base.current[k].value,base.currentMa[k]);
    count+=1+Object.keys(x.rows).length;if(count>200000)fail('PROFILE_LIMIT');
    result[quantity]=check(x.rows,quantity,d.s.profile,env,evidence);verdicts.push(result[quantity].verdict)

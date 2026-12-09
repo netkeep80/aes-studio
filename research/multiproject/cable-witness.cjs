@@ -13,7 +13,7 @@ const str=x=>{if(typeof x!=='string'||!x.length)fail('STRING')};
 const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
-function validate(m){
+function validate(m,contacts){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-3')fail('FORMAT');
  for(const [,t] of dict(m.cableTypes)){
@@ -41,11 +41,11 @@ function validate(m){
   }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
  }
- inspect(q,null);return {q,types,data}
+ inspect(q,null,null,contacts);return {q,types,data}
 }
-function report(m,mode='M1',onEvidence=null){
- const {q,types,data}=validate(m);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,onEvidence);
+function report(m,mode='M1',onEvidence=null,contacts=new Map()){
+ const {q,types,data}=validate(m,contacts);if(mode===null)return true;
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,onEvidence,contacts);
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }

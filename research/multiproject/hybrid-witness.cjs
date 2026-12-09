@@ -42,11 +42,14 @@ function model(t){
  for(const [,tr] of dict(b.transitions)){shape(tr,['from','to','guard']);get(b.modes,tr.from);get(b.modes,tr.to);relation(tr.guard,env,states)}
  return {b,states,params,env}
 }
+// A read-only structural view: no rewriting of node/type/edge identities.
+function passiveProject(p){
+ const {initial,moduleTypes,...rest}=p;
+ return {...rest,format:'AES/research-b2c-4',moduleTypes:Object.fromEntries(dict(moduleTypes).map(([id,{behavior,...t}])=>[id,t]))}
+}
 function admit(p){
  if(p.format!=='AES/research-s3-a')fail('FORMAT');
- const base=clone(p);base.format='AES/research-b2c-4';delete base.initial;
- for(const t of Object.values(base.moduleTypes))delete t.behavior;
- run(base,null);
+ run(passiveProject(p),null);
  const models=new Map();
  for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t));
  const occurrences=new Map();
@@ -87,7 +90,7 @@ const address=(k)=>JSON.stringify([k,'K']),select=(p,k='A')=>admit(p).get(addres
 const at=(m,q,T)=>observe(m,{q,x:{T}},{});
 const bad=(fn,re)=>assert.throws(fn,re);
 let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
-module.exports={admit,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+module.exports={admit,passiveProject,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
 if(require.main===module)(async()=>{
  const p=db.parseJson(JSON.stringify(F)),a=select(p),b=select(p,'B'),m=a.m;
  test('A01',()=>{assert.equal(admit(p).size,2);assert.deepEqual(a.state,{q:'charge',x:{T:69}});assert.deepEqual(b.state,{q:'protect',x:{T:75}});assert.deepEqual(select(rev(p)).state,a.state);assert.deepEqual(at(m,'charge',80).state,{q:'protect',x:{T:80}});assert.equal(b.state.x.T,75);assert.equal(p.initial.A.parts.K.state.x.T,69)});

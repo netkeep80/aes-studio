@@ -1,9 +1,8 @@
 'use strict';
 // Finite conditional composition: reuse C6 graph and exact limit algebra.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {addressKey,addressSegments}=require('./identity.cjs');
-const {admitB}=require('./hybrid-b-witness.cjs'),{run,check}=require('./characteristics-witness.cjs');
-const {clone,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
+const {admitB,contactOccurrences}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
+const {clone,passiveProject,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
 const key=JSON.stringify,put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 const exact=xs=>xs.every(x=>x===xs[0])?xs[0]:null;
@@ -20,50 +19,15 @@ function worlds(occ,choices){
  }
  return assignments
 }
-function project(p,assignment){
- const q=clone(p);q.format='AES/research-b2c-4';delete q.initial;q.moduleTypes={};
- const mapping=new Map(),contacts=new Map();let seq=0;
- function specialize(path,id){
-  const t=clone(get(p.moduleTypes,id)),b=t.behavior;delete t.behavior;
-  if(b){
-   const closed=new Set(Object.keys(get(b.modes,assignment.get(key(path))).closedContacts||{}));
-   for(const [k,c] of dict(b.contacts||{})){
-    const address=['contact',...path,k],status=closed.has(k)?'CLOSED':'OPEN';
-    contacts.set(key(address),{address,status,limits:c.limits});
-    if(status==='CLOSED'){
-     if(!own(t,'fixed'))t.fixed={};
-     let slot='contact:'+k;while(own(t.fixed,slot))slot+='~';
-     put(t.fixed,slot,clone(c));mapping.set(key(['fixed',...path,slot]),address)
-    }
-   }
-  }
-  for(const [k,n] of dict(t.parts||{}))n.type=specialize([...path,k],n.type);
-  const name='occ'+seq++;put(q.moduleTypes,name,t);return name
- }
- for(const [id,n] of dict(q.nodes))n.type=specialize([id],n.type);
- const inverse=new Map([...mapping].map(([k,a])=>[key(a),JSON.parse(k)]));
- for(const sc of Object.values(q.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).flatMap(([k,v])=>addressSegments(k)[0]!=='contact'?[[k,v]]:inverse.has(key(addressSegments(k)))?[[addressKey(inverse.get(key(addressSegments(k)))),v]]:[]));
- return {q,mapping,contacts}
-}
-function conditional(p,assignment,scenario,onEvidence=null){
- const {q,mapping,contacts}=project(p,assignment),r=run(q,scenario,onEvidence===null?null:e=>onEvidence({...e,edges:e.edges.map(x=>({...x,address:mapping.get(key(x.address))||x.address}))})),s=get(p.scenarios,scenario);
- const translate=a=>mapping.get(key(a))||a;
- const environments=s.conditions||{};
- const checks=Object.fromEntries(Object.entries(r.checks).map(([k,v])=>[key(translate(JSON.parse(k))),v]));
- const active=Object.fromEntries([...contacts].map(([k,c])=>{
-  // Ideal open edge has zero conduction current; its insulation/voltage
-  // is NOT assessed here. The declared current limit still uses C6.
-  if(c.status==='OPEN')put(checks,k,{current:check(c.limits,'current',s.profile,environments[addressKey(JSON.parse(k))]||{}, {kind:'exact',value:0,ma:'0'})});
-  return [k,c.status]
- }));
- const values=Object.values(checks).flatMap(q=>Object.values(q).map(v=>v.verdict));
- const checked=values.includes('FAIL')?'FAIL':values.length&&values.every(v=>v==='PASS')&&r.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN';
- const paths=x=>({...x,relations:x.relations.map(translate).sort((a,b)=>key(a).localeCompare(key(b)))});
- return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks,balances:r.balances,checked,completeElectricalAssessment:false}
+function conditional(base,contacts,assignment,scenario,onEvidence=null){
+ const r=run(base,scenario,onEvidence,contacts);
+ const active=Object.fromEntries([...contacts].map(([k,c])=>[k,c.status]));
+ const paths=x=>({...x,relations:x.relations.sort((a,b)=>key(a).localeCompare(key(b)))});
+ return {modes:Object.fromEntries(assignment),contacts:active,relations:Object.fromEntries(Object.entries(r.relations).map(([k,v])=>[k,paths(v)])),separation:r.separation,portConnectivity:Object.fromEntries(Object.entries(r.portConnectivity).map(([k,v])=>[k,paths(v)])),reverse:r.reverse,checks:r.checks,balances:r.balances,checked:r.checked,completeElectricalAssessment:false}
 }
 function evaluate(p,scenario,choices=new Map(),onEvidence=null){
- const occ=admitB(p);get(p.scenarios,scenario);
- const results=worlds(occ,choices).map(a=>conditional(p,a,scenario,onEvidence===null?null:e=>onEvidence(a,e)));
+ const occ=admitB(p),base=passiveProject(p);get(p.scenarios,scenario);
+ const results=worlds(occ,choices).map(a=>conditional(base,contactOccurrences(occ,a),a,scenario,onEvidence===null?null:e=>onEvidence(a,e)));
  const aggregateRelations=group=>Object.fromEntries(sort(Object.keys(results[0][group])).map(k=>{
   const xs=results.map(r=>r[group][k]),all=sort(new Set(xs.flatMap(x=>x.relations.map(key)))),common=all.filter(a=>xs.every(x=>x.relations.some(b=>key(b)===a)));
   return [k,{verdict:verdict(xs.map(x=>x.verdict)),commonRelations:common.map(JSON.parse),possibleRelations:all.map(JSON.parse)}]
@@ -84,7 +48,7 @@ function evaluate(p,scenario,choices=new Map(),onEvidence=null){
 const A=key(['A','K']),B=key(['B','K']),CA=key(['contact','A','K','K']),CB=key(['contact','B','K','K']),F0=key(['fixed','P','M','F0']);
 const choices=(a,b)=>new Map([[A,a],[B,b]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={worlds,conditional,evaluate};
+module.exports={worlds,evaluate};
 if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('C1-01 passive composition',()=>{const r=evaluate(p,'M1',choices(['closed'],['closed']));assert.equal(r.worldCount,1);assert.equal(r.relations.Switch.verdict,'PASS');assert.equal(r.separation.Switch,'FAIL');assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CA));assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CB));assert.equal(r.checks[F0].current.valueMa,'32000');assert.equal(r.checks[F0].current.verdict,'FAIL');assert.equal(r.completeElectricalAssessment,false);const base=run(require('./characteristics-project.json'));for(const [k,v] of Object.entries(base.checks))assert.deepEqual(r.worlds[0].checks[k],v)});
