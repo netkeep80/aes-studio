@@ -1,6 +1,7 @@
 'use strict';
 // Exact finite multi-terminal boundaries and declared mode laws; not a solver.
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
+const {memberKeys}=require('./identity.cjs');
 const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
 const key=JSON.stringify,sort=xs=>[...xs].sort(),bag=x=>x===undefined?{}:x;
@@ -25,8 +26,8 @@ function validateGroups(p,q){
   const used=new Set();
   for(const [,g] of dict(t.powerBoundaries)){
    shape(g,['terminals'],['phaseOrder']);
-   const ts=g.terminals;
-   if(!Array.isArray(ts)||ts.length<2||new Set(ts).size!==ts.length)fail('POWER_BOUNDARY_TERMINALS');
+   const ts=memberKeys(g.terminals,'POWER_BOUNDARY_TERMINALS');
+   if(ts.length<2)fail('POWER_BOUNDARY_TERMINALS');
    for(const k of ts){get(t.terminals,k);if(used.has(k))fail('POWER_BOUNDARY_OVERLAP');used.add(k)}
    if(own(g,'phaseOrder')){
     const a=g.phaseOrder;
@@ -76,7 +77,7 @@ function multiPower(p,e,vs,axes){
   if(!own(t,'powerBoundaries'))return;
   const groups=[];
   for(const id of sort(Object.keys(t.powerBoundaries))){
-   const g=t.powerBoundaries[id],ts=sort(g.terminals),ref=own(g,'phaseOrder')?ts.find(k=>!g.phaseOrder.includes(k)):ts[0];
+   const g=t.powerBoundaries[id],ts=memberKeys(g.terminals,'POWER_BOUNDARY_TERMINALS'),ref=own(g,'phaseOrder')?ts.find(k=>!g.phaseOrder.includes(k)):ts[0];
    const voltage=k=>vs.map(v=>v.get(key([...path,k]),key([...path,ref]))),current=k=>axes.map(v=>opposite(v.inj(key([...path,k]))));
    const balance=combine([0,1].map(i=>eq(sum(ts.map(k=>current(k)[i])),zero)));
    const sym=own(g,'phaseOrder')?(e.mode==='AC3'?symmetry(g,voltage,current):'NOT_APPLICABLE'):'NOT_APPLICABLE';
@@ -121,8 +122,8 @@ function modeLaws(p,e,vs,axes,g,assignment){
    const val=selected(e.mode,d,v);env[k]=val;Object.defineProperty(quantities,k,{value:{unit:d.unit,value:serial(val)},enumerable:true})
   }
   const derivative=x=>Array.isArray(x)&&(x[0]==='d'||x.slice(1).some(derivative));
-  const equations=m.equations.map(x=>({kind:derivative(x)?'differential':'algebraic',verdict:relation(x,env)})),constraints=m.constraints.map(x=>relation(x,env));
-  rows.push([id,{mode:q,quantities,equations,constraints,verdict:combine([...equations.filter(x=>x.kind==='algebraic').map(x=>x.verdict),...constraints])}])
+  const equations=Object.fromEntries(dict(m.equations).map(([id,x])=>[id,{kind:derivative(x)?'differential':'algebraic',verdict:relation(x,env)}])),constraints=Object.fromEntries(dict(m.constraints).map(([id,x])=>[id,relation(x,env)]));
+  rows.push([id,{mode:q,quantities,equations,constraints,verdict:combine([...Object.values(equations).filter(x=>x.kind==='algebraic').map(x=>x.verdict),...Object.values(constraints)])}])
  });
  return Object.fromEntries(rows.sort(([a],[b])=>a<b?-1:a>b?1:0))
 }

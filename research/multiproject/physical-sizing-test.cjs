@@ -22,7 +22,7 @@ const T=ts=>({ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}]))});
 const wire=(p,id,a,b)=>p.conductors[id]={type:'Cu4',ends:[a,b]};
 const U=(a,b)=>({domain:'real',unit:'V',across:[a,b]}),I=(a,positive='into')=>({domain:'real',unit:'A',through:a,positive});
 function three(){
- const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:ts,phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
+ const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
  for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>x===0?0:-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p

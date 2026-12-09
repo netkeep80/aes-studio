@@ -426,8 +426,8 @@
         },
         "modes": {
           "open": {
-            "equations": [
-              [
+            "equations": {
+              "I": [
                 "eq",
                 [
                   "ref",
@@ -439,13 +439,13 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": [],
+            },
+            "constraints": {},
             "closedContacts": {}
           },
           "closed": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {
               "K": true
             }
@@ -747,22 +747,22 @@
         },
         "modes": {
           "normal": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {
               "NC": true
             }
           },
           "actuated": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {
               "NO": true
             }
           },
           "gap": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {}
           }
         },

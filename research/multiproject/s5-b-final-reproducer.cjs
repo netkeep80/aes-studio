@@ -8,9 +8,9 @@ const T=ts=>({ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}]))});
 const wire=(p,id,a,b)=>p.conductors[id]={type:'Cu4',ends:[a,b]};
 const U=(a,b)=>({domain:'real',unit:'V',across:[a,b]}),I=(a,positive='into')=>({domain:'real',unit:'A',through:a,positive});
 function converter(){
- const p=shell(),c={...T(['ip','in','op','on']),powerBoundaries:{input:{terminals:['ip','in']},output:{terminals:['op','on']}},
+ const p=shell(),c={...T(['ip','in','op','on']),powerBoundaries:{input:{terminals:{ip:true,in:true}},output:{terminals:{op:true,on:true}}},
   quantities:{Ui:U('ip','in'),Ii:I('ip'),Uo:U('op','on'),Io:I('op','out')},
-  behavior:{parameters:{eta:{unit:'1',value:0.5}},inputs:{},modes:{on:{equations:[['eq',['mul',['ref','Uo'],['ref','Io']],['mul',['ref','eta'],['mul',['ref','Ui'],['ref','Ii']]]]],constraints:[]},off:{equations:[['eq',['ref','Io'],['num',0,'A']]],constraints:[]}},transitions:{}}};
+  behavior:{parameters:{eta:{unit:'1',value:0.5}},inputs:{},modes:{on:{equations:{powerBalance:['eq',['mul',['ref','Uo'],['ref','Io']],['mul',['ref','eta'],['mul',['ref','Ui'],['ref','Ii']]]]},constraints:{}},off:{equations:{Io:['eq',['ref','Io'],['num',0,'A']]},constraints:{}}},transitions:{}}};
  p.moduleTypes={Converter:c,Two:T(['p','n'])};p.nodes={C:{type:'Converter'},S:{type:'Two'},L:{type:'Two'}};p.initial.C={state:{q:'on',x:{}}};
  for(const [id,a,b] of [['1',['S','p'],['C','ip']],['2',['C','in'],['S','n']],['3',['C','op'],['L','p']],['4',['L','n'],['C','on']]])wire(p,id,a,b);
  const vals=[['S','p',8],['S','n',-8],['C','ip',-8],['C','in',8],['C','op',2],['C','on',-2],['L','p',-2],['L','n',2]];
@@ -20,7 +20,7 @@ function converter(){
  return p
 }
 function three(){
- const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:ts,phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
+ const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
  for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>x===0?0:-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p

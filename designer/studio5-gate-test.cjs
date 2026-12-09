@@ -72,6 +72,38 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const a=clone(p);a.nodes=Object.fromEntries([...Object.entries(a.nodes),['id',{type:'Pin'}],['__proto__',{type:'Pin'}],['constructor',{type:'Pin'}]]);
   assert.equal(admitProject(a),true);eq(parseProject(key({projects:{P:a}})).project,a);
  });
+ // Membership and laws are map-native even when empty. Tuples stay tuples.
+ test('KVM-02 unordered members and named laws reject all former array forms',()=>{
+  const sets=[];
+  for(const [id,t] of Object.entries(p.moduleTypes)){
+   const prefix=['moduleTypes',id];
+   for(const port of Object.keys(t.ports||{}))sets.push([...prefix,'ports',port]);
+   for(const k of ['mountAccess','innerMountAccess'])if(t[k]!=null)sets.push([...prefix,k]);
+   for(const [k,v] of Object.entries(t.terminals||{}))if(v.attachment?.materials!=null)sets.push([...prefix,'terminals',k,'attachment','materials']);
+   for(const [k,v] of Object.entries(t.contactGroups||{}))sets.push([...prefix,'contactGroups',k,'members']);
+   for(const [k,v] of Object.entries(t.behavior?.modes||{}))if(v.closedContacts!=null)sets.push([...prefix,'behavior','modes',k,'closedContacts']);
+  }
+  assert(sets.length>0);
+  for(const path of sets){
+   const q=clone(p),owner=path.slice(0,-1).reduce((o,k)=>o[k],q),k=path.at(-1),v=owner[k];
+   assert(v&&typeof v==='object'&&!Array.isArray(v),key(path));
+   for(const bad of [[],Object.keys(v),{...v,'@not-a-member':false}]){
+    owner[k]=bad;
+    assert.throws(()=>admitProject(q),undefined,'membership '+key(path));
+    assert.throws(()=>parseProject(key({projects:{P:q}})),undefined,'import membership '+key(path));
+   }
+  }
+  for(const field of ['equations','constraints']){
+   const q=clone(p),mode=q.moduleTypes.Relay.behavior.modes.open;
+   const good=mode[field];assert(good&&typeof good==='object'&&!Array.isArray(good));
+   for(const bad of [[],Object.values(good)]){
+    mode[field]=bad;assert.throws(()=>admitProject(q));assert.throws(()=>parseProject(key({projects:{P:q}})))
+   }
+  }
+  const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
+  eq(admitProject(rev(p)),true);eq(assessProject(rev(p),'M2',choices),assessProject(p,'M2',choices));
+  console.log('KVM membership dictionaries checked '+sets.length);
+ });
  const peer=mut(p,q=>q.cables.C0.lengthM=7),root={entry:null,settings:{display:'synthetic'},library:{},projects:Object.fromEntries([['P/1~x',p],['__proto__',peer]])},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
  let head=g.head,calls=0;
  const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
@@ -94,5 +126,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
   eq(db.readState(historical,g.head),root);eq(key(p),before)
  });
- assert.equal(n,9);console.log('S6-B and KVM native subject gate 9/9 PASS')
+ assert.equal(n,10);console.log('S6-B and KVM native subject gate 10/10 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

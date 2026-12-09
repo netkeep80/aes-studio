@@ -389,8 +389,8 @@
         },
         "modes": {
           "open": {
-            "equations": [
-              [
+            "equations": {
+              "I": [
                 "eq",
                 [
                   "ref",
@@ -402,13 +402,13 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": [],
+            },
+            "constraints": {},
             "closedContacts": {}
           },
           "closed": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {
               "K": true
             }

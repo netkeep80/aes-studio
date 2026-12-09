@@ -102,7 +102,7 @@ if(require.main===module)(async()=>{
   const x=clone(p);x.initial.A.parts.K.parameters.hotThreshold=null;const u=select(x,pathA);assert.equal(step(u.m,withT(u,90),{}).status,'UNKNOWN');assert.equal(select(x,pathB).m.params.hotThreshold,80)
  });
  test('B02 simultaneous reset',()=>{const before=withT(a,85),out=step(a.m,before,{});assert.deepEqual(out,{status:'TRANSITION',state:{q:'protect',x:{T:{n:'85',d:'1'},Tsample:{n:'85',d:'1'},Tprevious:{n:'60',d:'1'}}}});
-  const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);for(const mode of Object.values(a.m.b.modes))for(const k of ['Tsample','Tprevious'])assert(mode.equations.some(e=>key(e)===key(['eq',['d',k],['div',['num',0,'K'],['num',1,'s']]])));
+  const z=select(rev(p),pathA);assert.deepEqual(step(z.m,withT(z,85),{}),out);assert.equal(before.x.Tsample,60);assert.equal(b.state.x.Tsample,65);for(const mode of Object.values(a.m.b.modes))for(const k of ['Tsample','Tprevious'])assert(key(mode.equations[k])===key(['eq',['d',k],['div',['num',0,'K'],['num',1,'s']]]));
   const u={...before,x:{...before.x,Tsample:null}};assert.deepEqual(step(a.m,u,{}),{status:'UNKNOWN',state:u})
  });
  test('B03 physical contacts',()=>{const x=contacts(l.m,r1,l.state.q),y=contacts(r.m,r2,r.state.q);assert.equal(x[0].status,'OPEN');assert.equal(y[0].status,'CLOSED');assert.deepEqual(x[0].address,['contact','R1','K']);assert.equal(x[0].limits.L1.max,25);

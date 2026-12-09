@@ -129,9 +129,9 @@ function phaseBoundary(p,ref){
  shape(ref,['node','boundary']);address(ref.node);
  let t=get(p.moduleTypes,get(p.nodes,ref.node[0]).type);
  for(const k of ref.node.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);
- const g=get(t.powerBoundaries,ref.boundary);
- if(!Array.isArray(g.phaseOrder)||g.phaseOrder.length!==3||!Array.isArray(g.terminals)||g.terminals.length!==4||new Set(g.terminals).size!==4||new Set(g.phaseOrder).size!==3||g.phaseOrder.some(k=>!g.terminals.includes(k)))fail('FAULT_PHASE_BOUNDARY');
- return Object.fromEntries([...g.phaseOrder,g.terminals.find(k=>!g.phaseOrder.includes(k))].map((k,i)=>{get(t.terminals,k);return [roles[i],[...ref.node,k]]}))
+ const g=get(t.powerBoundaries,ref.boundary),ts=Object.keys(g.terminals);
+ if(!Array.isArray(g.phaseOrder)||g.phaseOrder.length!==3||ts.length!==4||new Set(g.phaseOrder).size!==3||g.phaseOrder.some(k=>!Object.hasOwn(g.terminals,k)))fail('FAULT_PHASE_BOUNDARY');
+ return Object.fromEntries([...g.phaseOrder,ts.find(k=>!g.phaseOrder.includes(k))].map((k,i)=>{get(t.terminals,k);return [roles[i],[...ref.node,k]]}))
 }
 function phaseVoltage(pair,amplitude){
  shape(amplitude,['min','max']);const lo=rational(amplitude.min),hi=rational(amplitude.max);

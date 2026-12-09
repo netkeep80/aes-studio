@@ -8,9 +8,9 @@ const T=ts=>({ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}]))});
 const wire=(p,id,a,b)=>p.conductors[id]={type:'Cu4',ends:[a,b]};
 const U=(a,b)=>({domain:'real',unit:'V',across:[a,b]}),I=(a,positive='into')=>({domain:'real',unit:'A',through:a,positive});
 function converter(){
- const p=shell(),c={...T(['ip','in','op','on']),powerBoundaries:{input:{terminals:['ip','in']},output:{terminals:['op','on']}},
+ const p=shell(),c={...T(['ip','in','op','on']),powerBoundaries:{input:{terminals:{ip:true,in:true}},output:{terminals:{op:true,on:true}}},
   quantities:{Ui:U('ip','in'),Ii:I('ip'),Uo:U('op','on'),Io:I('op','out')},
-  behavior:{parameters:{eta:{unit:'1',value:0.5}},inputs:{},modes:{on:{equations:[['eq',['mul',['ref','Uo'],['ref','Io']],['mul',['ref','eta'],['mul',['ref','Ui'],['ref','Ii']]]]],constraints:[]},off:{equations:[['eq',['ref','Io'],['num',0,'A']]],constraints:[]}},transitions:{}}};
+  behavior:{parameters:{eta:{unit:'1',value:0.5}},inputs:{},modes:{on:{equations:{powerBalance:['eq',['mul',['ref','Uo'],['ref','Io']],['mul',['ref','eta'],['mul',['ref','Ui'],['ref','Ii']]]]},constraints:{}},off:{equations:{Io:['eq',['ref','Io'],['num',0,'A']]},constraints:{}}},transitions:{}}};
  p.moduleTypes={Converter:c,Two:T(['p','n'])};p.nodes={C:{type:'Converter'},S:{type:'Two'},L:{type:'Two'}};p.initial.C={state:{q:'on',x:{}}};
  for(const [id,a,b] of [['1',['S','p'],['C','ip']],['2',['C','in'],['S','n']],['3',['C','op'],['L','p']],['4',['L','n'],['C','on']]])wire(p,id,a,b);
  const vals=[['S','p',8],['S','n',-8],['C','ip',-8],['C','in',8],['C','op',2],['C','on',-2],['L','p',-2],['L','n',2]];
@@ -20,7 +20,7 @@ function converter(){
  return p
 }
 function three(){
- const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:ts,phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
+ const p=shell(),ts=['A','B','C','N'];p.moduleTypes.Four={...T(ts),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:['A','B','C']}}};p.nodes={S:{type:'Four'},L:{type:'Four'}};
  const u=[[120,0],[-120,-120],[0,120],[0,0]],i=[[3,-2],[-5,-3],[2,5],[0,0]],inj={},voltages={};
  for(let k=0;k<4;k++){const t=ts[k];wire(p,t,['S',t],['L',t]);inj['S'+t]={terminal:['S',t],value:i[k]};inj['L'+t]={terminal:['L',t],value:i[k].map(x=>x===0?0:-x)};if(k<3)for(const n of ['S','L'])voltages[n+t]={ends:[[n,t],[n,'N']],value:u[k]}}
  p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages};return p
@@ -41,10 +41,10 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const y=one(mut(c,p=>p.scenarios.D.injectionsMa.Cip.value=-7000),'D');assert.equal(y.multipoles[C].groups.input.balance,'FAIL');assert.equal(y.compatibility,'FAIL');eq(y.multipoles[C].groups.output.power.activeW,r(-96))
  });
  test('S5B2B-04 strict declarations and orientation',()=>{
-  bad(()=>one(mut(c,p=>p.moduleTypes.Converter.powerBoundaries.input.terminals.push('op')),'D'),/POWER_BOUNDARY_OVERLAP/);
+  bad(()=>one(mut(c,p=>p.moduleTypes.Converter.powerBoundaries.input.terminals.op=true),'D'),/POWER_BOUNDARY_OVERLAP/);
   bad(()=>one(mut(c,p=>delete p.moduleTypes.Converter.powerBoundaries.output),'D'),/POWER_BOUNDARY_COVERAGE/);
   bad(()=>one(mut(c,p=>p.moduleTypes.Converter.quantities.Ui.acCoordinate='rms'),'D'),/AC_COORDINATE/);
-  const reverse=mut(c,p=>{const x=p.scenarios.D.voltages.ip;x.ends.reverse();x.valueV=-x.valueV;p.moduleTypes.Converter.powerBoundaries.input.terminals.reverse()});eq(one(reverse,'D').multipoles,d.multipoles)
+  const reverse=mut(c,p=>{const x=p.scenarios.D.voltages.ip;x.ends.reverse();x.valueV=-x.valueV;p.moduleTypes.Converter.powerBoundaries.input.terminals=Object.fromEntries(Object.entries(p.moduleTypes.Converter.powerBoundaries.input.terminals).reverse())});eq(one(reverse,'D').multipoles,d.multipoles)
  });
  test('S5B2B-05 physical three phase power',()=>{
   eq(Object.keys(b.edges),['["external","A"]','["external","B"]','["external","C"]','["external","N"]']);eq(b.edges[key(['external','N'])].currentA,R(0,0));eq(b.edges[key(['external','A'])].rmsA2,r(19));
@@ -76,7 +76,7 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
  assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('S5B2B-09 independent project transfer',()=>{eq(one(db.readState(reopened,head,'/projects/T'),'T'),b);eq(one(db.readState(reopened,head,'/projects/C'),'D'),d);eq(db.snapshot(src),before)});
  test('S5B2B-10 explicit two-terminal boundary is counted once',()=>{
-  const q=mut(c,p=>{p.moduleTypes.Two.quantities={U:U('p','n'),I:I('p')};p.moduleTypes.Two.powerBoundaries={main:{terminals:['p','n']}};p.scenarios.D.voltages.source={ends:[['S','p'],['S','n']],valueV:24}});
+  const q=mut(c,p=>{p.moduleTypes.Two.quantities={U:U('p','n'),I:I('p')};p.moduleTypes.Two.powerBoundaries={main:{terminals:{p:true,n:true}}};p.scenarios.D.voltages.source={ends:[['S','p'],['S','n']],valueV:24}});
   const v=one(q,'D');assert.equal(v.boundaries[S],undefined);eq(v.multipoles[S].total.activeW,r(-192));
   const no=mut(q,p=>delete p.moduleTypes.Two.powerBoundaries);eq(one(no,'D').boundaries[S].power.activeW,r(-192))
  });

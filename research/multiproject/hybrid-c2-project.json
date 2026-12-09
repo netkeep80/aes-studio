@@ -90,8 +90,8 @@
         },
         "modes": {
           "charge": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -130,7 +130,7 @@
                   ]
                 ]
               ],
-              [
+              "powerBalance": [
                 "eq",
                 [
                   "mul",
@@ -162,9 +162,9 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": [
-              [
+            },
+            "constraints": {
+              "Uin": [
                 "gt",
                 [
                   "ref",
@@ -176,7 +176,7 @@
                   "V"
                 ]
               ],
-              [
+              "Uout": [
                 "gt",
                 [
                   "ref",
@@ -188,11 +188,11 @@
                   "V"
                 ]
               ]
-            ]
+            }
           },
           "protect": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -231,7 +231,7 @@
                   ]
                 ]
               ],
-              [
+              "Iout": [
                 "eq",
                 [
                   "ref",
@@ -243,8 +243,8 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": []
+            },
+            "constraints": {}
           }
         },
         "transitions": {
@@ -612,8 +612,8 @@
         },
         "modes": {
           "open": {
-            "equations": [
-              [
+            "equations": {
+              "I": [
                 "eq",
                 [
                   "ref",
@@ -625,13 +625,13 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": [],
+            },
+            "constraints": {},
             "closedContacts": {}
           },
           "closed": {
-            "equations": [],
-            "constraints": [],
+            "equations": {},
+            "constraints": {},
             "closedContacts": {
               "K": true
             }

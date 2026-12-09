@@ -97,9 +97,9 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  function ac3(){
   const p=fixture(),ts=['u','v','w','zero'],role=['A','B','C','N'],t=p.moduleTypes.Relay;
   p.profiles.three={currentKind:'AC3',description:'Синтетический AC3',source:'synthetic',frequencyHz:50};
-  p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:ts,phaseOrder:ts.slice(0,3)}}};
+  p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:ts.slice(0,3)}}};
   const template=clone(t.behavior.contacts.K);
-  t.terminals={};t.ports={};t.mountAccess={};t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations=[];t.behavior.modes.closed.closedContacts={};
+  t.terminals={};t.ports={};t.mountAccess={};t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations={};t.behavior.modes.closed.closedContacts={};
   p.conductors={};p.scenarios={};const inj={},volts={},paths={},poles=[],defs=[['conductorTypes','Cu4']];
   for(let j=0;j<4;j++){
    const k=role[j],term=ts[j],up='in'+k,down='out'+k,contact='K'+k;

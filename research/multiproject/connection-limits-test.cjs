@@ -13,7 +13,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const x=mut(x=>delete x.moduleTypes.Changeover.contactGroups);assert.deepEqual(run(x).base,r.base);assert.deepEqual(run(x).groups,{})
  });
  test('S4C-02 incompatible and unknown modes',()=>{
-  const x=mut(x=>x.moduleTypes.Changeover.behavior.modes.invalid={equations:[],constraints:[],closedContacts:{NC:true,NO:true}});
+  const x=mut(x=>x.moduleTypes.Changeover.behavior.modes.invalid={equations:{},constraints:{},closedContacts:{NC:true,NO:true}});
   assert.equal(run(x).typeGroups[gp].invalid.verdict,'FAIL');const y=run(x,new Map([...baseChoices,[key(['Q1']),['invalid']]]));assert.equal(y.groups[group('Q1')].verdict,'FAIL');assert.equal(y.groups[group('Q2')].verdict,'PASS');
   const z=run(x,new Map([...baseChoices,[key(['Q1']),['invalid','gap']]]));assert.equal(z.groups[group('Q1')].verdict,'UNKNOWN');assert.equal(z.base.network.worldCount,2);
   const a=mut(x=>x.moduleTypes.Changeover.contactGroups.pole.source=null);assert.equal(run(a).groups[group('Q1')].verdict,'UNKNOWN');assert.deepEqual(run(a).base,r.base);
