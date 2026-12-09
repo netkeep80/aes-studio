@@ -302,6 +302,78 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     print("UI-R2 actual structured catalogue creation with canonical terminal and port keys PASS")
     capture("07-library")
     print("UI-R2 actual library template, cancellation and scoped inclusion PASS")
+    # Actual S5 controls on a small, isolated DC series witness, with dyadic
+    # impedances so the independent current-square oracle is exact.
+    q={"format":before_library["format"],"name":"S5 fault UI witness","profiles":{"dc-test":before_library["profiles"]["dc-test"]},"sources":{"SYN":before_library["sources"]["SYN"]},
+       "moduleTypes":{"T":{"ports":{},"terminals":{"p":{},"n":{}}},"Relay":before_library["moduleTypes"]["Relay"]},"conductorTypes":{"Cu4":before_library["conductorTypes"]["Cu4"]},
+       "cableTypes":{},"nodes":{"S":{"type":"T"},"R":{"type":"Relay"},"L":{"type":"T"}},"connections":{},"separate":{},"cables":{},
+       "conductors":{k:{"type":"Cu4","ends":ends,"lengthM":1} for k,ends in [("S",[["S","p"],["R","a"]]),("L",[["R","b"],["L","p"]]),("N",[["S","n"],["L","n"]])]},
+       "physical":{"places":{},"rails":{},"placements":{},"cableRoutes":{}},
+       "scenarios":{"D":{"profile":"dc-test","topologyComplete":True,"injectionsComplete":True,"injectionsMa":{"/S/p":6000,"/S/n":-6000,"/L/p":-6000,"/L/n":6000},"voltages":{"/~1S~1n/~1S~1p":-48,"/~1L~1n/~1L~1p":-45}}},
+       "initial":{"R":{"state":{"q":"closed","x":{}}}}}
+    frame.locator("#studio-nav-json").click()
+    raw=frame.locator("#studio-edit-text")
+    if not raw.is_visible():raw.locator("..").locator("summary").click()
+    raw.fill(json.dumps(q));frame.locator("#studio-apply-json").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    assert json.loads(document.text_content())==q
+    before_fault=page.locator("#head").input_value()
+    frame.locator("#studio-nav-calculation").click()
+    frame.locator("#studio-scenario").select_option("D")
+    frame.locator('[data-calculation-occurrence="/R"]').select_option("closed")
+    frame.locator("#studio-calculate").click()
+    expect(frame.locator("#studio-calculation-result table")).to_have_count(2)
+    if not frame.locator("#studio-fault-form").is_visible():frame.locator("#studio-fault-panel > summary").click()
+    def f(key):return frame.locator('[data-s5="'+key+'"]')
+    def select_s5(key,value):f(key).select_option(value)
+    def number_s5(key,value):f(key).fill(str(value))
+    def add_s5(key,value=None):
+        if value is not None:select_s5(key+"-key",value)
+        f(key+"-add").click()
+    def bounds_s5(key,value):
+        number_s5(key+"-min",value);number_s5(key+"-max",value)
+    for k,v in [("source-0","/S/p"),("source-1","/S/n"),("target-0","/L/p"),("target-1","/L/n")]:select_s5(k,v)
+    for role,rows in [("A",["/external/S","/contact/R/K","/external/L"]),("N",["/external/N"])]:
+        for i,k in enumerate(rows):add_s5("path-"+role);select_s5("path-"+role+"-"+str(i),k)
+    add_s5("pole");select_s5("pole-0-contact","/contact/R/K");select_s5("pole-0-downstream","/R/b");select_s5("open-mode","open")
+    f("sources-complete").check();select_s5("fault-source","SYN");f("fault-complete").check()
+    bounds_s5("fault-v-0",48);bounds_s5("source-z-0",0.25);bounds_s5("fault-z-0",0)
+    for k in ["/conductorTypes/Cu4","/moduleTypes/Relay/behavior/contacts/K"]:
+        add_s5("fault-model",k);bounds_s5("fault-model:"+k+"-0",0.125);select_s5("fault-model:"+k+"-source","SYN")
+    frame.locator("#studio-fault-run").click()
+    result=frame.locator("#studio-fault-result")
+    expect(result.locator("table")).to_have_count(1)
+    expect(result.locator("tbody td").nth(2)).to_have_text("4096")
+    expect(result.locator("tbody td").nth(3)).to_have_text("4096")
+    assert page.locator("#head").input_value()==before_fault and json.loads(document.text_content())==q
+    select_s5("operation","protection")
+    add_s5("device","Relay");select_s5("device:Relay-source","SYN");number_s5("device:Relay-nominal",10);number_s5("device:Relay-trip",14)
+    add_s5("device:Relay-case","AN");k="device:Relay-case:AN"
+    for label,value in [("capacity",500),("voltage",250),("time",0.125),("energy",1000)]:number_s5(k+"-"+label,value)
+    number_s5(k+"-band-min",10);number_s5(k+"-band-max",500)
+    add_s5("thermal","/conductorTypes/Cu4");k="thermal:/conductorTypes/Cu4"
+    select_s5(k+"-source","SYN");number_s5(k+"-k",100);number_s5(k+"-duration",5)
+    add_s5("condition","AN");number_s5("condition:AN-time",0.25);bounds_s5("condition:AN-voltage",48)
+    frame.locator("#studio-fault-run").click()
+    expect(result.locator("table")).to_have_count(1)
+    expect(result.locator("tr").filter(has_text="Тепловая стойкость").locator("td").last).to_have_text("Соответствует (PASS)")
+    capture("09-protection")
+    select_s5("operation","joint")
+    for k in ["/conductorTypes/Cu4","/moduleTypes/Relay/behavior/contacts/K"]:
+        add_s5("normal-model",k);number_s5("normal-model:"+k+"-0",0.125);select_s5("normal-model:"+k+"-source","SYN")
+    number_s5("budget-A",4);number_s5("trip-factor",1.5)
+    f("candidate-key").fill("Baseline");f("candidate-add").click()
+    select_s5("candidate:Baseline-type","Relay")
+    for k in ["S","L","N"]:
+        add_s5("candidate:Baseline-wire",k);select_s5("candidate:Baseline-wire:"+k+"-type","Cu4")
+    frame.locator("#studio-fault-run").click()
+    expect(result.locator("table")).to_have_count(1)
+    expect(result.locator("tbody td").first).to_have_text("Baseline")
+    expect(result).to_contain_text("Автоматическое применение не выполняется")
+    assert page.locator("#head").input_value()==before_fault and json.loads(document.text_content())==q
+    print("UI-R2 actual structured S5 fault (64 A), thermal and joint alternatives, exact project unchanged PASS")
     assert not errors, errors
     print("S6-A browser /5: list, switch, dirty guard, cancel, commit, save, offline reopen, history PASS")
     browser.close()

@@ -50,3 +50,5 @@
 #studio-library-form fieldset>div{display:flex;align-items:center;gap:6px;min-width:0}#studio-library-form [data-library-new-key]{max-width:180px}#studio-library-form fieldset{min-width:0}#studio-library-form fieldset>fieldset{flex:1 1 270px}#studio-library-form [data-library-remove]{font-size:11px}
 
 #studio-shell td[data-verdict=FAIL]{color:#a12727;background:#fce8e7;font-weight:650}#studio-shell td[data-verdict=PASS]{color:#235e43}#studio-shell td[data-verdict=UNKNOWN]{color:#76571a;background:#fff5da}#studio-calculation-result td,#studio-path-result td,#studio-coordinate-result td{overflow-wrap:anywhere;vertical-align:top}
+
+#studio-fault-form fieldset{margin:8px 0;min-width:0}#studio-fault-form label{display:inline-flex;flex-direction:column;vertical-align:top;gap:3px;margin:4px 8px 4px 0;max-width:100%;font-size:12px}#studio-fault-form label input:not([type=checkbox]){width:125px}#studio-fault-form select{max-width:min(100%,400px)}#studio-fault-form [hidden]{display:none!important}#studio-fault-result pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}#studio-fault-result td{overflow-wrap:anywhere}
