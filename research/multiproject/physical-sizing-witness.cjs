@@ -77,16 +77,13 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
  const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
   const vertices=new Set(ctx.g.vertices.map(key)),w=ctx.world;
   for(const a of [...req.source,...req.receiving])if(!vertices.has(key(a)))fail('PATH_TERMINAL');
-  const conductors=new Map();
-  for(const x of Object.values(inventory.wires))conductors.set(key(x.address),{lengthM:x.lengthM,ends:x.ends});
-  for(const c of Object.values(inventory.cables))for(const x of Object.values(c.cores))conductors.set(key(x.address),{lengthM:c.lengthM,ends:x.ends});
   const paths={},diagnostics={},usedRelations=new Set(),statuses=[];
   function resolve(name,idx){
    let current=key(req.source[idx]);const seen=new Set([current]),segments=[],rows=[];let status='PASS';
    for(const a of req[name]){
     const id=key(a),check=get(result.checks,id);
     if(!own(check.quantities,'current')||!['external','internal','core','internalCore','fixed','binding','contact'].includes(a[0]))fail('PATH_SUBJECT');
-    const wire=conductors.get(id),ref=index.resolve(a),relation=wire?ref.relation:a;
+    const ref=index.resolve(a),wire=ref.subject,lengthM=wire?(ref.cable?ref.cable.lengthM):null,relation=wire?ref.relation:a;
     if(relation!==null){const k=key(relation);if(usedRelations.has(k))fail('DUPLICATE_RELATION');usedRelations.add(k)}
     const edge=relation===null?null:w.edges[key(relation)]??null;
     const def=check.definition,row=params.get(key(def)),condition=row?applicability({profile,when:row.when},profile,check.environment):null;
@@ -103,8 +100,8 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
      status=a[0]==='contact'&&contacts[id]==='OPEN'?'FAIL':status==='FAIL'?'FAIL':'UNKNOWN'
     }
     const value=edge?(mode==='DC'?[edge.currentA[0],0]:edge.currentA):unknown(mode);
-    const segment={address:a,direction:direction??1,currentA:value,...(wire?{lengthM:wire.lengthM,impedancePerM:z}:{impedanceOhm:z})};
-    segments.push(segment);rows.push({address:a,definition:def,relation,direction,ends,lengthM:wire?wire.lengthM:null,
+    const segment={address:a,direction:direction??1,currentA:value,...(wire?{lengthM,impedancePerM:z}:{impedanceOhm:z})};
+    segments.push(segment);rows.push({address:a,definition:def,relation,direction,ends,lengthM,
      impedanceKind:wire?'perM':'lumped',impedance:z,impedanceApplicability:app,impedanceSourceStatus:row?.sourceStatus??'MISSING',currentA:value,availability:edge!==null?'PRESENT':a[0]==='contact'&&contacts[id]==='OPEN'?'OPEN':'UNKNOWN'})
    }
    if(current!==null&&current!==key(req.receiving[idx]))fail('PATH_ENDPOINT');

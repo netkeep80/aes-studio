@@ -54,7 +54,7 @@ function census(q,scenario='D',choices=new Map(),claims=new Map()){
   for(const x of physical){
    const k=key(x.address),check=result.checks[k];assert.ok(check,k);
    eq(check.definition,['conductorTypes',x.type]);eq(index.resolve(x.address).definition,check.definition);
-   if(x.relation!==null&&Object.hasOwn(x,'relation'))eq(index.resolve(x.address).relation,x.relation)
+   eq(index.resolve(x.address).relation,x.ends===null?null:x.address);assert(!Object.hasOwn(x,'relation'))
   }
   ws.push({inventory,result})
  });assert.ok(ws.length);return ws
@@ -75,7 +75,7 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
  test('S5FINAL-02 nested inventory and distinct cable/core rating subjects',()=>{
   const q=decorate(clone(F)),choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),w=census(q,'M2',choices)[0],inv=w.inventory;
   eq(inv.totals.nodes.count,28);eq(inv.totals.cables.count,5);eq(inv.totals.cores.count,12);eq(inv.totals.wires.count,5);
-  eq(inv.cables[key(['cable','C0'])].cores.p.relation,['core','C0','p']);assert.equal(inv.wires[key(['external','WP0'])],undefined);
+  eq(inv.cables[key(['cable','C0'])].cores.p.address,['core','C0','p']);assert.equal(inv.wires[key(['external','WP0'])],undefined);
   eq(current(w,['core','C0','p']).evidence.square,r(1024));eq(current(w,['core','C0','p']).verdict,'PASS');eq(current(w,['cableCore','C0','p']).verdict,'FAIL');
   eq(current(w,['internalCore','X','H','C','p']).evidence.square,r(1024));eq(current(w,['internalCableCore','X','H','C','p']).verdict,'FAIL');
   eq(current(w,['internalCore','X','H','C','s']).evidence.square,null);eq(inv.cables[key(['internalCable','X','H','C'])].cores.s.assignment,'FREE')

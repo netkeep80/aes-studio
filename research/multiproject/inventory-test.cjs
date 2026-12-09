@@ -10,7 +10,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.equal(r.totals.cables.count,5);assert.equal(r.totals.wires.count,5);
   assert.deepEqual(r.totals.nodes,{count:28,roots:10,assemblies:11,leaves:17});
   assert.equal(r.byType.nodes.Pin.count,8);assert.equal(r.byType.cables.DC2.count,3);assert.equal(r.byType.cables.DC3.count,2);assert.equal(r.byType.wires.Cu4.count,5);
-  assert.deepEqual(c(r,'cable','C0').cores.p.relation,['core','C0','p']);assert.equal(c(r,'internalCable','X','H','C').cores.s.assignment,'FREE');
+  assert.deepEqual(c(r,'cable','C0').cores.p.address,['core','C0','p']);assert(!Object.hasOwn(c(r,'cable','C0').cores.p,'relation'));assert.equal(c(r,'internalCable','X','H','C').cores.s.assignment,'FREE');
   assert.equal(w(r,'external','WP0'),undefined);assert.equal(r.procurementComplete,false)
  });
  test('S5A-02 exact known sums and unknown completeness',()=>{

@@ -53,11 +53,14 @@ function project(p){
  return q
 }
 function physicalIndex(p,inv){
- const result=new Map(),relations=new Map(),cableOf=new Map();
- for(const x of Object.values(inv.wires)){result.set(key(x.address),x);relations.set(key(x.address),x)}
- for(const c of Object.values(inv.cables))for(const x of Object.values(c.cores)){
-  result.set(key(x.address),x);cableOf.set(key(x.address),c);
-  if(x.relation!==null)relations.set(key(x.relation),x)
+ function physical(a){
+  const [kind,...rest]=a;
+  if(kind==='external'||kind==='internal')return {subject:get(inv.wires,key(a))};
+  if(kind==='core'||kind==='internalCore'){
+   const cable=get(inv.cables,key([kind==='core'?'cable':'internalCable',...rest.slice(0,-1)]));
+   return {subject:get(cable.cores,rest.at(-1)),cable}
+  }
+  fail('PHYSICAL_SUBJECT')
  }
  function resolve(a){
   const [kind,...rest]=a,local=rest.at(-1),nodePath=rest.slice(0,-1);
@@ -66,17 +69,16 @@ function physicalIndex(p,inv){
    return {definition:kind==='contact'?['moduleTypes',t,'behavior','contacts',local]:['moduleTypes',t,moduleGroups[kind],local],target:a}
   }
   if(['external','internal','core','internalCore'].includes(kind)){
-   const x=result.get(key(a));if(!x)fail('PHYSICAL_SUBJECT');
-   const cable=cableOf.get(key(a));
-   return {definition:['conductorTypes',x.type],target:cable?cable.address:a,relation:own(x,'relation')?x.relation:a,cable}
+   const {subject:x,cable}=physical(a);
+   return {definition:['conductorTypes',x.type],target:cable?cable.address:a,relation:x.ends===null?null:a,cable,subject:x}
   }
   if(['cableCore','internalCableCore','cablePair','internalCablePair'].includes(kind)){
    const pair=kind.endsWith('Pair'),internal=kind.startsWith('internal'),ca=[internal?'internalCable':'cable',...rest.slice(0,pair?-2:-1)],c=get(inv.cables,key(ca));
-   return {definition:['cableTypes',c.type],target:ca,cable:c,relation:pair?null:get(c.cores,local).relation}
+   return {definition:['cableTypes',c.type],target:ca,cable:c,relation:pair||get(c.cores,local).ends===null?null:get(c.cores,local).address}
   }
   fail('PHYSICAL_SUBJECT')
  }
- return {resolve,relations}
+ return {resolve,physical}
 }
 function edgeEvidence(mode,world,relation){
  if(relation===null||!own(world.edges,key(relation)))return unknown(mode);
@@ -105,7 +107,7 @@ function terminalEvidence(ctx,address,old,incident){
 function terminalSection(p,physical,index,a,env){
  const attach=get(physical.base.attachments,key(a.slice(1)));
  // Physical section comes from a single unambiguous attached conductor.
- const relation=attach.minEnds===1&&attach.maxEnds===1?index.relations.get(key(attach.known[0])):null;
+ const relation=attach.minEnds===1&&attach.maxEnds===1?index.physical(attach.known[0]).subject:null;
  const section=relation?get(p.conductorTypes,relation.type).sectionMm2:null;
  if(env.sectionMm2!=null&&section!==null&&env.sectionMm2!==section)fail('SECTION_CONFLICT');
  return section
@@ -174,7 +176,7 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
   for(const cable of Object.values(inv.cables)){
    let min=0,max=0;
    for(const core of Object.values(cable.cores)){
-    const ev=edgeEvidence(mode,world,core.relation),x=rational(ev.square);
+    const ev=edgeEvidence(mode,world,core.ends===null?null:core.address),x=rational(ev.square);
     if(x!==null&&cmp(x,zero)>0n){min++;max++}
     else if(ev.kind!=='exact'||x===null)max++
    }

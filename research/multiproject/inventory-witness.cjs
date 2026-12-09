@@ -16,19 +16,19 @@ function deriveInventory(p,physical){
   for(const [k,v] of sorted(t.parts||{}))walk([...a,k],v.type)
  }
  for(const [id,n] of sorted(p.nodes))walk([id],n.type);
- function core(address,type,ends,relation){
-  return {address,type,assignment:ends===null?'FREE':ends.some(e=>e===null)?'INCOMPLETE':'ASSIGNED',ends,relation};
+ function core(address,type,ends){
+  return {address,type,assignment:ends===null?'FREE':ends.some(e=>e===null)?'INCOMPLETE':'ASSIGNED',ends};
  }
  for(const [id,w] of sorted(p.conductors))put(wires,['external',id],{type:w.type,lengthM:w.lengthM??null,ends:w.ends})
  for(const [id,c] of sorted(p.cables)){
   const ct=get(p.cableTypes,c.type),cores=Object.fromEntries(sorted(ct.cores).map(([k,t])=>{
    const address=['core',id,k],a=own(c.assignments,k)?c.assignments[k]:null;
-   return [k,core(address,t.type,a?a.ends:null,a?address:null)]
+   return [k,core(address,t.type,a?a.ends:null)]
   }));
   put(cables,['cable',id],{type:c.type,lengthM:c.lengthM,cores})
  }
  for(const c of Object.values(physical.internalCables)){
-  const ct=get(p.cableTypes,c.type),cores=Object.fromEntries(sorted(c.cores).map(([k,v])=>[k,core(v.address,get(ct.cores,k).type,v.ends,v.ends===null?null:v.address)]));
+  const ct=get(p.cableTypes,c.type),cores=Object.fromEntries(sorted(c.cores).map(([k,v])=>[k,core(v.address,get(ct.cores,k).type,v.ends)]));
   put(cables,c.address,{type:c.type,lengthM:c.lengthM,cores})
  }
  for(const w of Object.values(physical.internalWires)){
