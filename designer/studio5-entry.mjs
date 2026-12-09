@@ -898,8 +898,8 @@ export async function main(db,mount){
     const label=x.address.slice(1).join(' / ');
     if(box.width>=20&&box.height>=15){
      const font=Math.min(12,Math.max(7,box.width/(label.length*.65+1)),box.height/3);
-     g.append(svg('text',{x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20),'text-anchor':'middle','font-size':font,'font-weight':650,fill:'#263633','pointer-events':'none'},label));
-     if(x.type&&box.height>=32&&box.width>=24){const n=Math.max(1,Math.floor((box.width-6)/5.5));g.append(svg('text',{x:box.x+box.width/2,y:box.y+Math.min(box.height-5,33),'text-anchor':'middle','font-size':9,fill:'#536763','pointer-events':'none'},x.type.length>n?x.type.slice(0,n-1)+'…':x.type))}
+     g.append(svg('text',{'data-board-node-label':'true',x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20),'text-anchor':'middle','font-size':font,'font-weight':650,fill:'#263633','pointer-events':'none'},label));
+     if(x.type&&box.height>=32&&box.width>=24){const n=Math.max(1,Math.floor((box.width-6)/5.5));g.append(svg('text',{'data-board-node-type':'true',x:box.x+box.width/2,y:box.y+Math.min(box.height-5,33),'text-anchor':'middle','font-size':9,fill:'#536763','pointer-events':'none'},x.type.length>n?x.type.slice(0,n-1)+'…':x.type))}
     }
     boardSvg.append(g);
     if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){
