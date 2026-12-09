@@ -290,3 +290,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-network.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4g-B1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-detail-network-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-detail-network-browser.py"
