@@ -60,7 +60,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     def parsed(): return [[int(v.strip()) for v in line.split(",")] for line in points.input_value().splitlines()]
     def fill(pts): points.fill("\n".join(",".join(str(v) for v in pt) for pt in pts))
     auto.click();assert parsed()==[[10,11,10],[40,11,10]] and head()==before and project()==p
-    apply.click();expect(status).to_contain_text("Сохранено");assert head()==before
+    apply.click();expect(status).to_contain_text("Сохранено");assert head()==before and project()==p
+    expect(wire).to_have_value("")
+    wire.select_option("W")
     manual=[[10,11,10],[10,5,10],[40,5,10],[40,11,10]]
     fill(manual);apply.click();expect(page.locator("#tx-preview")).to_be_visible()
     page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено");assert head()==before and project()==p
