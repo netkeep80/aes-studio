@@ -102,8 +102,8 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  const x=rational(evidence.square);if(x!==null&&cmp(x,zero)<0n)fail('NEGATIVE_SQUARE');
  if(!supportsQuantity(d.kind,quantity))fail('QUANTITY');
  // The strict row validator admits the original document directly.
- validateRows(p,d.rows,d.kind,d.cores,true);
  for(const [,r] of dict(d.rows)){
+  shape(r,['quantity','unit','max','profile','source','when','basis']);dict(r.when);
   const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
   provenance(p,r.source);
   if(own(r.when,'sectionMm2')){
@@ -111,6 +111,7 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
    range(r.when.sectionMm2)
   }
  }
+ validateRows(p,d.rows,d.kind,d.cores,true);
  const rows=Object.fromEntries(dict(d.rows).filter(([,r])=>r.quantity===quantity).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,r])=>{
   const s=provenance(p,r.source);
   // This map is an independent caller-supplied admission of a precise extracted maximum.

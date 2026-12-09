@@ -112,8 +112,10 @@ function prepare(m,runtime={}){
   fields(s,['profile','topologyComplete','injectionsComplete',ac?'injectionsA':'injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages',...(internal?['internalCableVoltages']:[])]:typed?['cableConditions','cableVoltages']:[]);
   if(s.profile!==null)get(m.profiles,s.profile);if(typeof s.topologyComplete!=='boolean'||typeof s.injectionsComplete!=='boolean')fail('BOOLEAN');
   const inj=new Map(),vs=ac?{}:s.voltages;
-  for(const [id,v] of dict(ac?s.injectionsA:s.injectionsMa)){const k=terminal(addressSegments(id));if(!ac)inj.set(k,v===null?null:int(v))}
-  for(const [id,v] of dict(s.voltages)){pairSegments(id).forEach(terminal);if(!ac&&v!==null)num(v)}
+  if(!ac){
+   for(const [id,v] of dict(s.injectionsMa))inj.set(terminal(addressSegments(id)),v===null?null:int(v));
+   for(const [id,v] of dict(s.voltages)){pairSegments(id).forEach(terminal);if(v!==null)num(v)}
+  } // AC observations are admitted once by the electrical evidence evaluator.
   modes.set(id,{s,inj,vs,ac})
  }
  // One admitted topology and scenario set, evaluated without reconstructing the graph.
