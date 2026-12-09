@@ -180,5 +180,11 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    eq(direct.admitProject(q),true);direct.physicalView(q);direct.globalPhysicalNetwork(q,'board');direct.detailedPhysicalNetwork(q,'board')
   }finally{core.validatedPhysical=orig;require.cache[gatePath]=loaded}
  });
- assert.equal(n,13);console.log('S6-B and KVM native subject gate 13/13 PASS')
+ test('KVM inventory items without unused native aggregation',()=>{
+  const {validatedPhysical}=require('../research/multiproject/physical-rating-witness.cjs'),{deriveInventory}=require('../research/multiproject/inventory-witness.cjs'),{validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
+  const actual=validatedPhysical(p).inventory,full=deriveInventory(p,validateElectrical(p,true).base.base);
+  eq(Object.keys(actual),['nodes','cables','wires']);for(const k of Object.keys(actual))eq(actual[k],full[k]);
+  assert(full.totals&&full.byType);eq(key(p),before)
+ });
+ assert.equal(n,14);console.log('S6-B and KVM native subject gate 14/14 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

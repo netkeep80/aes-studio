@@ -46,6 +46,7 @@ function bundle(platform,version){
   const boundary=Math.min(...[native,guard,source.length].filter(x=>x>=0));
   const body=source.slice(0,boundary);
   assert.match(body,/module\.exports\s*=/);
+  if(id.endsWith('/inventory-witness.cjs'))assert.ok(!/\b(?:deriveInventory|totals|grouped|byType)\b/.test(body),'Native inventory aggregation in browser subject');
   factories.push([id,body])
  }
  assert.ok(factories.every(([,s])=>!s.includes('digestSha256')&&!s.includes('NATIVE_RESEARCH_ONLY')),'Native computation in browser subject');
