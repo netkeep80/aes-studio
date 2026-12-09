@@ -18,6 +18,7 @@ function admittedPhysical(project){
  return physical
 }
 function admitProject(project){admittedPhysical(project);return true}
+function inventoryView(project){const {inventory,markingChoices}=admittedPhysical(project);return {inventory,markingChoices}}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const {geometry:g,markingChoices}=validatedPhysical(project);
@@ -738,7 +739,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,inventoryView,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

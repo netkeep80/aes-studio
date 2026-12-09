@@ -39,12 +39,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     menu=frame.locator("#studio-view")
     expect(menu).to_have_value("scheme")
     expect(frame.locator("#studio-scheme")).to_be_visible()
-    for panel in ("#studio-physical","#studio-global","#studio-project-panel","#studio-json-panel"):
+    for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-project-panel","#studio-json-panel"):
         expect(frame.locator(panel)).to_be_hidden()
     assert frame.locator("#studio-top").evaluate("e => getComputedStyle(e).position") in ("sticky","static")
     assert frame.locator("#studio-shell").evaluate("e => e.scrollWidth <= document.documentElement.clientWidth + 1")
     assert frame.locator("#studio-diagram-host").evaluate("e => getComputedStyle(e).overflowX === 'auto' && getComputedStyle(e).overflowY === 'auto'")
+    expect(frame.locator("#studio-nav-scheme")).to_have_attribute("aria-pressed","true")
+    expect(frame.locator("#studio-scheme-inspector")).to_be_visible()
+    graphic=frame.locator("#studio-diagram")
+    before=graphic.get_attribute("viewBox")
+    frame.locator("#studio-electrical-canvas-out").click()
+    expect(frame.locator("#studio-electrical-canvas-percent")).to_have_text("83%")
+    assert graphic.get_attribute("viewBox")==before
+    frame.locator("#studio-electrical-canvas-actual").click()
     capture("01-electrical")
+    frame.locator("#studio-nav-inventory").click()
+    expect(frame.locator("#studio-inventory-panel")).to_be_visible()
+    expect(frame.locator("#studio-inventory-table table")).to_have_count(4)
+    expect(frame.locator("#studio-inventory-table [data-inventory-address]")).not_to_have_count(0)
+    capture("06-inventory")
+    assert page.locator("#head").input_value()==initial
+    print("UI-R2 actual sidebar, zoom without geometry changes and addressable inventory PASS")
     frame.locator("#studio-view").select_option("network")
     expect(frame.locator("#studio-global")).to_be_visible()
     expect(frame.locator("#studio-scheme")).to_be_hidden()
@@ -64,7 +79,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-document")).to_contain_text('"lengthM": 12')
     assert page.locator("#head").input_value() == initial
     # S6-C4b: actual SVG and explicit unknowns, no transaction.
-    frame.locator("#studio-view").select_option("physical")
+    frame.locator('[data-studio-board-nav="DB"]').click()
     expect(frame.locator("#studio-board")).to_have_value("DB")
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
