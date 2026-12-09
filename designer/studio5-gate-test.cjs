@@ -94,5 +94,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
   eq(db.readState(historical,g.head),root);eq(key(p),before)
  });
- assert.equal(n,8);console.log('S6-B native subject gate 8/8 PASS')
+ assert.equal(n,9);console.log('S6-B and KVM native subject gate 9/9 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
