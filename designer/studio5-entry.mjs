@@ -469,7 +469,7 @@ export async function main(db,mount){
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
   if(busy)return;
-  busy=true;controls();
+  busy=true;status.textContent='Выполняется операция…';controls();
   try{
    const result=await operation();
    const next=await readProjects(db);

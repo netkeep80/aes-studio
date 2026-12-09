@@ -19,9 +19,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     def head():
         return page.locator("#head").input_value()
     def confirm():
+        previous=head()
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         page.locator("#tx-confirm").click()
+        expect(page.locator("#head")).not_to_have_value(previous,timeout=20000)
         expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+        expect(page.locator("#tx-preview")).not_to_be_visible()
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
@@ -63,7 +66,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert head()==start and project()==p
     apply.click();confirm()
     p["physical"]["places"]["B"]={"kind":"building","sizeUm":[1000000]*3}
-    assert project()==p
+    assert project()==p, (project(),p,frame.locator('#studio-status').text_content())
     prepare("room","R","B","0,0,0","900000,900000,900000")
     apply.click();confirm()
     p["physical"]["places"]["R"]={"kind":"room","parent":"B","originUm":[0]*3,"sizeUm":[900000]*3}
@@ -73,7 +76,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     prepare("rail","R1","DB","10000,30000,20000","105000")
     apply.click();confirm()
     p["physical"]["rails"]["R1"]={"place":"DB","originUm":[10000,30000,20000],"lengthUm":105000}
-    assert project()==p
+    assert project()==p, (project(),p,frame.locator('#studio-status').text_content())
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     print("S6C4DA-B01 empty project hierarchy, cancellation and SVG PASS")
     mode.select_option("edit");kind.select_option("board");existing.select_option("DB")
@@ -86,7 +89,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     size.fill("450000,350000,200000")
     apply.click();confirm()
     p["physical"]["places"]["DB"]["sizeUm"]=[450000,350000,200000]
-    assert project()==p
+    assert project()==p, (project(),p,frame.locator('#studio-status').text_content())
     expect(frame.locator("#studio-board-info")).to_contain_text("450000 × 350000 × 200000")
     before=head()
     existing.select_option("DB")
