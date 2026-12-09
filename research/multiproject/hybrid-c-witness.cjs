@@ -3,7 +3,7 @@
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
 const {admitB,contactOccurrences}=require('./hybrid-b-witness.cjs'),{run}=require('./characteristics-witness.cjs');
 const {clone,passiveProject,get,own,fail}=require('./hybrid-witness.cjs'),F=(require.main===module?require('./hybrid-c-project.json'):null);
-const key=JSON.stringify,put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
+const key=JSON.stringify;
 const sort=xs=>[...xs].sort(),verdict=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 const exact=xs=>xs.every(x=>x===xs[0])?xs[0]:null;
 // An explicit, complete set of candidate modes per occurrence. Unspecified
@@ -48,7 +48,7 @@ function evaluate(p,scenario,choices=new Map(),onEvidence=null){
 const A=key(['A','K']),B=key(['B','K']),CA=key(['contact','A','K','K']),CB=key(['contact','B','K','K']),F0=key(['fixed','P','M','F0']);
 const choices=(a,b)=>new Map([[A,a],[B,b]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
-module.exports={worlds,evaluate};
+module.exports={worlds,conditional,evaluate};
 if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('C1-01 passive composition',()=>{const r=evaluate(p,'M1',choices(['closed'],['closed']));assert.equal(r.worldCount,1);assert.equal(r.relations.Switch.verdict,'PASS');assert.equal(r.separation.Switch,'FAIL');assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CA));assert.ok(r.relations.Switch.commonRelations.some(x=>key(x)===CB));assert.equal(r.checks[F0].current.valueMa,'32000');assert.equal(r.checks[F0].current.verdict,'FAIL');assert.equal(r.completeElectricalAssessment,false);const base=run(require('./characteristics-project.json'));for(const [k,v] of Object.entries(base.checks))assert.deepEqual(r.worlds[0].checks[k],v)});

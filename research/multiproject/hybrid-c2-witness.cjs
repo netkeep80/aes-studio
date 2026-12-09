@@ -1,8 +1,8 @@
 'use strict';
 // Finite DC evidence witness. Does not solve equations or assert existence.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {admitB}=require('./hybrid-b-witness.cjs'),{worlds,conditional}=require('./hybrid-c-witness.cjs');
-const {clone,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=require('./hybrid-c2-project.json');
+const {admitB,contactOccurrences}=require('./hybrid-b-witness.cjs'),{worlds,conditional}=require('./hybrid-c-witness.cjs');
+const {clone,passiveProject,dict,get,own,fail}=require('./hybrid-witness.cjs'),F=require('./hybrid-c2-project.json');
 const {pairKey,pairSegments}=require('./identity.cjs');
 const key=JSON.stringify;
 const {rat,binary,zero,neg,add,sub,mul,div,cmp,serial,evalExpr,relation}=require('./hybrid-arithmetic.cjs');
@@ -33,10 +33,10 @@ const conjunct=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')
 const consensus=xs=>xs.every(x=>x==='PASS')?'PASS':xs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN';
 function definition(p,path){let n=get(p.nodes,path[0]),t=get(p.moduleTypes,n.type);for(const k of path.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);return t}
 function evaluateC2(p,scenario,choices=new Map()){
- const occ=admitB(p),s=get(p.scenarios,scenario);
+ const occ=admitB(p),base=passiveProject(p),s=get(p.scenarios,scenario);
  if(s.profile===null||get(p.profiles,s.profile).currentKind!=='DC')fail('DC_PROFILE');
  const v=voltageEvidence(s),results=worlds(occ,choices).map(assignment=>{
-  let evidence;const network=conditional(p,assignment,scenario,e=>{evidence=e});const instances=Object.create(null),all=[];
+  let evidence;const network=conditional(base,contactOccurrences(occ,assignment),assignment,scenario,e=>{evidence=e});const instances=Object.create(null),all=[];
   for(const [k,q] of assignment){const o=occ.get(k),path=JSON.parse(k),t=definition(p,path),mode=get(o.m.b.modes,q),env=Object.create(null),quantities=Object.create(null);
    for(const [name,value] of [...dict(o.m.params),...dict(o.state.x)])env[name]=binary(value);
    for(const [name,d] of dict(t.quantities||{})){
