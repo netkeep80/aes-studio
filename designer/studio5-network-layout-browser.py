@@ -43,6 +43,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     busId.fill("BUS-1");members=['/core/C0/p','/external/W'];busMembers.select_option(members)
     frame.locator("#studio-detail-bus-apply").click();expect(svg.locator('[data-detail-bus="BUS-1"]')).to_have_count(1)
     expect(svg.locator('[data-bus-selected="true"]')).to_have_count(2)
+    corridor=svg.locator('[data-detail-bus="BUS-1"]')
+    cx,cy,cw,ch=[int(corridor.get_attribute(k)) for k in ("x","y","width","height")]
+    tracks=set()
+    for line in svg.locator('[data-bus-selected="true"]').all():
+        points=[tuple(map(int,q.split(","))) for q in line.get_attribute("points").split()]
+        track=[a[1] for a,b in zip(points,points[1:]) if a[0]==cx+10 and b[0]==cx+cw-10 and a[1]==b[1] and cy<a[1]<cy+ch]
+        assert len(track)==1
+        tracks.add(track[0])
+    assert len(tracks)==2
     assert project()==p and head()==before
     save=frame.locator("#studio-detail-save");save.click();expect(page.locator("#tx-preview")).to_be_visible()
     page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")

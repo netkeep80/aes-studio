@@ -816,10 +816,16 @@ export async function main(db,mount){
   detailWire.replaceChildren(option('','—'),...model.conductors.map(w=>option(globalKey(w.address))));
   if(model.terminals.some(t=>globalKey(t.address)===previousTerminal))detailTerminal.value=previousTerminal;
   if(model.conductors.some(w=>globalKey(w.address)===previousWire))detailWire.value=previousWire;
-  const width=model.width+(model.buses.length?260:0),height=Math.max(model.height,model.buses.length*50+50);
+  const width=model.width,height=model.height;
   detailSvg.setAttribute('viewBox','0 0 '+width+' '+height);detailSvg.setAttribute('width',width);detailSvg.setAttribute('height',height);
   const selectItem=(el,value,other)=>{if(el.disabled)return;el.value=value;other.value='';busSelect.value='';detailSelection()};
   function activate(n,fn){n.style.cursor='pointer';n.onclick=fn;n.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}}}
+  for(const b of model.buses){
+   const {x,y,width,height}=b.corridor,strip=svg('rect',{'data-detail-bus':b.id,x,y,width,height,rx:4,fill:'#f1f5f9',stroke:'#64748b','stroke-dasharray':'5 3',tabindex:0,role:'button','aria-label':'Визуальная шина '+b.id});
+   activate(strip,()=>{if(busSelect.disabled)return;busSelect.value=b.id;chooseBus()});
+   strip.append(svg('title',{},b.id+' · '+b.members.map(w=>globalKey(w.address)).join('; ')));
+   detailSvg.append(strip,svg('text',{x,y:y-8,fill:'#334155','font-size':11,'pointer-events':'none'},short(b.id)+' · '+b.members.length))
+  }
   for(const w of model.conductors){
    if(!w.points)continue;
    const id=globalKey(w.address),points=w.points.map(q=>q.join(',')).join(' '),color=w.marking?gate.markingPalette[w.marking.color][1]:'#2563eb';
@@ -840,11 +846,6 @@ export async function main(db,mount){
     const dot=svg('circle',{'data-detail-terminal':id,cx:t.x,cy:t.y,r:3,fill:t.pointKnown?'#475569':'#f59e0b',stroke:'#334155',tabindex:0,role:'button','aria-label':id});
     activate(dot,()=>selectItem(detailTerminal,id,detailWire));dot.append(svg('title',{},id));detailSvg.append(dot)
    }
-  }
-  if(model.buses.length)detailSvg.append(svg('text',{x:model.width+10,y:15,fill:'#475569','font-size':11},'Визуальные шины (не контакты)'));
-  for(const [i,b] of model.buses.entries()){
-   const x=model.width+10,y=28+50*i,strip=svg('rect',{'data-detail-bus':b.id,x,y,width:238,height:38,rx:4,fill:'#f1f5f9',stroke:'#64748b','stroke-dasharray':'5 3',tabindex:0,role:'button','aria-label':'Визуальная шина '+b.id});
-   activate(strip,()=>{if(busSelect.disabled)return;busSelect.value=b.id;chooseBus()});strip.append(svg('title',{},b.id+' · '+b.members.map(w=>globalKey(w.address)).join('; ')));detailSvg.append(strip,svg('text',{x:x+8,y:y+14,fill:'#334155','font-size':11,'pointer-events':'none'},short(b.id)),svg('text',{x:x+8,y:y+29,fill:'#334155','font-size':10,'pointer-events':'none'},b.members.length+' проводников · не контакт'))
   }
   detailSelection()
  }

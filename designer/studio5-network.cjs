@@ -99,6 +99,16 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(ortho.overlapCard(boxes[i],boxes[j],12))throw Error('NETWORK_OVERLAP');
  let far=right,low=bottom;
  const toPoint=t=>({x:t.x,y:t.y}),clear=path=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,boxes);
+ const groups=visualBuses(subjects,buses),tracks=new Map();
+ // The bus corridor is outside all occurrence rectangles. Each conductor
+ // traverses its own parallel track; the corridor is not a graph vertex.
+ let busY=bottom+32;
+ for(const b of groups){
+  const x=right+24,height=20+12*b.members.length;
+  b.corridor={x,y:busY,width:120,height};
+  for(const [i,w] of b.members.entries())tracks.set(key(w.address),{a:{x:x+10,y:busY+14+12*i},b:{x:x+110,y:busY+14+12*i}});
+  busY+=height+36;far=Math.max(far,x+120);low=Math.max(low,busY-36)
+ }
  const conductors=subjects.map((s,i)=>{
   const ends=(s.ends??[null,null]).map(a=>a===null?null:ports.get(key(a)));
   if(ends.some(x=>x===undefined))throw Error('NETWORK_TERMINAL_REFERENCE');
@@ -107,7 +117,12 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
   if(a&&b){
    const u=toPoint(a),v=toPoint(b),lane=right+24+12*i;
    let path;
-   if(a===b){
+   const track=tracks.get(key(s.address));
+   if(track){
+    const left=ortho.orthogonalRoute({...u,dx:1,dy:0},{...track.a,dx:-1,dy:0},boxes,null,i),rightPath=ortho.orthogonalRoute({...track.b,dx:1,dy:0},{...v,dx:1,dy:0},boxes,null,i);
+    if(!left.length||!rightPath.length)throw Error('NETWORK_NO_ROUTE '+key(s.address));
+    path=[...left, ...rightPath];
+   }else if(a===b){
     // A real repeated endpoint, not an invented second terminal.
     path=[u,{x:u.x+8,y:u.y},{x:u.x+8,y:u.y+5},{x:u.x,y:u.y+5},u]
    }else{
@@ -124,9 +139,9 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
   for(const q of points??[]){far=Math.max(far,q[0]);low=Math.max(low,q[1])}
   return {...s,points,stub}
  });
- return {scale,cards,terminals:[...ports.values()].sort((a,b)=>cmp(key(a.address),key(b.address))),conductors,buses:visualBuses(conductors,buses),total:subjects.length,width:Math.max(520,far+30,right+120),height:Math.max(100,low+16),electricalContraction:false}
+ return {scale,cards,terminals:[...ports.values()].sort((a,b)=>cmp(key(a.address),key(b.address))),conductors,buses:groups,total:subjects.length,width:Math.max(520,far+30,right+120),height:Math.max(100,low+16),electricalContraction:false}
 }
-// A bus is a presentation-only index of distinct complete physical subjects.
+// A bus is a presentation-only grouping of distinct complete physical subjects.
 // It never has a terminal, electrical edge, current, or shared conducting segment.
 function visualBuses(conductors,buses){
  if(!(buses instanceof Map)||buses.size>256)throw Error('NETWORK_BUSES');
