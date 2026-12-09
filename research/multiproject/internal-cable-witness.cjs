@@ -52,7 +52,6 @@ function admitInternal(p,context){
  return {internalCables:Object.fromEntries(runtime.internalCables),internalWires:Object.fromEntries(wires)}
 }
 module.exports={admitInternal};
-// NATIVE_RESEARCH_ONLY
 const {access,externalAssessment,observation}=require('./mounting-witness.cjs');
 const {evaluate}=require('./hybrid-c-witness.cjs');
 function report(p,scenario,choices=new Map(),onEvidence=null,context={}){

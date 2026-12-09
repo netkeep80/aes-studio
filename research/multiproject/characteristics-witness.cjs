@@ -92,7 +92,6 @@ function admitCharacteristics(m,runtime){
  return {cable:admittedCable,subjects,data}
 }
 module.exports={admitCharacteristics,validateRows,supportsQuantity};
-// NATIVE_RESEARCH_ONLY
 const {analyzeCable}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 function applicability(r,profile,env,extraStates=[]){
  const states=[profile===null?null:profile===r.profile,...extraStates],w=r.when;
@@ -150,8 +149,10 @@ function prepareCharacteristics(m,runtime={}){
  return {relations:base.relations,separation:base.separation,reverse:base.reverse,portConnectivity:base.portConnectivity,balances:base.balances,lengths:base.lengths,conductorLengths:base.conductorLengths,checks,checked:verdicts.includes('FAIL')?'FAIL':verdicts.length&&verdicts.every(v=>v==='PASS')&&base.balances.every(v=>v==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'declared-physical-characteristics'}
  }
 }
+Object.assign(module.exports,{prepareCharacteristics,check,applicability,limitVerdict,limitConjunction});
+// NATIVE_RESEARCH_ONLY
 function run(m,mode='M1',onEvidence=null,runtime={}){const analyze=prepareCharacteristics(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
-Object.assign(module.exports,{run,prepareCharacteristics,check,applicability,limitVerdict,limitConjunction});
+Object.assign(module.exports,{run});
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./characteristics-project.json');
  const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs'),{report}=require('./cable-witness.cjs'),old=require('./port-project.json');

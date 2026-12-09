@@ -26,7 +26,6 @@ function validateGroups(p){
  }
 }
 module.exports={validateGroups};
-// NATIVE_RESEARCH_ONLY
 const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
 const key=JSON.stringify,sort=xs=>[...xs].sort();

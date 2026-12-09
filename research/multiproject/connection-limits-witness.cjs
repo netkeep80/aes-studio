@@ -60,7 +60,6 @@ function admitConnectionStructure(p,runtime){
  return {base,attachments:attachmentReport(p,types,base)}
 }
 module.exports={admitConnectionStructure};
-// NATIVE_RESEARCH_ONLY
 const {report:reportB}=require('./internal-cable-witness.cjs');
 function groupStatus(g,closed){
  const count=Object.keys(g.members).filter(k=>own(closed,k)).length;

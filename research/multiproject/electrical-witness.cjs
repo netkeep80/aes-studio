@@ -46,7 +46,6 @@ function admitElectricalStructure(p){
  return physical
 }
 module.exports={admitElectricalStructure};
-// NATIVE_RESEARCH_ONLY
 const {binary,rat,zero}=require('./hybrid-arithmetic.cjs');
 function evidence(p,s,vertices){
  const inj=new Map(),volt=new Map(),exact=v=>v===null?null:binary(v);
@@ -65,10 +64,6 @@ function prepare(p,scenario,choices,documentRatings){
  const vertices=new Set(graphs[0].g.vertices.map(key)),ev=new Map(dict(p.scenarios).map(([k,v])=>[k,evidence(p,v,vertices)]));
  return {physical,graphs,vertices,ev}
 }
-function validateElectrical(p,documentRatings=false){
- return prepare(p,null,new Map(),documentRatings).physical
-}
-Object.assign(module.exports,{validateElectrical});
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {dcExact,phasorExact}=require('./power-witness.cjs');
 const {occurrenceTypes}=require('./identity.cjs'),{neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs'),{multiPower,modeLaws,obliquePower,obliqueNorm}=require('./multipole-witness.cjs');
@@ -137,3 +132,9 @@ function analyze(p,scenario,choices=new Map(),onEvidence=null,documentRatings=fa
  return {profile:s.profile,mode:e.mode,...(ac3?{basis:'1,omega; omega=(-1+j*sqrt(3))/2'}:{}),frequencyHz:dc?null:get(p.profiles,s.profile).frequencyHz,worlds,compatibility:x.every(v=>v==='FAIL')?'FAIL':'UNKNOWN',completeElectricalAssessment:false}
 }
 Object.assign(module.exports,{analyze});
+// NATIVE_RESEARCH_ONLY
+function validateElectrical(p,documentRatings=false){
+ return prepare(p,null,new Map(),documentRatings).physical
+}
+Object.assign(module.exports,{validateElectrical});
+

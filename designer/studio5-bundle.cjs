@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
  'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
  'mounting-witness','hybrid-witness','characteristics-witness','cable-witness',
- 'integrated-witness','characteristic-evidence','inventory-witness','hybrid-arithmetic','definition-closure','multipole-witness'
+ 'integrated-witness','characteristic-evidence','inventory-witness','hybrid-arithmetic','definition-closure','multipole-witness','bridge-currents','power-witness','hybrid-c-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];
 const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
@@ -48,8 +48,8 @@ function bundle(platform,version){
   assert.match(body,/module\.exports\s*=/);
   if(id.endsWith('/inventory-witness.cjs'))assert.ok(!/\bderiveInventory\b/.test(body),'Native inventory report wrapper in browser subject');
   if(id.endsWith('/physical-rating-witness.cjs'))assert.ok(!/\binventorySummary\b/.test(body),'Inventory aggregation in structural admission');
-  if(id.endsWith('/hybrid-arithmetic.cjs'))assert.ok(!/\b(?:evalExpr|relation|exactEnv)\b/.test(body),'Unneeded mode arithmetic in inventory-only browser subject');
-  if(/\/(?:integrated|cable|characteristics|internal-cable|connection-limits|electrical)-witness\.cjs$/.test(id))assert.ok(!/\b(?:analyzeGraph|prepareCable|prepareCharacteristics|bridgeCurrents|worlds|groupStatus|validateElectrical)\b/.test(body),'Native report calculation in browser '+id);
+  if(id.endsWith('/hybrid-arithmetic.cjs'))assert.ok(!/\bexactEnv\b/.test(body),'Native arithmetic adapter in browser subject');
+  if(id.endsWith('/physical-rating-witness.cjs'))assert.ok(!/\b(?:assessProject|analyze|inventorySummary)\s*\(/.test(body.slice(body.indexOf('function validatedPhysical('),body.indexOf('function validatedGeometry('))),'Mode calculation in structural admission');
   if(/\/(?:integrated|cable)-witness\.cjs$/.test(id))assert.ok(!/\b(?:typedCables|ratingRows|currentLimits|insulationLimits|cableConditions|researchGraphProfile)\b/.test(body),'Historical scalar or inline cable profile in browser '+id);
   factories.push([id,body])
  }

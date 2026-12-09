@@ -13,7 +13,6 @@ function binary(v){
 const add=(a,b)=>rat(a.n*b.d+b.n*a.d,a.d*b.d);
 const serial=a=>a===null?null:{n:String(a.n),d:String(a.d)};
 module.exports={rat,binary,zero,add,serial};
-// NATIVE_RESEARCH_ONLY
 const own=(o,k)=>Object.hasOwn(o,k);
 const neg=a=>rat(-a.n,a.d),sub=(a,b)=>add(a,neg(b)),mul=(a,b)=>rat(a.n*b.n,a.d*b.d),div=(a,b)=>rat(a.n*b.d,a.d*b.n),cmp=(a,b)=>a.n*b.d-b.n*a.d;
 function evalExpr(e,env){
@@ -32,5 +31,7 @@ function rational(v){
  if(v&&typeof v==='object'&&typeof v.n==='string'&&typeof v.d==='string'&&/^-?\d+$/.test(v.n)&&/^[1-9]\d*$/.test(v.d))return rat(BigInt(v.n),BigInt(v.d));
  fail('NUMBER')
 }
+Object.assign(module.exports,{neg,sub,mul,div,cmp,evalExpr,relation,rational});
+// NATIVE_RESEARCH_ONLY
 function exactEnv(env){return Object.fromEntries(Object.entries(env).map(([k,v])=>[k,rational(v)]))}
-Object.assign(module.exports,{neg,sub,mul,div,cmp,evalExpr,relation,rational,exactEnv});
+Object.assign(module.exports,{exactEnv});

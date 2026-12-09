@@ -178,15 +178,18 @@ export async function main(db,mount){
  libraryPanel.append(el('h2',null,'Библиотека оборудования'),libraryFields,el('h3',null,'Исходное определение'),libraryDefinition);
  const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status');
  inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryStatus,inventoryTable);
+ const calcPanel=el('section','studio-calculation-panel'),scenarioSelect=el('select','studio-scenario'),modeFields=el('div','studio-mode-fields'),calculate=el('button','studio-calculate','Рассчитать'),calcStatus=el('p','studio-calculation-status'),worldSelect=el('select','studio-calculation-world'),calcResult=el('div','studio-calculation-result');
+ const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calculate);
+ calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
- for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['project','Проекты'],['json','JSON проекта']]){
+ for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
   const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
  }
  const projectPanel=el('section','studio-project-panel'),jsonPanel=el('section','studio-json-panel'),renameRow=el('fieldset','studio-rename-panel');
  renameRow.append(el('legend',null,'Название выбранного проекта'),nameLabel,name,rename);
  projectPanel.append(el('h2',null,'Управление проектом'),renameRow,actions,transfer);
  jsonPanel.append(el('h2',null,'Документ проекта'),details,editor);
- const panels={scheme,physical:physicalView,network:globalView,inventory:inventoryPanel,library:libraryPanel,project:projectPanel,json:jsonPanel};
+ const panels={scheme,physical:physicalView,network:globalView,inventory:inventoryPanel,library:libraryPanel,calculation:calcPanel,project:projectPanel,json:jsonPanel};
  let workspace='scheme';
  for(const [key,panel] of Object.entries(panels)){panel.classList.add('studio-panel');panel.hidden=key!==workspace}
  brand.append(menuButton,heading,about);bar.append(refresh,discard);
@@ -212,7 +215,7 @@ export async function main(db,mount){
   if(workspace==='physical')refreshPhysical();
   if(workspace==='network')refreshGlobal();
   if(workspace==='inventory')refreshInventory();
-  if(workspace==='library')refreshLibrary();
+  if(workspace==='library')refreshLibrary();if(workspace==='calculation')refreshCalculation();
   side.classList.remove('expanded');menuButton.setAttribute('aria-expanded','false');
   occurrenceNav.hidden=workspace!=='scheme';refreshBoardNav();controls();work.scrollTop=0;return true
  }
@@ -250,6 +253,57 @@ export async function main(db,mount){
    boardNav.append(button)
   }
  }
+ let calcReport=null,calcInputs=null;
+ function clearCalculation(){calcReport=null;worldSelect.replaceChildren();calcResult.replaceChildren();calcStatus.textContent='Выберите сценарий и состояния аппаратов. Расчёт выполняется только по команде.';calculationControls()}
+ function calculationControls(){
+  const blocked=busy||!selected()||pending()||workspace!=='calculation';
+  scenarioSelect.disabled=blocked||!scenarioSelect.options.length;
+  for(const x of modeFields.querySelectorAll('select'))x.disabled=blocked;
+  calculate.disabled=blocked||!calcInputs?.scenarios.some(x=>x.key===scenarioSelect.value&&x.mode!==null)||[...modeFields.querySelectorAll('select')].some(x=>!x.selectedOptions.length);
+  worldSelect.disabled=blocked||!calcReport
+ }
+ function refreshCalculation(){
+  calcInputs=selected()?gate.calculationInputs(selected()):null;
+  const previous=scenarioSelect.value;
+  scenarioSelect.replaceChildren(...(calcInputs?.scenarios??[]).map(x=>option(x.key,x.key+' · '+(x.mode??'без профиля'))));
+  if(calcInputs?.scenarios.some(x=>x.key===previous))scenarioSelect.value=previous;
+  modeFields.replaceChildren();
+  for(const x of calcInputs?.occurrences??[]){
+   const label=el('label',null,x.address),input=el('select');input.multiple=true;input.size=Math.min(4,x.modes.length);input.setAttribute('data-calculation-occurrence',x.address);
+   input.append(...x.modes.map(m=>option(m)));for(const o of input.options)o.selected=o.value===x.initial;
+   input.onchange=clearCalculation;label.append(input);modeFields.append(label)
+  }
+  clearCalculation()
+ }
+ function paintCalculation(){
+  calcResult.replaceChildren();if(!calcReport)return;
+  const w=calcReport.worlds[Number(worldSelect.value)];if(!w)return;
+  const exact=v=>v===null||v===undefined?'Неизвестно':typeof v==='object'&&'n' in v&&'d' in v?(v.d==='1'?v.n:v.n+'/'+v.d):JSON.stringify(v);
+  function table(title,heads,rows){
+   const box=el('div');box.className='studio-table-scroll';const t=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');for(const v of heads)r.append(el('th',null,v));h.append(r);
+   for(const [key,values] of rows){const row=el('tr');row.setAttribute('data-calculation-address',key);for(const v of values)row.append(el('td',null,String(v)));b.append(row)}
+   t.append(h,b);box.append(t);calcResult.append(el('h3',null,title+' · '+rows.length),box)
+  }
+  const e=w.electrical;
+  calcResult.append(el('p',null,'Совместимость: '+e.compatibility+' · Характеристики: '+w.ratings.verdict+' · Существование режима не доказано.'));
+  table('Токи проводящих участков',['Адрес','Ток, А (координаты)','Квадрат модуля, А²'],Object.entries(e.edges).map(([k,v])=>[k,[k,(calcReport.mode==='DC'?v.currentA.slice(0,1):v.currentA).map(exact).join('; '),exact(v.rmsA2)]]));
+  table('Характеристики физических элементов',['Адрес','Величина','Квадрат модуля','Предел / источник / применимость','Результат'],Object.entries(w.ratings.checks).flatMap(([k,c])=>Object.entries(c.quantities).map(([q,v])=>[k,[k,q,exact(v.evidence.square)+' · '+v.evidence.kind,Object.entries(v.rows).map(([id,r])=>id+': '+exact(r.max)+' '+r.unit+' · '+r.sourceStatus+' · '+String(r.applicability)).join('; ')||'Нет данных',v.verdict]])));
+  for(const [title,values] of [['Мощности и напряжения',e.boundaries],['Многополюсные границы',e.multipoles],['Законы режимов',e.laws],['Связность и разделённость',{relations:w.relations,separation:w.separation,ports:w.portConnectivity}],['Полный отчёт',w]]){
+   const d=el('details');d.append(el('summary',null,title),el('pre',null,JSON.stringify(values,null,2)));calcResult.append(d)
+  }
+ }
+ scenarioSelect.onchange=clearCalculation;worldSelect.onchange=paintCalculation;
+ calculate.onclick=()=>{
+  if(calculate.disabled)return;clearCalculation();
+  try{
+   const choices=Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]));
+   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,choices);
+   worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>k+': '+v).join(', '))));
+   calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+calcReport.verdict+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
+   paintCalculation()
+  }catch(e){calcStatus.textContent='Расчёт недоступен: '+String(e.message||e)}
+  calculationControls()
+ };
  function libraryControls(){
   const blocked=busy||!selected()||pending()||workspace!=='library',cable=libraryKind.value==='cableTypes';
   libraryInitial.hidden=libraryInitialLabel.hidden=cable;libraryLength.hidden=libraryLengthLabel.hidden=!cable;
@@ -1173,7 +1227,7 @@ export async function main(db,mount){
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
-  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;for(const b of boardNav.children)b.disabled=busy||pending();graphControls();mountControls();structureControls();routeControls();markingControls();globalControls();wireCreationControls();libraryControls()
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;for(const b of boardNav.children)b.disabled=busy||pending();graphControls();mountControls();structureControls();routeControls();markingControls();globalControls();wireCreationControls();libraryControls();calculationControls()
  }
  function show(){
   const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();refreshGlobal();refreshBoardNav();if(workspace==='inventory')refreshInventory();if(workspace==='library')refreshLibrary();controls()

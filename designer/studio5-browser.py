@@ -39,7 +39,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             page.screenshot(path=str(directory/(name+".png")),animations="disabled")
     expect(frame.locator("#studio-nav-scheme")).to_have_attribute("aria-pressed","true")
     expect(frame.locator("#studio-scheme")).to_be_visible()
-    for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-library-panel","#studio-project-panel","#studio-json-panel"):
+    for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-library-panel","#studio-calculation-panel","#studio-project-panel","#studio-json-panel"):
         expect(frame.locator(panel)).to_be_hidden()
     assert frame.locator("#studio-top").evaluate("e => getComputedStyle(e).position") in ("sticky","static")
     assert frame.locator("#studio-shell").evaluate("e => e.scrollWidth <= document.documentElement.clientWidth + 1")
@@ -90,6 +90,20 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     capture("06-inventory")
     assert page.locator("#head").input_value()==initial
     print("UI-R2 actual sidebar, zoom without geometry changes and addressable inventory PASS")
+    frame.locator("#studio-nav-calculation").click()
+    expect(frame.locator("#studio-calculation-result table")).to_have_count(0)
+    frame.locator("#studio-scenario").select_option("M2")
+    for address in ("/A/K","/B/K"):
+        frame.locator('[data-calculation-occurrence="'+address+'"]').select_option("closed")
+    frame.locator("#studio-calculate").click()
+    expect(frame.locator("#studio-calculation-status")).to_contain_text("FAIL")
+    expect(frame.locator("#studio-calculation-result table")).to_have_count(2)
+    expect(frame.locator("#studio-calculation-result")).to_contain_text("Существование режима не доказано")
+    assert page.locator("#head").input_value()==initial
+    capture("08-calculation")
+    frame.locator("#studio-scenario").select_option("M1")
+    expect(frame.locator("#studio-calculation-result table")).to_have_count(0)
+    print("UI-R2 explicit parameter calculation, conditional FAIL and no write PASS")
     frame.locator("#studio-nav-network").click()
     expect(frame.locator("#studio-global")).to_be_visible()
     expect(frame.locator("#studio-scheme")).to_be_hidden()

@@ -35,7 +35,7 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
   for(const [a,r] of dict(bag(t.bindings))){terminal(a);fields(r,['target','limits']);child(r.target);limit(r.limits,'maxCurrentA')}
   for(const [,r] of dict(bag(t.wires))){fields(r,['ends','type']);const [a,b]=pair(r.ends);child(a);child(b);ep(a,b);get(m.conductorTypes,r.type)}
-  for(const [,r] of dict(bag(t.insulation))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxWorkingVoltageV')}
+  for(const [,r] of dict(bag(t.insulation))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'workingVoltage')}
   for(const [,q] of dict(bag(t.quantities))){
    fields(q,['domain','unit'],['across','through','positive','role',...(electrical?['acCoordinate']:[])]);if(q.domain!=='real')fail('DOMAIN');
    if(q.role==='state'){fields(q,['domain','unit','role']);if(!['degC','s','1','K','V','A','W','1/s','J/K'].includes(q.unit))fail('UNIT')}
@@ -112,7 +112,6 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
  return {runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes}
 }
 module.exports={admitGraph};
-// NATIVE_RESEARCH_ONLY
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 // Exact comparison of integer mA with the actual admitted binary64 ampere limit.
 const absMa=n=>n<0n?-n:n;
@@ -124,7 +123,7 @@ function withinCurrent(ma,max){
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
 // One admitted topology and scenario set, evaluated without reconstructing the graph.
-function analyzeGraph({runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes}){
+function analyzeGraph({runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes},checkLimit=value=>({value:value??null,max:null,verdict:'UNKNOWN'})){
  return function analyze(mode,onEvidence=null){
  if([...runtime.contacts?.values()??[]].some(c=>c.status==='UNKNOWN'))fail('CONTACT_MODE');
  const selected=mode===null?{s:{profile:null,topologyComplete:false,injectionsComplete:false},inj:new Map(),vs:{},ac:false}:modes.get(mode);if(!selected)fail('SCENARIO');const {s,inj,vs,ac}=selected,closed=complete&&s.topologyComplete,injectionsComplete=!ac&&s.injectionsComplete;
@@ -152,22 +151,28 @@ function analyzeGraph({runtime,types,adj,edges,insulation,terminalLimits,incompl
  });
  const balances=components.map(x=>x.verdict);
 
- function check(value,limits,field,ma=null){const max=limits&&limits.profile===s.profile?limits[field]:null;return {value:value??null,max:max??null,verdict:value==null||max==null?'UNKNOWN':(ma===null?Math.abs(value)<=max:withinCurrent(ma,max))?'PASS':'FAIL'}}
+ function check(value,limits,quantity,ma=null){return checkLimit(value,limits,quantity,s.profile,ma)}
  // Optional detached signed boundary evidence; old reports retain their exact shape.
  if(onEvidence)onEvidence({complete:closed,vertices:[...adj.keys()].sort().map(JSON.parse),edges:[...edges.values()].map(e=>({address:e.id,ends:[JSON.parse(e.a),JSON.parse(e.b)],ma:currents.has(key(e.id))?String(currents.get(key(e.id))):null}))});
  // Exact derived mA strings, not persisted project facts; ampere display is approximate.
  const currentMa=Object.fromEntries([...edges.keys(),...incompleteWires.keys()].map(k=>[k,currents.has(k)?String(absMa(currents.get(k))):null]));
  const amp=ma=>ma===null?null:Number(BigInt(ma))/1000;
- const current=Object.fromEntries([...edges].map(([k,e])=>[k,check(amp(currentMa[k]),e.limits,'maxCurrentA',currentMa[k])]).concat([...incompleteWires].map(([k,l])=>[k,check(null,l,'maxCurrentA')])));
+ const current=Object.fromEntries([...edges].map(([k,e])=>[k,check(amp(currentMa[k]),e.limits,'current',currentMa[k])]).concat([...incompleteWires].map(([k,l])=>[k,check(null,l,'current')])));
  const terminalCurrentMa=Object.create(null);
- const terminalCurrent=Object.fromEntries([...terminalLimits].map(([k,l])=>{const es=adj.get(k);let ma=null;if(closed&&injectionsComplete&&!(inj.has(k)&&inj.get(k)===null)&&es.length&&es.every(e=>currents.has(key(e.id)))){const incoming=es.map(e=>(e.b===k?1n:-1n)*currents.get(key(e.id)));incoming.push(BigInt(inj.get(k)??0));if(incoming.reduce((a,b)=>a+b,0n)===0n)ma=String(incoming.reduce((a,b)=>a+(b>0n?b:0n),0n))}terminalCurrentMa[k]=ma;return [k,check(amp(ma),l,'maxCurrentA',ma)]}));
- const voltage=Object.fromEntries([...insulation].map(([k,r])=>{const a=JSON.parse(r.a),b=JSON.parse(r.b),v=vs[pairKey(a,b)];return [k,check(v==null?null:v===0||addressKey(a)<addressKey(b)?v:-v,r.limits,'maxWorkingVoltageV')]}));
+ const terminalCurrent=Object.fromEntries([...terminalLimits].map(([k,l])=>{const es=adj.get(k);let ma=null;if(closed&&injectionsComplete&&!(inj.has(k)&&inj.get(k)===null)&&es.length&&es.every(e=>currents.has(key(e.id)))){const incoming=es.map(e=>(e.b===k?1n:-1n)*currents.get(key(e.id)));incoming.push(BigInt(inj.get(k)??0));if(incoming.reduce((a,b)=>a+b,0n)===0n)ma=String(incoming.reduce((a,b)=>a+(b>0n?b:0n),0n))}terminalCurrentMa[k]=ma;return [k,check(amp(ma),l,'current',ma)]}));
+ const voltage=Object.fromEntries([...insulation].map(([k,r])=>{const a=JSON.parse(r.a),b=JSON.parse(r.b),v=vs[pairKey(a,b)];return [k,check(v==null?null:v===0||addressKey(a)<addressKey(b)?v:-v,r.limits,'workingVoltage')]}));
  const verdicts=[...Object.values(current),...Object.values(terminalCurrent),...Object.values(voltage)].map(x=>x.verdict);
  const checked=verdicts.includes('FAIL')?'FAIL':closed&&injectionsComplete&&balances.every(v=>v==='PASS')&&verdicts.length&&verdicts.every(v=>v==='PASS')?'PASS':'UNKNOWN';
  // This verdict covers only declared limits, not the complete electrical installation.
  const coverage={scope:'declared-limits-only',unratedTerminals:[...adj.keys()].filter(k=>!terminalLimits.has(k)).sort().map(JSON.parse),unknownCurrent:Object.keys(current).filter(k=>current[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownTerminalCurrent:Object.keys(terminalCurrent).filter(k=>terminalCurrent[k].verdict==='UNKNOWN').sort().map(JSON.parse),unknownVoltage:Object.keys(voltage).filter(k=>voltage[k].verdict==='UNKNOWN').sort().map(JSON.parse),completeElectricalAssessment:false};
  return {relations,separation,reverse,current,terminalCurrent,currentMa,terminalCurrentMa,voltage,checked,coverage,balances:balances.sort(),lengths,conductorLengths,portConnectivity};
  }
+}
+Object.assign(module.exports,{analyzeGraph,withinCurrent});
+// NATIVE_RESEARCH_ONLY
+function researchGraphCheck(value,limits,quantity,profile,ma=null){
+ const field=quantity==='current'?'maxCurrentA':'maxWorkingVoltageV',max=limits&&limits.profile===profile?limits[field]:null;
+ return {value:value??null,max:max??null,verdict:value==null||max==null?'UNKNOWN':(ma===null?Math.abs(value)<=max:withinCurrent(ma,max))?'PASS':'FAIL'}
 }
 function researchGraphProfile(m,runtime){
  const typed=runtime.typedCables===true,rows=runtime.ratingRows===true;
@@ -178,8 +183,8 @@ function researchGraphProfile(m,runtime){
   rating:v=>rows?null:v,terminalRated:v=>rows||own(v,'limits'),
   cores:typed?current.cores:c=>{fields(c,['cores','lengthM','assignments']);const es=dict(c.cores);if(!es.length)fail('EMPTY_CORES');for(const [,r] of es){fields(r,['type']);get(m.conductorTypes,r.type)}return c.cores}}
 }
-function prepare(m,runtime={}){return analyzeGraph(admitGraph(m,runtime,researchGraphProfile(m,runtime)))}
-Object.assign(module.exports,{prepare,analyzeGraph,withinCurrent,researchGraphProfile});
+function prepare(m,runtime={}){return analyzeGraph(admitGraph(m,runtime,researchGraphProfile(m,runtime)),researchGraphCheck)}
+Object.assign(module.exports,{prepare,researchGraphProfile,researchGraphCheck});
 function inspect(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-1')fail('FORMAT');const analyze=prepare(m,runtime);return mode===null?true:analyze(mode,onEvidence)}
 Object.assign(module.exports,{inspect});
 if(require.main===module)(async()=>{

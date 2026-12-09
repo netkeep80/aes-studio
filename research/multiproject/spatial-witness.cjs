@@ -155,7 +155,6 @@ function geometryWith(p,runtime,connectionReport){
 }
 function structuralGeometry(p,runtime){return geometryWith(p,runtime,admitConnectionStructure)}
 module.exports={structuralGeometry,bounds,overlap};
-// NATIVE_RESEARCH_ONLY
 const {report:reportC}=require('./connection-limits-witness.cjs');
 function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
  if(!runtime.electrical&&p.format!=='AES/research-s4-d')fail('FORMAT');

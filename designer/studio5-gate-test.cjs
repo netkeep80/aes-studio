@@ -208,5 +208,14 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   bad(x=>{x.conductorTypes[Object.keys(x.conductorTypes)[0]].limits={profile:Object.keys(x.profiles)[0],maxCurrentA:32}});
   eq(key(p),before)
  });
- assert.equal(n,16);console.log('S6-B and KVM native subject gate 16/16 PASS')
+ test('UI-R2 explicit parameter regime, shared evidence and read-only input',()=>{
+  const gate=require('./studio5-gate.cjs'),core=require('../research/multiproject/physical-rating-witness.cjs');
+  const input=gate.calculationInputs(p),chosen=Object.fromEntries([...choices].map(([k,qs])=>[gate.addressKey(JSON.parse(k)),Object.fromEntries(qs.map(q=>[q,true]))]));
+  assert(input.scenarios.some(x=>x.key==='M2'));assert(input.occurrences.some(x=>x.address==='/A/K'));
+  const r=gate.calculateScenario(p,'M2',chosen);eq(r.verdict,'FAIL');eq(r.worlds.map(w=>w.ratings),assessProject(p,'M2',choices).worlds);eq(r.completeElectricalAssessment,false);eq(key(p),before);
+  const original=core.assessProject,gatePath=require.resolve('./studio5-gate.cjs'),loaded=require.cache[gatePath];let calls=0;
+  try{core.assessProject=(...args)=>{calls++;return original(...args)};delete require.cache[gatePath];const g=require(gatePath);g.admitProject(p);g.physicalView(p);g.inventoryView(p);g.calculationInputs(p);eq(calls,0);g.calculateScenario(p,'M2',chosen);eq(calls,1)}
+  finally{core.assessProject=original;require.cache[gatePath]=loaded}
+ });
+ assert.equal(n,17);console.log('S6-B and KVM native subject gate 17/17 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

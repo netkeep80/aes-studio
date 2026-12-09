@@ -1,13 +1,13 @@
 'use strict';
 // Shared subject boundary: native and browser use this exact implementation.
 const db=require('../research/multiproject/subject-runtime.cjs');
-const {validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
+const {validatedPhysical,assessProject,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs');
 const {planDefinitions}=require('../research/multiproject/definition-closure.cjs');
 const network=require('./studio5-network.cjs');
-const {addressKey,addressSegments}=require('../research/multiproject/identity.cjs');
+const {addressKey,addressSegments,occurrenceTypes,memberKeys}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
 // One complete admission per subject snapshot; callers may reuse its derived facts.
 function admittedPhysical(project){
@@ -21,6 +21,29 @@ function admittedPhysical(project){
 }
 function admitProject(project){admittedPhysical(project);return true}
 function inventoryView(project){const {inventory,markingChoices}=admittedPhysical(project);return {inventory,markingChoices,summary:inventorySummary(inventory)}}
+// Read-only scenario selection, without running a calculation.
+function calculationInputs(p){
+ const scenarios=Object.keys(p.scenarios).sort().map(key=>({key,profile:p.scenarios[key].profile,mode:p.profiles[p.scenarios[key].profile]?.currentKind??null}));
+ const occurrences=[];
+ for(const [key,type] of occurrenceTypes(p)){
+  const t=p.moduleTypes[type];if(!t.behavior)continue;
+  const path=JSON.parse(key);let entry=p.initial[path[0]];
+  for(const k of path.slice(1))entry=entry?.parts?.[k];
+  occurrences.push({address:addressKey(path),modes:Object.keys(t.behavior.modes).sort(),initial:entry.state.q})
+ }
+ return {scenarios,occurrences}
+}
+// No transaction and no automatically trusted document characteristics.
+function calculateScenario(p,scenario,choices={}){
+ db.assertJson(choices);
+ const assignment=new Map(dict(choices).map(([a,v])=>[JSON.stringify(addressSegments(a)),memberKeys(v,'MODE_CHOICES')]));
+ const worlds=[];
+ const report=assessProject(p,scenario,assignment,new Map(),({ctx})=>{
+  const n=ctx.physical.base.base.network.worlds[ctx.index];
+  worlds.push({electrical:ctx.world,relations:n.relations,separation:n.separation,portConnectivity:n.portConnectivity})
+ });
+ return {...report,worlds:report.worlds.map((ratings,i)=>({...worlds[i],ratings}))}
+}
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const {geometry:g,inventory,markingChoices}=validatedPhysical(project);
@@ -817,7 +840,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

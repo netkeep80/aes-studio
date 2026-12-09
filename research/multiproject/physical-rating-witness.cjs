@@ -121,8 +121,6 @@ function validatedPhysical(p){
 function validatedGeometry(p){return validatedPhysical(p).geometry}
 function validateProject(p){validatedGeometry(p);return true}
 module.exports={validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking};
-// NATIVE_RESEARCH_ONLY
-const {deriveInventory}=require('./inventory-witness.cjs');
 const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {limitConjunction}=require('./characteristics-witness.cjs');
 const {analyze}=require('./electrical-witness.cjs'),{magnitudeEvidence,assess}=require('./characteristic-evidence.cjs');
@@ -162,7 +160,7 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
    const a=Object.entries(carrier.modes).sort(),b=Object.entries(world.modes).sort();
    if(key(a)!==key(b))fail('WORLD_IDENTITY')
   }
-  if(!inv){inv=deriveInventory(p,physical.base.base);index=physicalIndex(p,inv)}
+  if(!inv){inv=inventoryItems(p,physical.base.base);index=physicalIndex(p,inv)}
   const loaded=new Map(),incident=new Map();
   for(const edge of ctx.g.edges)for(const a of edge.ends){
    const k=key(a);if(!incident.has(k))incident.set(k,[]);incident.get(k).push(edge)
