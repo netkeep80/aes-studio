@@ -138,10 +138,10 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
   routes[k]={address,frame:f.address,geometricLengthUm:orthogonal?String(exact):null,geometricLengthM:orthogonal?Number(exact)/1e6:approx/1e6,declaredLengthM:declared??null,bounds:within,endpoints};
  }
  for(const [id,x] of dict(ph.cableRoutes)){
-  shape(x,['frame','pointsMm']);const f=place(x.frame),c=get(p.cables,id);route(['cable',id],f,x.pointsMm,c.lengthM);qp.cableRoutes[id].frame=f.building
+  shape(x,['frame','pointsMm']);const f=place(x.frame),c=get(p.cables,id);route(['cable',id],f,x.pointsMm,c.lengthM)
  }
  for(const [id,x] of entries(ph.conductorRoutes)){
-  shape(x,['frame','pointsMm']);const f=place(x.frame),w=get(p.conductors,id);route(['external',id],f,x.pointsMm,w.lengthM,w.ends);qp.conductorRoutes[id].frame=f.building
+  shape(x,['frame','pointsMm']);const f=place(x.frame),w=get(p.conductors,id);route(['external',id],f,x.pointsMm,w.lengthM,w.ends)
  }
  for(const [id,x] of entries(ph.internalRoutes)){
   shape(x,['pointsMm']);const a=addressSegments(id);
