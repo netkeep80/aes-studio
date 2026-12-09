@@ -59,7 +59,13 @@ function wireBoardView(p,g,board){
   if((!route||route.frame===board)&&w.ends.every(a=>terminalInBoard(g,a,board)))
    wireChoices.push({id,ends:clone(w.ends),pointsMm:route?clone(route.pointsMm):null})
  }
- return {routes,wireChoices}
+ const cableChoices=[],storedCables=p.physical.cableRoutes;
+ for(const id of Object.keys(p.cables).sort()){
+  const route=own(storedCables,id)?storedCables[id]:null;
+  if(route?.frame===board)routes.push({id,kind:'cable',pointsMm:clone(route.pointsMm),...g.routes[JSON.stringify(['cable',id])],obstacles:wireObstacleVerdict(g,board,route.pointsMm)});
+  if(!route||route.frame===board)cableChoices.push({id,pointsMm:route?clone(route.pointsMm):null})
+ }
+ return {routes,wireChoices,cableChoices}
 }
 function wireContext(p,board,id){
  admitProject(p);
@@ -169,21 +175,33 @@ function slideWireSegment(points,index,delta){
  }
  routePolyline(result);return result
 }
-function wireRouteCandidate(project,board,id,points){
- const {g,routes}=wireContext(project,board,id);
+function cableContext(p,board,id){
+ admitProject(p);
+ if(typeof board!=='string'||!own(p.physical.places,board)||p.physical.places[board].kind!=='board')fail('ROUTE_BOARD');
+ if(typeof id!=='string'||!own(p.cables,id))fail('ROUTE_CABLE');
+ const routes=p.physical.cableRoutes;
+ if(own(routes,id)&&routes[id].frame!==board)fail('ROUTE_OTHER_FRAME');
+ return {g:validatedGeometry(engineeringProject(p)),routes}
+}
+function externalRouteCandidate(project,board,id,points,kind){
+ const cable=kind==='cable';
+ const {g,routes}=cable?cableContext(project,board,id):wireContext(project,board,id);
+ const group=cable?'cableRoutes':'conductorRoutes',address=JSON.stringify([cable?'cable':'external',id]),expectedEnd=cable?'NOT_APPLICABLE':'PASS';
  db.assertJson(points);routePolyline(points);
  const p=clone(project),value={frame:board,pointsMm:clone(points)};
  if(own(routes,id)&&JSON.stringify(routes[id].pointsMm)===JSON.stringify(points)){
-  const verdict=validatedGeometry(engineeringProject(project)).routes[JSON.stringify(['external',id])];
-  if(verdict.bounds!=='PASS'||verdict.endpoints!=='PASS')fail('ROUTE_DIAGNOSTIC '+verdict.bounds+'/'+verdict.endpoints);
+  const verdict=g.routes[address];
+  if(verdict.bounds!=='PASS'||verdict.endpoints!==expectedEnd)fail('ROUTE_DIAGNOSTIC '+verdict.bounds+'/'+verdict.endpoints);
   requireWireClear(g,board,points);return p
  }
- p.physical.conductorRoutes=Object.fromEntries(own(routes,id)?dict(routes).map(([k,v])=>[k,k===id?value:clone(v)]):[...dict(routes).map(([k,v])=>[k,clone(v)]),[id,value]]);
+ p.physical[group]=Object.fromEntries(own(routes,id)?dict(routes).map(([k,v])=>[k,k===id?value:clone(v)]):[...dict(routes).map(([k,v])=>[k,clone(v)]),[id,value]]);
  admitProject(p);
- const d=validatedGeometry(engineeringProject(p)).routes[JSON.stringify(['external',id])];
- if(d.bounds!=='PASS'||d.endpoints!=='PASS')fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
+ const d=validatedGeometry(engineeringProject(p)).routes[address];
+ if(d.bounds!=='PASS'||d.endpoints!==expectedEnd)fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
  requireWireClear(g,board,points);return p
 }
+function wireRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'wire')}
+function cableRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'cable')}
 function autoWireRoute(project,board,id){
  const {g,w}=wireContext(project,board,id),origin=g.places[board].worldUm;
  if(origin===null)fail('ROUTE_COORDINATES_UNKNOWN');
@@ -196,21 +214,35 @@ function autoWireRoute(project,board,id){
    return Number(n/1000n)
   })
  });
- const points=[ends[0].slice()],q=ends[0].slice();
- for(let i=0;i<3;i++)if(q[i]!==ends[1][i]){q[i]=ends[1][i];points.push(q.slice())}
- const obstacles=wireObstacles(g,board);
- const candidate=obstacleVerdict(points,obstacles)==='FAIL'?searchWirePath(ends,g.places[board].sizeUm,obstacles):points;
+ const candidate=autoBoardPath(g,board,ends);
  wireRouteCandidate(project,board,id,candidate);
  return candidate
 }
-async function changeWireRoute(api,view,id,board,wire,points){
- const old=selectedProject(view,id),next=wireRouteCandidate(old,board,wire,points);
+function autoBoardPath(g,board,ends){
+ const points=[ends[0].slice()],q=ends[0].slice();
+ for(let i=0;i<3;i++)if(q[i]!==ends[1][i]){q[i]=ends[1][i];points.push(q.slice())}
+ if(points.length<2)fail('ROUTE_NO_PATH');
+ const obstacles=wireObstacles(g,board);
+ return obstacleVerdict(points,obstacles)==='FAIL'?searchWirePath(ends,g.places[board].sizeUm,obstacles):points
+}
+function autoCableRoute(project,board,id,ends){
+ const {g}=cableContext(project,board,id);
+ db.assertJson(ends);
+ if(!Array.isArray(ends)||ends.length!==2||ends.some(p=>!Array.isArray(p)||p.length!==3||p.some(x=>!Number.isSafeInteger(x)||x<0)))fail('ROUTE_POINTS');
+ const points=autoBoardPath(g,board,ends);
+ cableRouteCandidate(project,board,id,points);
+ return points
+}
+async function changeExternalRoute(api,view,id,board,wire,points,kind){
+ const old=selectedProject(view,id),next=externalRouteCandidate(old,board,wire,points,kind);
  if(JSON.stringify(old)===JSON.stringify(next)){
   if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
   return {head:view.head}
  }
  return replaceProject(api,view,id,next)
 }
+function changeWireRoute(api,view,id,board,wire,points){return changeExternalRoute(api,view,id,board,wire,points,'wire')}
+function changeCableRoute(api,view,id,board,cable,points){return changeExternalRoute(api,view,id,board,cable,points,'cable')}
 // One editing boundary for all direct board placements. The occurrence and
 // placement key are independent identities; removing a mount never deletes a node.
 function placementCandidate(project,mode,sourceBoard,placementKey,node,target){
@@ -479,4 +511,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
