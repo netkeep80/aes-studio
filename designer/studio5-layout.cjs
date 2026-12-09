@@ -91,11 +91,11 @@ function connectionColor(id,colors=new Map()){
 function layoutState(document){
   const engineering=document,layout=document.layout;
   if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),projection:electricalProjection(engineering)};
-  shape(layout,['positions','routes'],['colors']);
+  shape(layout,['positions','routes'],['colors','network']);
   const positions=new Map(dict(layout.positions)),routes=new Map(dict(layout.routes));
   const colors=own(layout,'colors')?new Map(dict(layout.colors)):new Map();
   if(own(layout,'colors')&&!colors.size)reject('LAYOUT_COLORS_EMPTY');
-  if(!positions.size&&!routes.size&&!colors.size)reject('LAYOUT_EMPTY');
+  if(!positions.size&&!routes.size&&!colors.size&&!own(layout,'network'))reject('LAYOUT_EMPTY');
   for(const [id,color] of colors){
    if(!own(engineering.connections,id))reject('LAYOUT_COLOR_REFERENCE '+id);
    if(!isConnectionColor(color))reject('LAYOUT_COLOR '+id)
@@ -127,17 +127,19 @@ function layoutState(document){
   return {positions,manualPaths,colors,projection}
  }
  // Store only explicit preferences, never derived port coordinates.
-function layoutValue(positions,manualPaths,colors=new Map()){
- if(!positions.size&&!manualPaths.size&&!colors.size)return null;
+function layoutValue(positions,manualPaths,colors=new Map(),network=null){
+ if(!positions.size&&!manualPaths.size&&!colors.size&&network===null)return null;
  const ordered=map=>[...map.keys()].sort().map(key=>[key,map.get(key)]);
  const value={positions:Object.fromEntries(ordered(positions).map(([k,p])=>[k,p.slice()])),
   routes:Object.fromEntries(ordered(manualPaths).map(([k,path])=>[k,path.slice(1,-1).map(p=>p.slice())]))};
  if(colors.size)value.colors=Object.fromEntries(ordered(colors));
+ if(network!==null)value.network=network;
  return value
 }
 function layoutSignature(value){
  if(value==null)return 'null';
  const ordered=x=>Object.keys(x).sort().map(k=>[k,x[k]]);
- return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{})])
+ const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses)]);
+ return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes])
 }
 module.exports={electricalProjection,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};

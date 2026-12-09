@@ -63,7 +63,8 @@ function aggregate(p,g,inventory,markingChoices,scale){
 // The same physical incidence is expanded into actual occurrence cards
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
-function detailed(p,g,inventory,markingChoices,scale,positions=new Map()){
+const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
+function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
  const coarse=aggregate(p,g,inventory,markingChoices,scale);
  const subjects=coarse.edges.flatMap(x=>x.members).concat(coarse.internal,coarse.incomplete,coarse.free).sort((a,b)=>cmp(key(a.address),key(b.address)));
  const allTerminals=Object.keys(g.terminals).sort().map(k=>JSON.parse(k));
@@ -122,6 +123,43 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map()){
   for(const q of points??[]){far=Math.max(far,q[0]);low=Math.max(low,q[1])}
   return {...s,points,stub}
  });
- return {scale,cards,terminals:[...ports.values()].sort((a,b)=>cmp(key(a.address),key(b.address))),conductors,total:subjects.length,width:Math.max(520,far+30,right+120),height:Math.max(100,low+16),electricalContraction:false}
+ return {scale,cards,terminals:[...ports.values()].sort((a,b)=>cmp(key(a.address),key(b.address))),conductors,buses:visualBuses(conductors,buses),total:subjects.length,width:Math.max(520,far+30,right+120),height:Math.max(100,low+16),electricalContraction:false}
 }
-module.exports={aggregate,detailed};
+// A bus is a presentation-only index of distinct complete physical subjects.
+// It never has a terminal, electrical edge, current, or shared conducting segment.
+function visualBuses(conductors,buses){
+ if(!(buses instanceof Map)||buses.size>256)throw Error('NETWORK_BUSES');
+ const byKey=new Map(conductors.map(w=>[key(w.address),w])),used=new Set();
+ return [...buses.keys()].sort().map(id=>{
+  if(typeof id!=='string'||!id.trim()||id.length>128)throw Error('NETWORK_BUS_ID');
+  const members=buses.get(id);
+  if(!Array.isArray(members)||members.length<2||members.length>512)throw Error('NETWORK_BUS_SIZE');
+  let previous=null;
+  const rows=members.map(address=>{
+   const k=key(address),w=byKey.get(k);
+   if(!w||!Array.isArray(w.ends)||w.ends.length!==2||w.ends.some(a=>a===null))throw Error('NETWORK_BUS_REFERENCE');
+   if(used.has(k))throw Error('NETWORK_BUS_DUPLICATE');
+   if(previous!==null&&cmp(previous,k)>=0)throw Error('NETWORK_BUS_ORDER');
+   used.add(k);previous=k;return w
+  });
+  return {id,members:rows.map(w=>({address:w.address,ends:w.ends,marking:w.marking})),electricalContraction:false}
+ })
+}
+function validateNetworkLayout(p,g,inventory,markingChoices,value){
+ const entries=dict(value);
+ if(!entries.length)throw Error('NETWORK_LAYOUT_EMPTY');
+ for(const [scale,scope] of entries){
+  if(!['board','building'].includes(scale))throw Error('NETWORK_SCALE');
+  shape(scope,['positions','buses']);
+  const positions=new Map(dict(scope.positions)),buses=new Map(dict(scope.buses));
+  if(!positions.size&&!buses.size)throw Error('NETWORK_LAYOUT_EMPTY');
+  detailed(p,g,inventory,markingChoices,scale,positions,buses)
+ }
+ return true
+}
+function networkScopeValue(positions,buses){
+ if(!positions.size&&!buses.size)return null;
+ return {positions:Object.fromEntries([...positions].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,v.slice()])),
+ buses:Object.fromEntries([...buses].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,v.map(a=>a.slice()).sort((a,b)=>cmp(key(a),key(b)))]))}
+}
+module.exports={aggregate,detailed,visualBuses,validateNetworkLayout,networkScopeValue};

@@ -14,7 +14,10 @@ function engineeringProject(project){
 }
 function admitProject(project){
  const engineering=engineeringProject(project);
- validateProject(engineering);
+ if(own(project,'layout')&&own(project.layout,'network')){
+  const {geometry,inventory,markingChoices}=validatedPhysical(engineering);
+  network.validateNetworkLayout(engineering,geometry,inventory,markingChoices,project.layout.network)
+ }else validateProject(engineering);
  if(own(project,'layout'))layout.layoutState(project);
  return true
 }
@@ -43,10 +46,32 @@ function globalPhysicalNetwork(project,scale){
  if(own(project,'layout'))layout.layoutState(project);
  return network.aggregate(engineering,geometry,inventory,markingChoices,scale)
 }
-function detailedPhysicalNetwork(project,scale,positions=new Map()){
+function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map()){
  const engineering=engineeringProject(project),{geometry,inventory,markingChoices}=validatedPhysical(engineering);
  if(own(project,'layout'))layout.layoutState(project);
- return network.detailed(engineering,geometry,inventory,markingChoices,scale,positions)
+ return network.detailed(engineering,geometry,inventory,markingChoices,scale,positions,buses)
+}
+function networkLayoutCandidate(project,scale,value){
+ admitProject(project);
+ if(!['board','building'].includes(scale))fail('NETWORK_SCALE');
+ db.assertJson(value);
+ const p=clone(project),bag=Object.fromEntries(dict(p.layout?.network??{}).filter(([k])=>k!==scale));
+ if(value!==null)bag[scale]=clone(value);
+ if(Object.keys(bag).length){
+  p.layout??={positions:{},routes:{}};p.layout.network=bag
+ }else if(p.layout){
+  delete p.layout.network;
+  if(!Object.keys(p.layout.positions).length&&!Object.keys(p.layout.routes).length&&!Object.keys(p.layout.colors??{}).length)delete p.layout
+ }
+ admitProject(p);return p
+}
+async function changeNetworkLayout(api,view,id,scale,value){
+ const p=selectedProject(view,id),next=networkLayoutCandidate(p,scale,value);
+ if(layout.layoutSignature(p.layout)===layout.layoutSignature(next.layout)){
+  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
+  return {head:view.head}
+ }
+ return replaceProject(api,view,id,next)
 }
 function physicalMarkings(project){return validatedPhysical(engineeringProject(project)).markingChoices}
 // A marking is per actual physical subject (including free cores).
@@ -733,4 +758,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,globalPhysicalNetwork,detailedPhysicalNetwork,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
