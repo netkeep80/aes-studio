@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C3d-B · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4a · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -32,7 +32,7 @@ export async function main(db,mount){
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
  transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
- const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Экранная раскладка редактируется в черновике. Сохраните или отмените правку перед переходом к другим операциям.');
+ const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное. Выберите связь и её сегмент. Перетаскивайте маркер перпендикулярно сегменту или перемещайте аппарат. Цвет линии — графическое предпочтение, не маркировка жилы. Раскладка и цвета редактируются в одном черновике. Сохраните или отмените правку перед переходом к другим операциям.');
  const diagramHost=el('div','studio-diagram-host'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
  diagram.id='studio-diagram';diagram.setAttribute('role','group');diagram.setAttribute('aria-label','Электрические намерения проекта');diagramHost.style.maxHeight='520px';diagramHost.style.overflow='auto';diagramHost.append(diagram);
  const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
@@ -45,11 +45,14 @@ export async function main(db,mount){
  const edgeLabel=el('label',null,'Электрическая связь '),edgeSelect=el('select','studio-edge-select'),edgeRemove=el('button','studio-edge-remove','Удалить выбранную связь');
  edgeLabel.htmlFor=edgeSelect.id;nodeSelection.setAttribute('aria-live','polite');
  nodeTools.append(nodeLegend,nodeTypeLabel,nodeType,nodeIdLabel,nodeId,nodeAdd,nodeSelection,nodeRemove,el('br'),edgeLabel,edgeSelect,edgeRemove,el('p',null,'Удаление не удаляет зависимости автоматически. Аппарат с обязательным начальным состоянием требует составной правки.'));
+ const colorLabel=el('label',null,'Цвет линии '),colorInput=el('input','studio-connection-color'),colorAuto=el('button','studio-connection-auto','Автоцвет');
+ colorLabel.htmlFor=colorInput.id;colorInput.type='color';
+ const colorMode=el('span','studio-connection-color-mode','Автоматический цвет');
  const segmentLabel=el('label',null,'Сегмент связи '),segmentSelect=el('select','studio-segment-select');
  segmentLabel.htmlFor=segmentSelect.id;
  const layoutSave=el('button','studio-layout-save','Сохранить раскладку'),layoutDiscard=el('button','studio-layout-discard','Отменить правку раскладки');
  const layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
- layoutStatus.setAttribute('role','status');scheme.append(nodeTools,segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
+ layoutStatus.setAttribute('role','status');scheme.append(nodeTools,colorLabel,colorInput,colorAuto,colorMode,el('br'),segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
@@ -57,13 +60,13 @@ export async function main(db,mount){
  status.setAttribute('role','status');details.append(summary,data);
  mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,transfer,status,details,editor);
  let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
- let positions=new Map(),manualPaths=new Map(),currentLayout=null,drag=null,segmentRecord=null;
+ let positions=new Map(),manualPaths=new Map(),colors=new Map(),currentLayout=null,drag=null,segmentRecord=null;
  const selected=()=>view&&id!==null&&own(view.projects,id)?view.projects[id]:null;
  const serialized=()=>selected()?JSON.stringify(selected(),null,2):'';
  const nameDirty=()=>!!selected()&&name.value!==selected().name;
  const rawDirty=()=>!!selected()&&raw.value!==serialized();
  const dirty=()=>nameDirty()||rawDirty();
- const draftLayout=()=>gate.layoutValue(positions,manualPaths);
+ const draftLayout=()=>gate.layoutValue(positions,manualPaths,colors);
  const layoutDirty=()=>!!selected()&&gate.layoutSignature(draftLayout())!==gate.layoutSignature(selected().layout);
  const pending=()=>dirty()||layoutDirty();
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
@@ -74,7 +77,7 @@ export async function main(db,mount){
   const p=selected();
   const unsaved=layoutDirty(),subjectBlocked=blocked||unsaved;
   layoutSave.disabled=layoutDiscard.disabled=blocked||!unsaved;
-  layoutReset.disabled=blocked||(!positions.size&&!manualPaths.size);
+  layoutReset.disabled=blocked||(!positions.size&&!manualPaths.size&&!colors.size);
   nodeType.disabled=blocked||!nodeType.options.length;nodeId.disabled=blocked;
   nodeAdd.disabled=subjectBlocked||!nodeId.value.length||!nodeType.options.length;
   nodeRemove.disabled=subjectBlocked||chosenNode===null||!p||!own(p.nodes,chosenNode);
@@ -97,10 +100,16 @@ export async function main(db,mount){
    const defaultSegment=segments.reduce((best,s)=>!s.horizontal&&(!best||s.length>best.length)?s:best,null)||segments[0];
    if(defaultSegment)segmentSelect.value=String(defaultSegment.index)
   }
+  const colorKey=record?.key;
+  colorInput.disabled=blocked||!record;colorAuto.disabled=blocked||!record||!colors.has(colorKey);
+  colorInput.value=record?gate.connectionColor(colorKey,colors):'#000000';
+  colorMode.textContent=record?(colors.has(colorKey)?'Ручной цвет':'Автоматический цвет'):'Нет выбранной связи';
   segmentSelect.disabled=blocked||!segmentSelect.options.length;
   for(const {line,key,segments} of edgeElements){
    const active=key===edgeSelect.value;
-   line.setAttribute('stroke',active?'#15803d':'#2563eb');
+   line.setAttribute('stroke',gate.connectionColor(key,colors));
+   line.setAttribute('stroke-width',active?'3.5':'1.5');
+   line.setAttribute('data-color-mode',colors.has(key)?'manual':'auto');
    for(const s of segments)s.handle.setAttribute('display',!blocked&&active&&String(s.index)===segmentSelect.value?'inline':'none')
   }
   connectionId.disabled=blocked;graphAdd.disabled=subjectBlocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
@@ -168,13 +177,13 @@ export async function main(db,mount){
  for(const event of ['pointercancel','lostpointercapture'])diagram.addEventListener(event,e=>{if(drag&&drag.pointerId===e.pointerId){cancelDrag();layoutStatus.textContent='Перемещение отменено'}});
  layoutReset.onclick=()=>{
   if(layoutReset.disabled)return;
-  positions.clear();manualPaths.clear();drawDiagram(true);controls();layoutStatus.textContent=layoutDirty()?'Автоматическая раскладка (черновик не сохранён)':'Автоматическая раскладка'
+  positions.clear();manualPaths.clear();colors.clear();drawDiagram(true);controls();layoutStatus.textContent=layoutDirty()?'Автоматическая раскладка (черновик не сохранён)':'Автоматическая раскладка'
  };
  function drawDiagram(preserve=false,prepared=null){
   cancelDrag();portElements=[];nodeElements=[];edgeElements=[];segmentRecord=null;segmentSelect.replaceChildren();diagram.replaceChildren();
   if(!preserve){
    const saved=selected()?gate.layoutState(selected()):null;
-   positions=saved?.positions||new Map();manualPaths=saved?.manualPaths||new Map();
+   positions=saved?.positions||new Map();manualPaths=saved?.manualPaths||new Map();colors=saved?.colors||new Map();
    if(saved)prepared=saved.projection;
    chosen=[];chosenNode=null;connectionId.value='';nodeId.value='';
    const options=keys=>keys.sort().map(key=>{const o=el('option',null,key);o.value=key;return o});
@@ -187,7 +196,7 @@ export async function main(db,mount){
   diagram.setAttribute('viewBox','0 0 '+layout.width+' '+layout.height);diagram.setAttribute('width',layout.width);diagram.setAttribute('height',layout.height);
   diagram.append(svg('rect',{width:layout.width,height:layout.height,fill:'#fff'}));
   for(const edge of layout.edges){
-   const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':1.5});
+   const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:gate.connectionColor(edge.id,colors),'stroke-width':1.5});
    line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line);
    const segments=electricalSegments(edge).map(segment=>{
     const {index,horizontal}=segment,b=edge.points[index],c=edge.points[index+1];
@@ -272,6 +281,16 @@ export async function main(db,mount){
   }catch(e){status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
  }
+ colorInput.onchange=()=>{
+  if(colorInput.disabled||!gate.isConnectionColor(colorInput.value)||!own(selected().connections,edgeSelect.value))return;
+  colors.set(edgeSelect.value,colorInput.value);controls();
+  layoutStatus.textContent=layoutDirty()?'Цвет связи изменён; черновик не сохранён':'Раскладка не изменена'
+ };
+ colorAuto.onclick=()=>{
+  if(colorAuto.disabled)return;
+  colors.delete(edgeSelect.value);controls();
+  layoutStatus.textContent=layoutDirty()?'Автоцвет восстановлен в черновике':'Раскладка не изменена'
+ };
  layoutSave.onclick=()=>{
   if(layoutSave.disabled)return;
   const candidate=draftLayout();return commit(()=>gate.saveLayout(db,view,id,candidate))

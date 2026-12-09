@@ -90,3 +90,7 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-layout-persistence-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4a.md"

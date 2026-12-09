@@ -21,9 +21,12 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const auto=electricalProjection(p,new Map(Object.entries(positions))),edge=auto.edges.find(e=>e.id==='E1');
  assert(edge&&edge.points.length===4);
  const manual=slideElectricalSegment(auto,'E1',0,18);
- const layout={positions,routes:{E1:manual.slice(1,-1)}};
+ const layout={positions,routes:{E1:manual.slice(1,-1)},colors:{E1:'#123abc',E2:'#654321'}};
  const candidate={...clone(p),layout};
  const baseline=JSON.stringify(candidate),admitted=admit(candidate);
+ const state=gate.layoutState(candidate);
+ eq(gate.layoutValue(state.positions,state.manualPaths,state.colors),layout);
+ assert.equal(gate.connectionColor('E1',state.colors),'#123abc');
  eq(admitted.engineering,p);
  eq(admitted.projection.edges.find(e=>e.id==='E1').points,manual);
  assert.equal(JSON.stringify(candidate),baseline);
@@ -74,7 +77,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  await assert.rejects(db.preparePatch(store,head,ops),/Test failed/);
  await assert.rejects(gate.saveLayout(api,view,'P1',layout),/STALE_PROJECT_VIEW/);
  let current=await gate.readView(api);
- const reordered={routes:layout.routes,positions:Object.fromEntries(Object.entries(layout.positions).reverse())};
+ const reordered={colors:Object.fromEntries(Object.entries(layout.colors).reverse()),routes:layout.routes,positions:Object.fromEntries(Object.entries(layout.positions).reverse())};
  eq(await gate.saveLayout(api,current,'P1',reordered),{head});eq(calls,1);
  const unchanged=db.snapshot(store);
  await assert.rejects(gate.removeConnection(api,current,'P1','E1'));
@@ -118,5 +121,40 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  await gate.replaceProject(api,await gate.readView(api),'P1',explicit);
  eq(db.readState(store,head,'/projects/P1'),explicit);
  console.log('S6C3D-B06 explicit reset, retained history, no-op, node reference refusal and atomic composite deletion PASS');
- console.log('S6-C3d-B native persistence 6/6 PASS')
+ // A color-only document: automatic colors are derived, manual colors are
+ // explicit, and the complete engineering carrier is unchanged.
+ const autoColor=gate.connectionColor('E1'),colorOnly={positions:{},routes:{},colors:{E1:'#123abc'}};
+ assert.match(autoColor,/^#[0-9a-f]{6}$/);
+ assert.equal(autoColor,gate.connectionColor('E1',new Map([['E2','#ff0000']])));
+ assert(new Set(Array.from({length:100},(_,i)=>gate.connectionColor('Edge'+i))).size>1);
+ assert.equal(gate.connectionColor('E1',new Map([['E1','#123abc']])),'#123abc');
+ const colored={...p,layout:colorOnly};gate.admitProject(colored);
+ eq(gate.engineeringProject(colored),p);eq(census(gate.engineeringProject(colored)),report);
+ eq(gate.layoutState(colored).projection,initial);
+ for(const colors of [null,[],{}, {Missing:'#123abc'}, {E1:'#ABCDEF'}, {E1:'#123'}, {E1:'red'}, {E1:'url(#x)'},{E1:42},{E1:'#123abc\n'}]){
+  assert.throws(()=>gate.admitProject({...p,layout:{positions:{},routes:{},colors}}))
+ }
+ eq(gate.layoutValue(new Map(),new Map(),new Map([['E1','#123abc']])),colorOnly);
+ eq(gate.layoutValue(new Map(),new Map(),new Map()),null);
+ const local=gate.emptyProject('Color only');local.moduleTypes.Pin=clone(p.moduleTypes.Pin);local.sources=clone(p.sources);
+ local.nodes={K:{type:'Pin'},L:{type:'Pin'}};
+ local.connections=Object.fromEntries([['__proto__',{ends:[['K','p'],['L','p']]}]]);
+ local.layout={positions:{},routes:{},colors:Object.fromEntries([['__proto__','#123abc']])};
+ gate.admitProject(local);
+ await gate.replaceProject(api,await gate.readView(api),'P1',local);
+ let colorView=await gate.readView(api),colorHead=head,colorStore=db.snapshot(store),colorCalls=calls;
+ await assert.rejects(gate.removeConnection(api,colorView,'P1','__proto__'),/LAYOUT_COLOR_REFERENCE/);
+ eq(db.snapshot(store),colorStore);eq(calls,colorCalls);
+ await assert.rejects(gate.saveLayout(api,colorView,'P1',{positions:{},routes:{},colors:{Missing:'#123abc'}}),/LAYOUT_COLOR_REFERENCE/);
+ eq(db.snapshot(store),colorStore);eq(calls,colorCalls);
+ eq(await gate.saveLayout(api,colorView,'P1',local.layout),{head:colorHead});eq(calls,colorCalls);
+ eq(gate.parseProject(await gate.exportProject(api,colorView,'P1')).project,local);
+ await gate.saveLayout(api,colorView,'P1',null);
+ const uncolored=clone(local);delete uncolored.layout;
+ eq(db.readState(store,head,'/projects/P1'),uncolored);
+ const colorPast=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(colorPast,colorHead)).status,'complete');eq(db.readState(colorPast,colorHead,'/projects/P1'),local);
+ await gate.removeConnection(api,await gate.readView(api),'P1','__proto__');
+ eq(db.readState(store,head,'/projects/P1').connections,{});
+ console.log('S6C4A-07 deterministic auto, strict color-only layout, report, ten refusals, exact special key, no-op, explicit auto and history PASS');
+ console.log('S6-C4a native persistence and color 7/7 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
