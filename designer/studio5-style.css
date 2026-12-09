@@ -40,3 +40,5 @@
 .studio-sheet.studio-wide{grid-template-columns:minmax(0,1fr)}.studio-sheet.studio-wide>.studio-inspector{display:none}#studio-shell .studio-drawing-tools button[aria-pressed=true]{background:#263633;color:white}#studio-shell .studio-drawing-tools button{margin:0}.studio-sheet.studio-wide .studio-canvas{height:clamp(240px,calc(100vh - 100px),1050px)}
 
 #studio-library-form>fieldset{display:flex;flex-wrap:wrap;gap:8px}#studio-library-form fieldset>fieldset{flex:1;min-width:220px}#studio-library-form label{display:inline-grid;gap:4px;min-width:160px;font-size:12px}#studio-library-form label>input,#studio-library-form label>select{width:100%}
+
+#studio-path-calculation>label,#studio-coordination>label{display:inline-block}#studio-path-calculation fieldset select{max-width:85%}#studio-path-impedances fieldset input{width:125px}#studio-path-result pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}#studio-coordination input{width:110px}

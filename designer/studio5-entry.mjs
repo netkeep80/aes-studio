@@ -197,7 +197,14 @@ export async function main(db,mount){
  const checkLabel=(control,title)=>{const label=el('label');label.append(control,document.createTextNode(' '+title));return label};
  calcEvidence.append(el('summary',null,'Исходные данные и параметры'),el('p',null,'Расчёт использует временные значения. Запись — только отдельной командой. Пустое числовое поле означает неизвестное значение, не ноль.'),checkLabel(calcTopology,'Топология полна'),checkLabel(calcComplete,'Вводы токов полны'),labelled('Клемма A',calcTerminalA),calcTerminalA,labelled('Клемма B',calcTerminalB),calcTerminalB,calcAddI,calcAddV,calcObservations,calcParameters,calcSave,calcReset);
  const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calcEvidence,calculate);
- calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
+ const pathPanel=el('details','studio-path-calculation'),pathTerminals=['Источник + / первый','Источник − / второй','Приёмник + / первый','Приёмник − / второй'].map((title,i)=>({title,control:el('select','studio-path-terminal-'+i)})),pathParts=el('div','studio-path-parts'),impedanceFields=el('div','studio-path-impedances'),pathBudget=el('input','studio-path-budget'),pathBudgetKind=el('select','studio-path-budget-kind'),pathRun=el('button','studio-path-run','Рассчитать падение напряжения'),pathResult=el('div','studio-path-result');
+ pathBudget.type='number';pathBudget.min='0';pathBudget.step='any';pathBudget.placeholder='Неизвестен';pathBudgetKind.append(option('magnitude','Разность модулей'),option('phasor','Модуль разности координат'));
+ pathPanel.append(el('summary',null,'Падение напряжения и импедансы'),el('p',null,'Сначала рассчитайте выбранный режим. Задайте прямой и обратный физические пути в порядке от источника к приёмнику. Импедансы — временные данные, не паспорт оборудования.'),...pathTerminals.flatMap(x=>[labelled(x.title,x.control),x.control]),pathParts,impedanceFields,labelled('Допустимая разность, В',pathBudget),pathBudget,labelled('Критерий',pathBudgetKind),pathBudgetKind,pathRun,pathResult);
+ const coordinationPanel=el('details','studio-coordination'),coordSubject=el('select','studio-coordinate-subject'),coordNominal=el('input','studio-coordinate-nominal'),coordTrip=el('input','studio-coordinate-trip'),coordCapacity=el('input','studio-coordinate-capacity'),coordFault=el('input','studio-coordinate-fault'),coordFactor=el('input','studio-coordinate-factor'),coordFaultKind=el('select','studio-coordinate-fault-kind'),coordRun=el('button','studio-coordinate-run','Оценить согласование'),coordResult=el('div','studio-coordinate-result');
+ for(const n of [coordNominal,coordTrip,coordCapacity,coordFault,coordFactor]){n.type='number';n.min='0';n.step='any';n.placeholder='Неизвестно'}
+ coordFaultKind.append(option('exact','Точное значение'),option('upperBound','Верхняя граница'),option('lowerBound','Нижняя граница'));
+ coordinationPanel.append(el('summary',null,'Условное согласование нагрузки и защиты'),el('p',null,'Расчёт использует нагрузку и характеристики выбранного участка из общей модели S5. Заявленные параметры аппарата и аварийный ток не являются независимой проверкой защиты.'),labelled('Проводящий участок',coordSubject),coordSubject,labelled('Номинал, А',coordNominal),coordNominal,labelled('Условный ток расцепления, А',coordTrip),coordTrip,labelled('Отключающая способность, А',coordCapacity),coordCapacity,labelled('Аварийный ток, А',coordFault),coordFault,labelled('Вид свидетельства',coordFaultKind),coordFaultKind,labelled('Коэффициент',coordFactor),coordFactor,coordRun,coordResult);
+ calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,pathPanel,coordinationPanel,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
  for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
   const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
@@ -339,13 +346,13 @@ export async function main(db,mount){
   try{const x=readCalculationInput();return commit(()=>gate.changeCalculationInputs(db,view,id,scenarioSelect.value,x.values,x.overrides))}
   catch(e){calcStatus.textContent=String(e.message||e)}
  };
- function clearCalculation(){calcReport=null;worldSelect.replaceChildren();calcResult.replaceChildren();calcStatus.textContent=calcDirty?'Исходные данные изменены временно; расчёт или явная запись.':'Выберите сценарий и состояния аппаратов. Расчёт выполняется только по команде.';calculationControls()}
+ function clearCalculation(){calcReport=null;resetSizingInputs();worldSelect.replaceChildren();calcResult.replaceChildren();calcStatus.textContent=calcDirty?'Исходные данные изменены временно; расчёт или явная запись.':'Выберите сценарий и состояния аппаратов. Расчёт выполняется только по команде.';calculationControls()}
  function calculationControls(){
   const blocked=busy||!selected()||dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty||workspace!=='calculation';
   scenarioSelect.disabled=blocked||calcDirty||!scenarioSelect.options.length;
   for(const x of modeFields.querySelectorAll('select'))x.disabled=blocked;
   calculate.disabled=blocked||!calcInputs?.scenarios.some(x=>x.key===scenarioSelect.value&&x.mode!==null)||[...modeFields.querySelectorAll('select')].some(x=>!x.selectedOptions.length);
-  worldSelect.disabled=blocked||!calcReport;calculationEvidenceControls(blocked)
+  worldSelect.disabled=blocked||!calcReport;calculationEvidenceControls(blocked);sizingControls(blocked)
  }
  function refreshCalculation(){
   calcInputs=selected()?gate.calculationInputs(selected()):null;
@@ -360,6 +367,89 @@ export async function main(db,mount){
   }
   refreshCalculationEvidence();clearCalculation()
  }
+ let pathRows={outgoing:[],returning:[]},pathSubjects=new Map(),impedanceRows=new Map();
+ function modeChoices(){return Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]))}
+ function numberOrNull(n){if(n.validity.badInput||n.value!==''&&!Number.isFinite(n.valueAsNumber))throw Error('Неверное число');return n.value===''?null:n.valueAsNumber}
+ const exactValue=v=>v===null||v===undefined?'Неизвестно':typeof v==='object'&&'n' in v&&'d' in v?(v.d==='1'?v.n:v.n+'/'+v.d):String(v);
+ function sizingControls(blocked){
+  const disabled=blocked||!calcReport;
+  for(const n of [...pathPanel.querySelectorAll('input,select,button'),...coordinationPanel.querySelectorAll('input,select,button')])n.disabled=disabled;
+  for(const row of impedanceRows.values())row.b.disabled=disabled||calcMode==='DC';
+  pathRun.disabled=disabled||pathTerminals.some(x=>!x.control.value)||Object.values(pathRows).some(xs=>!xs.length||xs.some(x=>!x.value));
+  coordRun.disabled=disabled||!coordSubject.value
+ }
+ function resetSizingInputs(){
+  pathSubjects=new Map();pathRows={outgoing:[],returning:[]};impedanceRows=new Map();
+  pathParts.replaceChildren();impedanceFields.replaceChildren();pathResult.replaceChildren();coordResult.replaceChildren();coordSubject.replaceChildren();
+  for(const x of pathTerminals)x.control.replaceChildren();for(const n of [pathBudget,coordNominal,coordTrip,coordCapacity,coordFault,coordFactor])n.value='';
+ }
+ function refreshSizingInputs(){
+  resetSizingInputs();if(!calcReport)return;
+  for(const x of pathTerminals)x.control.append(option('','—'),...(calcInputs?.terminals??[]).map(k=>option(k,gate.addressSegments(k).join(' / '))));
+  for(const w of calcReport.worlds)for(const c of Object.values(w.ratings.checks))if(c.quantities.current&&['external','internal','core','internalCore','fixed','binding','contact'].includes(c.address[0]))pathSubjects.set(gate.addressKey(c.address),c.definition);
+  coordSubject.append(option('','—'),...[...pathSubjects.keys()].sort().map(k=>option(k)));
+  for(const [name,title] of [['outgoing','Прямой путь'],['returning','Обратный путь']]){
+   const box=el('fieldset');box.append(el('legend',null,title));const rows=el('div'),add=el('button','studio-path-add-'+name,'Добавить участок');
+   add.onclick=()=>{
+    if(add.disabled)return;
+    const row=el('div'),select=el('select'),remove=el('button',null,'Убрать');select.setAttribute('data-path-direction',name);select.setAttribute('aria-label',title+' · участок');
+    select.append(option('','—'),...[...pathSubjects.keys()].sort().map(k=>option(k)));select.onchange=refreshPathImpedances;
+    remove.onclick=()=>{pathRows[name]=pathRows[name].filter(x=>x!==select);row.remove();refreshPathImpedances()};
+    row.append(select,remove);rows.append(row);pathRows[name].push(select);refreshPathImpedances()
+   };
+   box.append(rows,add);pathParts.append(box)
+  }
+  calculationControls()
+ }
+ function refreshPathImpedances(){
+  pathResult.replaceChildren();const needed=new Set(Object.values(pathRows).flat().map(x=>pathSubjects.get(x.value)).filter(Boolean).map(gate.addressKey));
+  for(const [k,row] of impedanceRows)if(!needed.has(k)){row.box.remove();impedanceRows.delete(k)}
+  for(const k of needed){
+   if(impedanceRows.has(k))continue;
+   const box=el('fieldset'),a=el('input'),b=el('input'),source=el('select'),min=el('input'),max=el('input'),installation=el('input');
+   const kind=gate.addressSegments(k)[0]==='conductorTypes'?'perM':'lumped';
+   box.append(el('legend',null,k+' · '+(kind==='perM'?'Ом/м':'Ом')));
+   for(const [n,field] of [[a,'a'],[b,'b'],[min,'ambient-min'],[max,'ambient-max']]){n.type='number';n.step='any';n.placeholder='Неизвестно';n.setAttribute('data-impedance-key',k);n.setAttribute('data-impedance-field',field)}
+   if(calcMode==='DC')b.value='0';
+   source.append(option('','Неизвестен'),...Object.keys(selected().sources).sort().map(key=>option(key)));
+   source.setAttribute('data-impedance-source',k);
+   box.append(labelled(calcMode==='DC'?'R':calcMode==='AC1'?'Re':'a',a),a,labelled(calcMode==='DC'?'Вторая координата (0)':calcMode==='AC1'?'Im':'b',b),b,labelled('Источник',source),source,labelled('Температура min, °C',min),min,labelled('max, °C',max),max,labelled('Условия прокладки',installation),installation);
+   impedanceRows.set(k,{box,kind,a,b,source,min,max,installation});impedanceFields.append(box)
+  }
+  calculationControls()
+ }
+ function resultTable(target,heads,rows){
+  const table=el('table'),h=el('thead'),r=el('tr'),b=el('tbody');for(const v of heads)r.append(el('th',null,v));h.append(r);
+  for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',null,String(v)));b.append(row)}
+  table.append(h,b);const box=el('div');box.className='studio-table-scroll';box.append(table);target.append(box)
+ }
+ pathRun.onclick=()=>{
+  if(pathRun.disabled)return;pathResult.replaceChildren();
+  try{
+   const ts=pathTerminals.map(x=>gate.addressSegments(x.control.value)),request={source:ts.slice(0,2),receiving:ts.slice(2),outgoing:pathRows.outgoing.map(x=>gate.addressSegments(x.value)),returning:pathRows.returning.map(x=>gate.addressSegments(x.value)),budgetV:numberOrNull(pathBudget),budgetKind:pathBudgetKind.value};
+   const impedances=Object.fromEntries([...impedanceRows].map(([key,row])=>{
+    const lo=numberOrNull(row.min),hi=numberOrNull(row.max),when={};
+    if(lo!==null||hi!==null){if(lo===null||hi===null)throw Error('Укажите обе границы температуры');when.ambientC=[lo,hi]}
+    if(row.installation.value)when.installation=row.installation.value;
+    return [key,{kind:row.kind,value:[numberOrNull(row.a),numberOrNull(row.b)],when,source:row.source.value||null}]
+   }));
+   const report=gate.calculatePath(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,request,{profile:calcReport.profile,impedances});
+   pathResult.append(el('p',null,'Условный результат: '+report.verdict+'. Существование режима не доказано.'));
+   resultTable(pathResult,['Режим','ΔU (координаты), В','U приёмника, В','Путь','Бюджет','Вердикт'],report.worlds.map(w=>[Object.values(w.modes).join(', '),w.drop?.differenceV.map(exactValue).join('; ')??'Неизвестно',w.drop?.receivingV.map(exactValue).join('; ')??'Неизвестно',w.checks.path,w.budgetKind==='magnitude'?w.checks.magnitudeBudget:w.checks.phasorBudget,w.verdict]));
+   const d=el('details');d.append(el('summary',null,'Диагностика путей'),el('pre',null,JSON.stringify(report,null,2)));pathResult.append(d)
+  }catch(e){pathResult.textContent=String(e.message||e)}
+ };
+ coordRun.onclick=()=>{
+  if(coordRun.disabled)return;coordResult.replaceChildren();
+  try{
+   const device={nominalA:numberOrNull(coordNominal),conventionalTripA:numberOrNull(coordTrip),breakingCapacityA:numberOrNull(coordCapacity),faultCurrentA:numberOrNull(coordFault),faultKind:coordFaultKind.value};
+   const report=gate.calculateCoordination(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null,coordSubject.value,device,numberOrNull(coordFactor));
+   coordResult.append(el('p',null,'Условное согласование. Отключение, тепловая стойкость и существование режима не доказаны.'));
+   resultTable(coordResult,['Режим','Проверка','Результат'],report.worlds.flatMap(w=>Object.entries({...w.result.checks,compatibility:w.compatibility,conditionalVerdict:w.result.verdict}).map(([k,v])=>[Object.values(w.modes).join(', '),k,v])))
+  }catch(e){coordResult.textContent=String(e.message||e)}
+ };
+ for(const panel of [pathPanel,coordinationPanel])panel.addEventListener('input',()=>{(panel===pathPanel?pathResult:coordResult).replaceChildren()});
+ for(const panel of [pathPanel,coordinationPanel])panel.addEventListener('change',()=>{(panel===pathPanel?pathResult:coordResult).replaceChildren();calculationControls()});
  function paintCalculation(){
   calcResult.replaceChildren();if(!calcReport)return;
   const w=calcReport.worlds[Number(worldSelect.value)];if(!w)return;
@@ -381,11 +471,10 @@ export async function main(db,mount){
  calculate.onclick=()=>{
   if(calculate.disabled)return;clearCalculation();
   try{
-   const choices=Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]));
-   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,choices,calcDirty?readCalculationInput():null);
+   calcReport=gate.calculateScenario(selected(),scenarioSelect.value,modeChoices(),calcDirty?readCalculationInput():null);
    worldSelect.replaceChildren(...calcReport.worlds.map((w,i)=>option(String(i),'№ '+(i+1)+' · '+Object.entries(w.electrical.modes).map(([k,v])=>k+': '+v).join(', '))));
    calcStatus.textContent=calcReport.mode+' · '+calcReport.worlds.length+' комбинаций · '+calcReport.verdict+(calcDirty?' · временные исходные данные':'')+'. Условная оценка, не заключение о безопасности. Документальные источники без независимого допуска остаются UNVERIFIED. AC1: Re, Im; AC3: a, b базиса 1, ω.';
-   paintCalculation()
+   refreshSizingInputs();paintCalculation()
   }catch(e){calcStatus.textContent='Расчёт недоступен: '+String(e.message||e)}
   calculationControls()
  };

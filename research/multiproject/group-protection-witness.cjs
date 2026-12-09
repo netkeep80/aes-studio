@@ -2,6 +2,7 @@
 // A conditional common-mode cut and an exact single-source series fault hypothesis.
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,fail,clone}=require('./hybrid-witness.cjs');
+const {addressKey}=require('./identity.cjs');
 const {rat,rational,serial,zero,add,sub,mul,div,cmp}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
 const {evaluatePath,box,pointProjection}=require('./physical-sizing-witness.cjs');
@@ -114,7 +115,7 @@ function evaluateSeriesFaultImpl(p,scenario,req,model,source,choices,admittedRow
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
    impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))));
-   if(boxes){const bounds=row.impedanceApplicability===true?get(model.impedances,key(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
+   if(boxes){const bounds=row.impedanceApplicability===true?get(model.impedances,addressKey(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
   }
   const square=topology==='PASS'&&!ranges?seriesSquare(mode,source.openCircuitV,impedances):null;
   const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};

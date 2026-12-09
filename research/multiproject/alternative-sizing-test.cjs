@@ -1,5 +1,5 @@
 'use strict';
-const {pairKey}=require('./identity.cjs');
+const {addressKey,pairKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {evaluateAlternatives}=require('./alternative-sizing-witness.cjs'),{clone}=require('./hybrid-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
@@ -30,8 +30,8 @@ function simple(){
  p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{[pairKey(["S","p"],["S","n"])]:-48,[pairKey(["L","p"],["L","n"])]:-45}};
  return decorate(p)
 }
-const def=['conductorTypes','Cu4'],entry=(definition,kind,value,when={})=>({definition,kind,value,when,source:'SYN'});
-const model=(profile,value)=>({profile,impedances:{[key(def)]:entry(def,'perM',value)}});
+const def=['conductorTypes','Cu4'],entry=(kind,value,when={})=>({kind,value,when,source:'SYN'});
+const model=(profile,value)=>({profile,impedances:{[addressKey(def)]:entry('perM',value)}});
 const request=(S,L,a,b,budgetV,budgetKind='magnitude')=>({source:S,receiving:L,outgoing:a,returning:b,budgetV,budgetKind});
 const req=request([['S','p'],['S','n']],[['L','p'],['L','n']],[['external','P']],[['external','N']],3),d= simple(),m=model('dc-test',[r(1,100),0]);
 const mut=(p,f)=>{const x=clone(p);f(x);return x};
@@ -44,7 +44,7 @@ function base(){
  p.scenarios.D.conductorVoltages=Object.fromEntries(['P','N'].map(id=>['/external/'+id,{kind:'exact',maxAbsV:48,basis:'DC_ABS'}]));
  return p
 }
-const p=base(),z={profile:'dc-test',impedances:Object.fromEntries(Object.keys(p.conductorTypes).map(id=>{const a=['conductorTypes',id];return [key(a),entry(a,'perM',[r(1,100),0])]}))};
+const p=base(),z={profile:'dc-test',impedances:Object.fromEntries(Object.keys(p.conductorTypes).map(id=>{const a=['conductorTypes',id];return [addressKey(a),entry('perM',[r(1,100),0])]}))};
 const protection={source:'SYN',nominalA:16,conventionalTripA:23,breakingCapacityA:6000};
 const conditions={tripFactor:r(29,20),faultMax:{basis:'DC_ABS',kind:'exact',square:r(1000000)}};
 const c=(type,device=protection)=>({wires:{P:type,N:type},cables:{},device});
@@ -65,7 +65,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const y=run(p,{x:c('Cu4',{...protection,nominalA:25,conventionalTripA:30})});assert.equal(at(y,'x').checks.coordination,'FAIL');assert.equal(y.conditionalSelection.selected,null)
  });
  test('S5C2B2A-03 impedance and immutable observations',()=>{
-  const m=mut(z,x=>x.impedances[key(['conductorTypes','Cu6'])].value=[r(1,200),0]);
+  const m=mut(z,x=>x.impedances[addressKey(['conductorTypes','Cu6'])].value=[r(1,200),0]);
   const x=run(p,{x:c('Cu6')},m);eq(at(x,'x').path.drop.receivingV,[r(93,2),r(0)]);assert.equal(at(x,'x').path.checks.agreement,'FAIL');assert.equal(x.verdict,'FAIL');
   assert.equal(p.scenarios.D.voltages[pairKey(["L","n"],["L","p"])],-45)
  });

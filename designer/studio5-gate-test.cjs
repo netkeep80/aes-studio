@@ -233,5 +233,16 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(gate.calculationCandidate(ac,'AC',v,{}).scenarios.AC.injectionsA,v.injectionsA);
   assert.throws(()=>gate.calculationCandidate(ac,'AC',{...v,injectionsA:{'/S/BAT+':[1]}},{}),/AC_PHASOR/);eq(key(q),snap)
  });
- assert.equal(n,18);console.log('S6-B and KVM native subject gate 18/18 PASS')
+ test('UI-R2 canonical impedance model and same S5 path/coordination',()=>{
+  const gate=require('./studio5-gate.cjs'),{evaluatePath}=require('../research/multiproject/physical-sizing-witness.cjs');
+  const q=clone(empty);q.profiles=clone(p.profiles);q.sources=clone(p.sources);q.conductorTypes={Cu4:clone(p.conductorTypes.Cu4)};q.moduleTypes={T:{ports:{},terminals:{p:{},n:{}}}};q.nodes={S:{type:'T'},L:{type:'T'}};
+  q.conductors={P:{type:'Cu4',ends:[['S','p'],['L','p']],lengthM:20},N:{type:'Cu4',ends:[['S','n'],['L','n']],lengthM:10}};
+  const req={source:[['S','p'],['S','n']],receiving:[['L','p'],['L','n']],outgoing:[['external','P']],returning:[['external','N']],budgetV:3,budgetKind:'magnitude'};
+  q.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{[gate.pairKey(['S','p'],['S','n'])]:-48,[gate.pairKey(['L','p'],['L','n'])]:-45}};
+  const model={profile:'dc-test',impedances:{'/conductorTypes/Cu4':{kind:'perM',value:[{n:'1',d:'100'},0],when:{},source:'SYN'}}},snap=key(q);
+  const x=gate.calculatePath(q,'D',{},null,req,model);eq(x,evaluatePath(q,'D',req,model));eq(x.worlds[0].drop.differenceV,[{n:'3',d:'1'},{n:'0',d:'1'}]);eq(key(q),snap);
+  const y=gate.calculateCoordination(q,'D',{},null,'/external/P',{nominalA:16,conventionalTripA:20,breakingCapacityA:6000,faultCurrentA:1000,faultKind:'upperBound'},1.45);
+  eq(y.worlds[0].result.checks.loadToNominal,'PASS');eq(y.worlds[0].result.checks.breakingCapacity,'PASS');eq(y.completeProtectionAssessment,false);eq(key(q),snap)
+ });
+ assert.equal(n,19);console.log('S6-B and KVM native subject gate 19/19 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

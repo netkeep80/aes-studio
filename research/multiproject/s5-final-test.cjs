@@ -39,7 +39,7 @@ const p=fixture(),a=['contact','R','K'],b=['contact','R','K2'],source=[['S','p']
 const request={source,receiving,paths:{A:[['external','S'],a,['external','L']],N:[['external','SN'],b,['external','LN']]},group:{poles:[{contact:a,downstream:['R','b']},{contact:b,downstream:['R','d']}],sources:source,sourcesComplete:true,openMode:'open'},fault:{source:'SYN',complete:true,openCircuitV:v(48),sourceOhm:v(r(1,10)),faultOhm:v(0)}};
 const pathReq=(req=request,budgetV=4)=>({source:req.source,receiving:req.receiving,outgoing:req.paths.A,returning:req.paths.N,budgetV,budgetKind:'phasor'});
 const imp={},norm={};
-function row(definition,kind,z,nz){const k=key(definition);imp[k]={definition,kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
+function row(definition,kind,z,nz){const k=addressKey(definition);imp[k]={kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
 for(const type of Object.keys(p.conductorTypes))row(['conductorTypes',type],'perM',type==='Cu6'?r(1,20):r(1,10),r(1,8));
 for(const type of ['Relay','New'])for(const k of ['K','K2'])row(['moduleTypes',type,'behavior','contacts',k],'lumped',type==='New'?r(3,20):r(1,20),r(1,16));
 const model={profile,impedances:imp},normal={model:{profile,impedances:norm},budgetsV:{A:4},tripFactor:r(29,20)};
@@ -108,7 +108,7 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
   eq(z.alternatives.large.worlds[0].normalPaths.A.drop.differenceV,[r(15,4),r(0)]);
   eq(z.selected,null);eq(z.applied,false);eq(key(p),initial)
  });
- const wireDef=['conductorTypes','Cu4'],wireKey=key(wireDef),docP=mut(p,q=>q.sources.DOC={kind:'document',reference:'Искусственное свидетельство для теста',revision:'R1',locator:'1',sha256:'2'.repeat(64)}),
+ const wireDef=['conductorTypes','Cu4'],wireKey=addressKey(wireDef),docP=mut(p,q=>q.sources.DOC={kind:'document',reference:'Искусственное свидетельство для теста',revision:'R1',locator:'1',sha256:'2'.repeat(64)}),
  dm=mut(model,q=>q.impedances[wireKey].source='DOC'),dn=mut(normal,q=>q.model.impedances[wireKey].source='DOC');
  const claims=new Map([['impedance-point',dn.model.impedances[wireKey]],['impedance-range',dm.impedances[wireKey]]].map(([kind,row])=>[parameterClaimKey(kind,profile,wireDef),parameterClaimDigest(docP,kind,profile,wireDef,row)]));
  const store=db.newStore(),gen=await db.genesis(store,{entry:null,settings:{},library:{},projects:{P:docP,Q:mut(p,q=>q.conductors.S.lengthM=8)}},{publish:true});db.commit(store,gen.stage);

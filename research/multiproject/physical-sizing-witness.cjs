@@ -1,6 +1,7 @@
 'use strict';
 // A detached conditional path calculation over the SAME physical and electrical evidence.
-const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const db=require('./subject-runtime.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {rational,serial,cmp,zero,rat,sub,div}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
@@ -18,25 +19,12 @@ function validImpedance(mode,value){
  const re=mode==='AC3'?(a===null||b===null?null:sub(a,div(b,rat(2n)))):a;
  if(re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE')
 }
-function box(mode,value,impedance=false){
- if(!Array.isArray(value)||value.length!==2)fail('FAULT_BOX');
- const z=value.map(v=>{shape(v,['min','max']);const a=rational(v.min),b=rational(v.max);if(a!==null&&b!==null&&cmp(a,b)>0n)fail('FAULT_INTERVAL');return [a,b]});
- if(mode==='DC'&&z[1].some(v=>v===null||cmp(v,zero)!==0n))fail('DC_COORDINATE');
- if(!['DC','AC1','AC3'].includes(mode))fail('FAULT_COORDINATES');
- const re=mode==='AC3'?(z[0][0]===null||z[1][1]===null?null:sub(z[0][0],div(z[1][1],rat(2n)))):z[0][0];
- if(impedance&&re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE');
- return z
-}
-function pointProjection(mode,z){
- return box(mode,z,true).map(([a,b])=>serial(a!==null&&b!==null&&cmp(a,b)===0n?a:null))
-}
-function definitions(p,model,profile,mode,admittedRows,ranges){
+function definitions(p,model,profile,mode,admittedRows,policy){
  shape(model,['profile','impedances']);if(model.profile!==profile)fail('IMPEDANCE_PROFILE');
  const rows=new Map();
  for(const [id,r] of dict(model.impedances)){
-  shape(r,['definition','kind','value','when','source']);
-  const a=r.definition,k=address(a);
-  if(id!==k)fail('IMPEDANCE_KEY');
+  shape(r,['kind','value','when','source']);
+  const a=addressSegments(id);
   if(r.kind==='perM'){
    if(a.length!==2||a[0]!=='conductorTypes')fail('IMPEDANCE_DEFINITION');get(p.conductorTypes,a[1])
   }else if(r.kind==='lumped'){
@@ -46,14 +34,14 @@ function definitions(p,model,profile,mode,admittedRows,ranges){
    else if(a.length===5&&a[2]==='behavior'&&a[3]==='contacts')get(get(get(t,'behavior'),'contacts'),a[4]);
    else fail('IMPEDANCE_DEFINITION')
   }else fail('IMPEDANCE_KIND');
-  const sourceStatus=parameterSourceStatus(p,ranges?'impedance-range':'impedance-point',profile,a,r,admittedRows);
+  const sourceStatus=parameterSourceStatus(p,policy.kind,profile,a,r,admittedRows);
   shape(r.when,[],['ambientC','installation']);
   if(own(r.when,'ambientC')){
    const v=r.when.ambientC;if(!Array.isArray(v)||v.length!==2||v.some(x=>!Number.isFinite(x))||v[0]>v[1])fail('AMBIENT_RANGE')
   }
   if(own(r.when,'installation')&&(typeof r.when.installation!=='string'||!r.when.installation.length))fail('INSTALLATION');
-  const value=ranges?pointProjection(mode,r.value):r.value;
-  validImpedance(mode,value);rows.set(k,{...r,value,sourceStatus})
+  const value=policy.value(mode,r.value);
+  validImpedance(mode,value);rows.set(id,{...r,value,sourceStatus})
  }return rows
 }
 function validateRequest(req){
@@ -71,9 +59,9 @@ function validateRequest(req){
 function compareCoordinates(a,b){
  return limitConjunction(a.map((x,i)=>x===null||b[i]===null?'UNKNOWN':cmp(rational(x),rational(b[i]))===0n?'PASS':'FAIL'))
 }
-function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,ranges=false){
+function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,policy={kind:'impedance-point',value:(mode,v)=>v}){
  db.assertJson(req);db.assertJson(model);validateRequest(req);
- const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,params=definitions(p,model,profile,mode,admittedRows,ranges),reports=[];
+ const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,params=definitions(p,model,profile,mode,admittedRows,policy),reports=[];
  const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
   const vertices=new Set(ctx.g.vertices.map(key)),w=ctx.world;
   for(const a of [...req.source,...req.receiving])if(!vertices.has(key(a)))fail('PATH_TERMINAL');
@@ -86,7 +74,7 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
     const ref=index.resolve(a),wire=ref.subject,lengthM=wire?(ref.cable?ref.cable.lengthM:wire.lengthM):null,relation=wire?ref.relation:a;
     if(relation!==null){const k=key(relation);if(usedRelations.has(k))fail('DUPLICATE_RELATION');usedRelations.add(k)}
     const edge=relation===null?null:w.edges[key(relation)]??null;
-    const def=check.definition,row=params.get(key(def)),condition=row?applicability({profile,when:row.when},profile,check.environment):null;
+    const def=check.definition,row=params.get(addressKey(def)),condition=row?applicability({profile,when:row.when},profile,check.environment):null;
     const app=condition===false?false:condition===true&&admitted(row.sourceStatus)?true:null;
     const z=app===true?row.value:unknown(mode);
     const ends=edge?.ends??wire?.ends??null;
@@ -127,4 +115,21 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
  return {profile,mode,worlds:reports,verdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   physicalRatingVerdict:electrical.verdict,completeElectricalAssessment:false,scope:'conditional-path-calculation'}
 }
-module.exports={evaluatePath,box,pointProjection};
+module.exports={evaluatePath};
+// NATIVE_RESEARCH_ONLY
+function box(mode,value,impedance=false){
+ if(!Array.isArray(value)||value.length!==2)fail('FAULT_BOX');
+ const z=value.map(v=>{shape(v,['min','max']);const a=rational(v.min),b=rational(v.max);if(a!==null&&b!==null&&cmp(a,b)>0n)fail('FAULT_INTERVAL');return [a,b]});
+ if(mode==='DC'&&z[1].some(v=>v===null||cmp(v,zero)!==0n))fail('DC_COORDINATE');
+ if(!['DC','AC1','AC3'].includes(mode))fail('FAULT_COORDINATES');
+ const re=mode==='AC3'?(z[0][0]===null||z[1][1]===null?null:sub(z[0][0],div(z[1][1],rat(2n)))):z[0][0];
+ if(impedance&&re!==null&&cmp(re,zero)<0n)fail('NEGATIVE_RESISTANCE');
+ return z
+}
+function pointProjection(mode,z){
+ return box(mode,z,true).map(([a,b])=>serial(a!==null&&b!==null&&cmp(a,b)===0n?a:null))
+}
+function evaluatePathNative(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,ranges=false){
+ return evaluatePath(p,scenario,req,model,choices,admittedRows,onEvidence,ranges?{kind:'impedance-range',value:pointProjection}:undefined)
+}
+Object.assign(module.exports,{evaluatePath:evaluatePathNative,box,pointProjection});

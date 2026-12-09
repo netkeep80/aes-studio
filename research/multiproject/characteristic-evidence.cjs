@@ -105,6 +105,15 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
 Object.assign(module.exports,{magnitudeEvidence,assess});
+function parameterSourceStatus(p,kind,profileId,address,row,admittedRows,verifyClaim=()=>false){
+ if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
+ const src=provenance(p,row.source);
+ if(src===null)return 'MISSING';
+ if(src.kind==='synthetic')return 'SYNTHETIC';
+ return verifyClaim(p,kind,profileId,address,row,admittedRows)?'ADMITTED':'UNVERIFIED'
+}
+const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
+Object.assign(module.exports,{parameterSourceStatus,admitted});
 // NATIVE_RESEARCH_ONLY
 const db=require('./subject-runtime.cjs');
 // A stable fingerprint binds the admitted extraction to its exact local context.
@@ -128,14 +137,8 @@ function parameterClaimDigest(p,kind,profileId,address,row){
  const owner=get(get(p,address[0]),address[1]);
  return digest({id,address,profile:profile(p,profileId),definition:owner,source:provenance(p,row.source),row})
 }
-function parameterSourceStatus(p,kind,profileId,address,row,admittedRows){
- if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
- const src=provenance(p,row.source);
- if(src===null)return 'MISSING';
- if(src.kind==='synthetic')return 'SYNTHETIC';
- const id=parameterClaimKey(kind,profileId,address);
- return admittedRows.get(id)===parameterClaimDigest(p,kind,profileId,address,row)?'ADMITTED':'UNVERIFIED'
-}
-const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
 function assessNative(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){return assess(p,address,quantity,profileId,env,evidence,admittedRows,(p,a,id,d)=>d===claimDigest(p,a,id))}
-Object.assign(module.exports,{assess:assessNative,claimDigest,parameterClaimKey,parameterClaimDigest,parameterSourceStatus,admitted});
+function parameterSourceStatusNative(p,kind,profileId,address,row,admittedRows){
+ return parameterSourceStatus(p,kind,profileId,address,row,admittedRows,(p,k,f,a,r,claims)=>claims.get(parameterClaimKey(k,f,a))===parameterClaimDigest(p,k,f,a,r))
+}
+Object.assign(module.exports,{assess:assessNative,claimDigest,parameterClaimKey,parameterClaimDigest,parameterSourceStatus:parameterSourceStatusNative});

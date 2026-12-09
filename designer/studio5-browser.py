@@ -125,6 +125,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(injection).to_have_value("32000")
     frame.locator("#studio-calculate").click()
     expect(frame.locator("#studio-calculation-status")).to_contain_text("FAIL")
+    frame.locator("#studio-path-calculation > summary").click()
+    for i,k in enumerate(("/X/H/L/K/p","/X/H/L/K/n","/X/H/R/K/p","/X/H/R/K/n")):
+        frame.locator("#studio-path-terminal-"+str(i)).select_option(k)
+    for name,key in (("outgoing","/internalCore/X/H/C/p"),("returning","/internalCore/X/H/C/n")):
+        frame.locator("#studio-path-add-"+name).click()
+        frame.locator('[data-path-direction="'+name+'"]').select_option(key)
+    frame.locator('[data-impedance-key="/conductorTypes/Cu4"][data-impedance-field="a"]').fill("0.125")
+    frame.locator('[data-impedance-source="/conductorTypes/Cu4"]').select_option("SYN")
+    frame.locator("#studio-path-budget").fill("5")
+    frame.locator("#studio-path-run").click()
+    expect(frame.locator("#studio-path-result table")).to_have_count(1)
+    expect(frame.locator("#studio-path-result")).to_contain_text("Существование режима не доказано")
+    frame.locator("#studio-coordination > summary").click()
+    frame.locator("#studio-coordinate-subject").select_option("/internalCore/X/H/C/p")
+    for name,value in (("nominal","16"),("trip","20"),("capacity","6000"),("fault","1000"),("factor","1.45")):
+        frame.locator("#studio-coordinate-"+name).fill(value)
+    frame.locator("#studio-coordinate-run").click()
+    expect(frame.locator("#studio-coordinate-result table")).to_have_count(1)
+    expect(frame.locator("#studio-coordinate-result")).to_contain_text("FAIL")
+    assert frame.locator("#studio-document").text_content()==original_document and page.locator("#head").input_value()==initial
+    print("UI-R2 actual structured S5 path/impedance and coordination forms, read-only PASS")
     capture("08-calculation")
     frame.locator("#studio-scenario").select_option("M1")
     expect(frame.locator("#studio-calculation-result table")).to_have_count(0)
