@@ -24,12 +24,6 @@ jobs:
           ref: e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb
           path: toolchain
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: netkeep80/repo-guard
-          ref: b5510bd75bd99ee630f18fda863df349196358aa
-          path: previous-toolchain
-          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -40,35 +34,6 @@ jobs:
           test "$(git rev-parse HEAD)" = 'e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb'
           test "$(git rev-parse HEAD^{tree})" = 'ed444e1756503363ba1d14db0c8d471afdf49434'
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      # Transition witness only; delivery is already committed to the consumer PR.
-      - name: Verify 6.3.0 skill delivery against clean BASE
-        env:
-          RG_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          RG_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -eu
-          previous="$GITHUB_WORKSPACE/previous-toolchain"
-          current="$GITHUB_WORKSPACE/toolchain"
-          subject="$GITHUB_WORKSPACE/subject"
-          consumer="$RUNNER_TEMP/rg-sync-consumer"
-          skill=".agents/skills/repo-guard-requirements"
-          test "$(git -C "$previous" rev-parse HEAD)" = 'b5510bd75bd99ee630f18fda863df349196358aa'
-          test "$(git -C "$previous" rev-parse HEAD^{tree})" = '286c71ecad5ab538c832a76f81f2477b0ce6a289'
-          test "$(git -C "$subject" rev-parse HEAD)" = "$RG_HEAD"
-          git -C "$subject" -c core.autocrlf=false worktree add --detach "$consumer" "$RG_BASE"
-          trap 'git -C "$subject" worktree remove --force "$consumer"' EXIT
-          test -z "$(git -C "$consumer" status --porcelain)"
-          index_before="$(git -C "$consumer" write-tree)"
-          node "$current/dist/repo-guard.mjs" --repo-root "$consumer" sync-skill --previous-root "$previous"
-          test "$(git -C "$consumer" write-tree)" = "$index_before"
-          diff -r --no-dereference "$current/$skill" "$consumer/$skill"
-          diff -r --no-dereference "$subject/$skill" "$consumer/$skill"
-          test "$(git -C "$consumer" status --porcelain --untracked-files=all)" = "$(printf '?? %s/SKILL.md\n?? %s/references/examples.md' "$skill" "$skill")"
-          node "$current/dist/repo-guard.mjs" --repo-root "$consumer" sync-skill --previous-root "$previous"
-          test "$(git -C "$consumer" write-tree)" = "$index_before"
-          diff -r --no-dereference "$subject/$skill" "$consumer/$skill"
-          test "$(git -C "$consumer" status --porcelain --untracked-files=all)" = "$(printf '?? %s/SKILL.md\n?? %s/references/examples.md' "$skill" "$skill")"
-          echo "PASS official sync-skill exact delivery and repeat with unchanged index"
       - name: Exact causal check
         working-directory: subject
         env:
