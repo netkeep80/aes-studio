@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {fixture}=require('./studio5-fixture.cjs'),{clone}=require('../research/multiproject/hybrid-witness.cjs');
 const {assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
-const {admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject}=require('./studio5-gate.cjs');
+const {admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject}=require('./studio5-gate.cjs');
 const key=JSON.stringify,eq=assert.deepEqual,mut=(p,fn)=>{const q=clone(p);fn(q);return q};
 const p=fixture(),before=key(p),choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
 const empty={format:p.format,name:'Пустой проект',profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},cableTypes:{},sources:{},initial:{}};
@@ -37,6 +37,13 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/terminal/S/BAT+']={sectionMm2:999})),/SECTION_CONFLICT/)
  });
  test('S6B-05 strict JSON and project-local identity',()=>{
+  const lib={moduleTypes:{Pin:clone(p.moduleTypes.Pin)},sources:{SYN:clone(p.sources.SYN)}};
+  assert.equal(admitShared({display:'synthetic'},lib),true);
+  assert.throws(()=>admitShared({display:['synthetic']},lib),/DICT/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes=[{id:'Pin',...x.moduleTypes.Pin}])),/DICT/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.id='Pin')),/SHAPE/);
+  assert.throws(()=>admitShared({},mut(lib,x=>delete x.sources.SYN)),/REFERENCE/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.ports.p=['p'])),/IDENTITY_SET|DICT|PORT/);
   const valid=key({projects:Object.fromEntries([['__proto__',p]])}),x=parseProject(valid);eq(x.id,'__proto__');eq(x.project,p);
   for(const raw of ['{"projects":{"A":{},"A":{}}}','{"projects":{"A":{},"\\u0041":{}}}'])assert.throws(()=>parseProject(raw),/duplicate/i);
   assert.throws(()=>parseProject(key({projects:{P:p,Q:p}})),/PROJECT_ENVELOPE/);

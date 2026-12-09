@@ -634,9 +634,23 @@ function parseProject(raw){
  admitCollection(envelope.projects);
  const [id,project]=entries[0];return {id,project}
 }
+// The common catalogue is a closed collection of the same definitions, not
+// a second model or a source of implicit project references.
+function admitShared(settings,library){
+ db.assertJson(settings);db.assertJson(library);
+ function preferences(o){for(const [,v] of dict(o))if(v!==null&&typeof v==='object')preferences(v)}
+ preferences(settings);
+ const definitions=emptyProject('');
+ for(const [k,v] of dict(library)){
+  if(!['moduleTypes','conductorTypes','cableTypes','profiles','sources'].includes(k))fail('LIBRARY_GROUP');
+  definitions[k]=v
+ }
+ admitProject(definitions);return true
+}
 async function readView(api){
  const head=await api.getHead(),projects=await api.read('/projects');
  admitCollection(projects);
+ admitShared(await api.read('/settings'),await api.read('/library'));
  if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
  return {head,projects:clone(projects)}
 }
@@ -750,4 +764,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

@@ -15,9 +15,9 @@ async function carrier(root){
  p.sources.DOC={kind:'document',reference:'Искусственное свидетельство для теста',revision:'R1',locator:'1',sha256:'2'.repeat(64)};
  p.conductorTypes.Cu4.limits.L1.source='DOC';
  const peer=fixture();peer.name='Сосед источника';
- const base={entry:null,settings:{display:'source'},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)}},projects:{P1:p,Peer:peer}};
+ const base={entry:null,settings:{display:'source'},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)},sources:{SYN:clone(p.sources.SYN)}},projects:{P1:p,Peer:peer}};
  const q=fixture();q.name='Существующий приёмник';q.conductorTypes.Cu4.limits.L1.max=41;
- const other={entry:null,settings:{display:'destination'},library:{moduleTypes:{Pin:{...clone(p.moduleTypes.Pin),sizeUm:[30000,20000,20000]}}},projects:{P1:q}};
+ const other={entry:null,settings:{display:'destination'},library:{moduleTypes:{Pin:{...clone(p.moduleTypes.Pin),sizeUm:[30000,20000,20000]}},sources:{SYN:clone(p.sources.SYN)}},projects:{P1:q}};
  const src=await carrier(base),dst=await carrier(other),s0=db.snapshot(src.store),d0=db.snapshot(dst.store),v=await dst.view();
  const raw=await gate.exportProject(src.api,await src.view(),'P1'),parsed=db.parseJson(raw);
  eq(parsed,{projects:{P1:p}});eq(src.calls(),0);eq(db.snapshot(src.store),s0);eq(src.head(),src.initial);

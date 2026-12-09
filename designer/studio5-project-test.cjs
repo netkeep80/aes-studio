@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),db=require(require('node:path').resol
 const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
 const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
 (async()=>{
- const p=fixture(),root={entry:null,settings:{different:true},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)}},projects:{P1:p}},store=db.newStore(),gen=await db.genesis(store,root,{publish:true});db.commit(store,gen.stage);
+ const p=fixture(),root={entry:null,settings:{different:true},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)},sources:{SYN:clone(p.sources.SYN)}},projects:{P1:p}},store=db.newStore(),gen=await db.genesis(store,root,{publish:true});db.commit(store,gen.stage);
  let head=gen.head,calls=0,n=0;
  const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
  const view=()=>gate.readView(api),state=()=>db.readState(store,head),pass=id=>{n++;console.log(id+' PASS')};

@@ -99,7 +99,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     dest_project["conductorTypes"]["Cu4"]["limits"]["L1"]["max"]=41
     dest_catalog=json.loads(json.dumps(project["moduleTypes"]["Pin"]))
     dest_catalog["sizeUm"]=[30000,20000,20000]
-    root={"entry":before["root"]["entry"],"settings":{"display":"destination"},"library":{"moduleTypes":{"Pin":dest_catalog}},"projects":{"P1":dest_project}}
+    root={"entry":before["root"]["entry"],"settings":{"display":"destination"},"library":{"moduleTypes":{"Pin":dest_catalog},"sources":{"SYN":dest_project["sources"]["SYN"]}},"projects":{"P1":dest_project}}
     dest,dest_head=carrier("destination.html",root)
     assert open_file(dest)==dest_head and dest_head!=current
     frame=launch()
