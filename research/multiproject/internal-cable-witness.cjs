@@ -4,12 +4,12 @@ const {admit:admitA,access,relative,externalAssessment,validateObservation,obser
 const {admitB}=require('./hybrid-b-witness.cjs'),{evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const {addressKey,addressSegments}=require('./identity.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}),sorted=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
-const internal=v=>Array.isArray(v?.target)&&v.target[0]==='internalCable';
+const internal=k=>addressSegments(k)[0]==='internalCable';
 function project(p){
  if(p.format!=='AES/research-s4-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s4-a';delete a.physical.internalLengths;delete a.physical.internalObservations;
  for(const t of Object.values(a.moduleTypes))delete t.internalCables;
- for(const s of Object.values(a.scenarios)){delete s.internalCableVoltages;if(own(s,'conditions'))s.conditions=Object.fromEntries(dict(s.conditions).filter(([,v])=>!internal(v)))}
+ for(const s of Object.values(a.scenarios)){delete s.internalCableVoltages;if(own(s,'conditions'))s.conditions=Object.fromEntries(dict(s.conditions).filter(([k])=>!internal(k)))}
  const q=admitA(a),addresses=new Map(),cableIds=new Map(),cables=new Map(),wires=new Map(),lengths=bag(p.physical.internalLengths),observations=bag(p.physical.internalObservations);
  for(const [k,v] of dict(lengths)){
   addressSegments(k);shape(v,['lengthM']);
@@ -58,7 +58,7 @@ function project(p){
  for(const [id,s] of dict(p.scenarios)){
   const dst=q.scenarios[id];
   if(own(s,'conditions'))dst.conditions=Object.fromEntries(dict(s.conditions).map(([k,v])=>{
-   if(!internal(v))return [k,clone(v)];const ci=cableIds.get(key(v.target));if(!ci)fail('CONDITION_TARGET');return [k,{...clone(v),target:['cable',ci]}]
+   if(!internal(k))return [k,clone(v)];const ci=cableIds.get(key(addressSegments(k)));if(!ci)fail('CONDITION_TARGET');return [addressKey(['cable',ci]),clone(v)]
   }));
   for(const [k,v] of entries(s.internalCableVoltages)){
    shape(v,[],['toEarth','betweenCores']);const ci=cableIds.get(key(addressSegments(k)));if(!ci)fail('VOLTAGE_TARGET');

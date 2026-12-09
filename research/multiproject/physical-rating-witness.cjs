@@ -1,7 +1,7 @@
 'use strict';
 // Finite C1B composition: S4 physical subjects + S5-B electrical evidence + C1A limits.
 const db=require('./subject-runtime.cjs');
-const {addressKey}=require('./identity.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
 const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {analyze,validateElectrical}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
@@ -43,7 +43,7 @@ function project(p){
  for(const [id,s] of dict(p.scenarios)){
   const mode=s.profile===null?null:profile(p,s.profile).currentKind,t=q.scenarios[id];
   for(const [k,v] of entries(s.conditions))if(own(v,'sectionMm2')){
-   if(!Array.isArray(v.target)||!sectionTargets.includes(v.target[0]))fail('SECTION_TARGET');
+   if(!sectionTargets.includes(addressSegments(k)[0]))fail('SECTION_TARGET');
    if(v.sectionMm2!==null&&(!Number.isFinite(v.sectionMm2)||v.sectionMm2<=0))fail('SECTION_VALUE');
    delete t.conditions[k].sectionMm2
   }
@@ -146,8 +146,8 @@ function validateMarkings(p,inv){
 }
 function validatedPhysical(p){
  const q=project(p),physical=validateElectrical(q,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
- for(const [,s] of dict(p.scenarios))for(const [,v] of entries(s.conditions))
-  if(v.target[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,v.target,v);
+ for(const [,s] of dict(p.scenarios))for(const [k,v] of entries(s.conditions))
+  if(addressSegments(k)[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,addressSegments(k),v);
  const subjects=validateMarkings(p,inventory);
  return {geometry:physical.geometry,inventory,markingChoices:[...subjects].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,x])=>({
   address:clone(x.address),type:x.type,assignment:x.assignment??null,marking:own(p.physical.markings??{},k)?clone(p.physical.markings[k]):null
@@ -159,7 +159,7 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  if(own(p.physical,'markings'))validatedGeometry(p);
  const q=project(p),s=get(p.scenarios,scenario),results=[];
  let inv,index;
- const conditions=new Map(entries(s.conditions).map(([,v])=>[key(v.target),v]));
+ const conditions=bag(s.conditions);
  const electrical=analyze(q,scenario,choices,ctx=>{
   const {mode,physical,world,vs}=ctx,carrier=physical.base.base.network.worlds[ctx.index];
   if(JSON.stringify(carrier.modes)!==JSON.stringify(world.modes)){
@@ -181,7 +181,7 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
    loaded.set(key(cable.address),{loadedMin:min,loadedMax:max})
   }
   const checks=Object.fromEntries(sorted(Object.keys(carrier.checks)).map(k=>{
-   const a=JSON.parse(k),kind=a[0],old=carrier.checks[k],ref=index.resolve(a),env={...(conditions.get(key(ref.target))||{})};delete env.target;
+   const a=JSON.parse(k),kind=a[0],old=carrier.checks[k],ref=index.resolve(a),env={...(conditions[addressKey(ref.target)]||{})};
    if(ref.cable)Object.assign(env,loaded.get(key(ref.cable.address)));
    if(kind==='terminal')env.sectionMm2=terminalSection(p,physical,index,a,env);
    const quantities=Object.fromEntries(sorted(Object.keys(old)).map(quantity=>{

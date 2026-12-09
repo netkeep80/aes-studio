@@ -279,7 +279,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
    v.limits={I:{quantity:'current',unit:'A',max:100,profile:'three',source:'SYN',when:{},basis:'AC_RMS'}};
    v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
   }
-  p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
+  p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
   for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[id].value=val
  });
  const jointM=mut(altM,m=>{
@@ -348,7 +348,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   }
   const normalDrop=single?3.375:3.75;
   sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([k,ends,val])=>[k,mode==='DC'?{ends,valueV:val}:{ends,value:[val,0]}]));
-  sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis}]));
+  sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:48,basis}]));
   const imp={},norm={};
   function add(definition,kind,z,nz){const k=key(definition);imp[k]={definition,kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
   for(const type of Object.keys(p.conductorTypes))add(['conductorTypes',type],'perM',type==='Cu6'?r(1,20):r(1,10),r(1,8));

@@ -1,5 +1,5 @@
 'use strict';
-const {memberKeys}=require('./identity.cjs');
+const {memberKeys,addressKey,addressSegments}=require('./identity.cjs');
 // Finite witness: local parameter substitution, simultaneous reset, contact evidence.
 // Does not solve or certify the electrical network.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
@@ -18,8 +18,8 @@ function admitB(p){
  }
  function strip(entries){for(const [,v] of dict(entries)){delete v.parameters;if(own(v,'parts'))strip(v.parts)}}
  strip(a.initial);
- const isContact=v=>Array.isArray(v?.target)&&v.target[0]==='contact';
- for(const sc of Object.values(a.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).filter(([,v])=>!isContact(v)));
+ const isContact=k=>addressSegments(k)[0]==='contact';
+ for(const sc of Object.values(a.scenarios))if(own(sc,'conditions'))sc.conditions=Object.fromEntries(dict(sc.conditions).filter(([k])=>!isContact(k)));
  const occ=admit(a);
  // Independently validate all type extensions, including unused definitions.
  // A detached C6 projection uses fresh synthetic fixed keys only for validating
@@ -48,7 +48,7 @@ function admitB(p){
   }
  }
  for(const [id,sc] of dict(p.scenarios))if(own(sc,'conditions')){
-  c.scenarios[id].conditions=Object.fromEntries(dict(sc.conditions).map(([k,v])=>{if(!isContact(v))return [k,clone(v)];const target=slots.get(key(v.target));if(!target)fail('CONDITION_TARGET');return [k,{...clone(v),target}]}))
+  c.scenarios[id].conditions=Object.fromEntries(dict(sc.conditions).map(([k,v])=>{if(!isContact(k))return [k,clone(v)];const target=slots.get(key(addressSegments(k)));if(!target)fail('CONDITION_TARGET');return [addressKey(target),clone(v)]}))
  }
  run(c,null);
  // Resolve the original definitions and local overrides without mutating A's

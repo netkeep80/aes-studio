@@ -60,7 +60,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  // Optional source references in unused types and nonselected scenarios must resolve.
  const spare=clone(F.moduleTypes.Cross);spare.fixed.F0.limits.L1.source='Missing';
  await reject([{op:'add',path:ptr+'/moduleTypes/Unused',value:spare}],/REFERENCE Missing/);
- const second=clone(original.scenarios.M1);second.conditions.C1.target=['cable','Missing'];
+ const second=clone(original.scenarios.M1);second.conditions['/cable/Missing']=clone(second.conditions['/cable/C1']);
  await reject([{op:'add',path:ptr+'/scenarios/Second',value:second}],/CONDITION_TARGET/);
  test('S2-12',()=>{assert.deepEqual(value(),original)});
  // Intermediate dangling references allowed inside a compound command, final state must be valid.
@@ -97,7 +97,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   }
   for(const [ma,want] of [[999,'PASS'],[1000,'PASS'],[1001,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],1)),'w').verdict,want);
   for(const [ma,max,want] of [[300,.3,'FAIL'],[100,.1,'PASS'],[0,0,'PASS'],[1,0,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],max)),'w').verdict,want);
-  const x=graph(['a','b'],[['w','a','b']],[n,-n],limit);x.cableTypes={DC2:clone(F.cableTypes.DC2)};x.cableTypes.DC2.limits.I1.max=limit;x.cables={C:{type:'DC2',lengthM:null}};delete x.conductors.w.type;x.conductors.w.core=['C','p'];x.scenarios.M1.conditions={C:{target:['cable','C'],ambientC:30,installation:'tray',groupedCables:1}};
+  const x=graph(['a','b'],[['w','a','b']],[n,-n],limit);x.cableTypes={DC2:clone(F.cableTypes.DC2)};x.cableTypes.DC2.limits.I1.max=limit;x.cables={C:{type:'DC2',lengthM:null}};delete x.conductors.w.type;x.conductors.w.core=['C','p'];x.scenarios.M1.conditions={'/cable/C':{ambientC:30,installation:'tray',groupedCables:1}};
   const r=run(db.parseJson(key(x)));for(const k of ['core','cableCore']){const c=r.checks[ref(k,'C','p')].current;assert.equal(c.valueMa,String(n));assert.equal(c.verdict,'FAIL')}
  });
  const perms=a=>a.length===0?[[]]:a.flatMap((v,i)=>perms(a.filter((_,j)=>i!==j)).map(p=>[v,...p]));

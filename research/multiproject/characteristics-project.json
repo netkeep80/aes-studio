@@ -771,49 +771,25 @@
         }
       },
       "conditions": {
-        "C0": {
-          "target": [
-            "cable",
-            "C0"
-          ],
+        "/cable/C0": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C1": {
-          "target": [
-            "cable",
-            "C1"
-          ],
+        "/cable/C1": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C2": {
-          "target": [
-            "cable",
-            "C2"
-          ],
+        "/cable/C2": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "FM": {
-          "target": [
-            "fixed",
-            "P",
-            "M",
-            "F0"
-          ],
+        "/fixed/P/M/F0": {
           "ambientC": 30
         },
-        "FN": {
-          "target": [
-            "fixed",
-            "P",
-            "N",
-            "F0"
-          ],
+        "/fixed/P/N/F0": {
           "ambientC": 30
         }
       },

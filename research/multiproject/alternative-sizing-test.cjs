@@ -40,7 +40,7 @@ const type=(sectionMm2,max)=>({material:'Cu',sectionMm2,limits:{I:limit(max),U:l
 function base(){
  const p=clone(d);p.conductorTypes={Cu2:type(2.5,9),Cu4:type(4,20),Cu6:type(6,30),Unknown:type(2.5,null),Cu10:type(10,40)};
  for(const v of Object.values(p.moduleTypes.T.terminals)){v.limits={I:limit(40)};v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}}
- p.scenarios.D.conductorVoltages=Object.fromEntries(['P','N'].map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis:'DC_ABS'}]));
+ p.scenarios.D.conductorVoltages=Object.fromEntries(['P','N'].map(id=>['/external/'+id,{kind:'exact',maxAbsV:48,basis:'DC_ABS'}]));
  return p
 }
 const p=base(),z={profile:'dc-test',impedances:Object.fromEntries(Object.keys(p.conductorTypes).map(id=>{const a=['conductorTypes',id];return [key(a),entry(a,'perM',[r(1,100),0])]}))};
@@ -101,7 +101,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const q=mut(p,p=>{
    p.nodes.X={type:'T'};p.nodes.Y={type:'T'};
    p.conductors.W={type:'Cu4',ends:[['X','p'],['Y','p']],lengthM:1};
-   p.scenarios.D.conductorVoltages.W={target:['external','W'],kind:'exact',maxAbsV:48,basis:'DC_ABS'}
+   p.scenarios.D.conductorVoltages['/external/W']={kind:'exact',maxAbsV:48,basis:'DC_ABS'}
   });
   const cs={x:{wires:{P:'Cu4',N:'Cu4',W:'Cu4'},cables:{},device:protection}};
   const x=run(q,cs),v=at(x,'x');

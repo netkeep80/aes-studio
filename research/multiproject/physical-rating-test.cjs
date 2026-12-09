@@ -92,21 +92,21 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C1B-05 AC cable metadata and no DC cross-application',()=>{
   const p=mut(ac,q=>{q.cableTypes.C={cores:{p:{type:'Cu4'},spare:{type:'Cu4'}},limits:{I:limit(9,'ac',{installation:'tray',maxLoadedCores:2}),U:limit(50,'ac',{},'voltageToEarth'),V:limit(100,'ac',{},'voltageBetweenCores')}};
    q.cables.C={type:'C',lengthM:12};delete q.conductors.S.type;q.conductors.S.core=['C','p'];
-   q.scenarios.AC.conditions={C:{target:['cable','C'],installation:'tray'}};
+   q.scenarios.AC.conditions={'/cable/C':{installation:'tray'}};
    q.scenarios.AC.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:55,basis:'AC_RMS'}},betweenCores:{PS:{ends:['p','spare'],kind:'upperBound',maxAbsV:90,basis:'AC_RMS'}}}}
   });
   const v=one(p,'AC');eq(v.cables[key(['cable','C'])],{loadedMin:1,loadedMax:2});assert.equal(C(v,['cableCore','C','p']).verdict,'FAIL');
   assert.equal(C(v,['cableCore','C','p'],'voltageToEarth').verdict,'FAIL');assert.equal(C(v,['cablePair','C','p','spare'],'voltageBetweenCores').verdict,'PASS');
   assert.equal(C(v,['core','C','spare']).verdict,'UNKNOWN');
   bad(()=>one(mut(p,q=>q.scenarios.AC.cableVoltages.C.toEarth.p.basis='DC_ABS'),'AC'),/VOLTAGE_BASIS/);
-  bad(()=>one(mut(p,q=>q.scenarios.AC.conditions.C.target=['cable','missing']),'DC'),/CONDITION_TARGET|REFERENCE/)
+  bad(()=>one(mut(p,q=>q.scenarios.AC.conditions['/cable/missing']=q.scenarios.AC.conditions['/cable/C']),'DC'),/CONDITION_TARGET|REFERENCE/)
  });
  test('S5C1B-06 exact source context and conditions',()=>{
   const p=mut(ac,q=>{q.sources.DOC={kind:'document',reference:'Синтетический носитель',revision:'R1',locator:'Строка 1',sha256:'1'.repeat(64)};q.moduleTypes.Cross.fixed.F0.limits.A.source='DOC'});
   const address=['moduleTypes','Cross','fixed','F0'],ad=new Map([[key([...address,'A']),claimDigest(p,address,'A')]]);
   assert.equal(C(one(p,'AC'),['fixed','J','F0']).verdict,'UNKNOWN');assert.equal(C(one(p,'AC',new Map(),ad),['fixed','J','F0']).verdict,'FAIL');
   const q=mut(p,q=>q.moduleTypes.Cross.fixed.F0.limits.A.max=11);assert.equal(C(one(q,'AC',new Map(),ad),['fixed','J','F0']).verdict,'UNKNOWN');
-  bad(()=>one(mut(ac,q=>q.scenarios.AC.conditions={bad:{target:['terminal','J','a'],sectionMm2:6}}),'AC'),/SECTION_CONFLICT/);
+  bad(()=>one(mut(ac,q=>q.scenarios.AC.conditions={'/terminal/J/a':{sectionMm2:6}}),'AC'),/SECTION_CONFLICT/);
   bad(()=>one(mut(ac,q=>q.moduleTypes.Unused={...clone(q.moduleTypes.Cross),fixed:{F:{ends:['a','j'],limits:{bad:limit(1,'missing')}}}}),'AC'),/REFERENCE/)
  });
  const store=db.newStore(),gen=await db.genesis(store,{entry:null,settings:{},library:{},projects:{AC:ac,DC:dc}},{publish:true});db.commit(store,gen.stage);

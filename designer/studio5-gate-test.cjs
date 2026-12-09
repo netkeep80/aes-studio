@@ -33,8 +33,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(admitProject(q),true);
   assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA.S.terminal=['S','missing'])),/ELECTRICAL_TERMINAL/);
   assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA.S.value=[1])),/AC_PHASOR/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.C0.target=['cable','missing'])),/CONDITION_TARGET|REFERENCE/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.section={target:['terminal','S','BAT+'],sectionMm2:999})),/SECTION_CONFLICT/)
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/cable/missing']=x.scenarios.M2.conditions['/cable/C0'])),/CONDITION_TARGET|REFERENCE/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/terminal/S/BAT+']={sectionMm2:999})),/SECTION_CONFLICT/)
  });
  test('S6B-05 strict JSON and project-local identity',()=>{
   const valid=key({projects:Object.fromEntries([['__proto__',p]])}),x=parseProject(valid);eq(x.id,'__proto__');eq(x.project,p);

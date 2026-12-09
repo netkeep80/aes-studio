@@ -2,6 +2,7 @@
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
 const assert=require.main===module?require('node:assert/strict'):null;
 const db=require('./subject-runtime.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {report}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
 const F=(require.main===module?require('./characteristics-project.json'):null), old=(require.main===module?require('./port-project.json'):null);
@@ -103,19 +104,18 @@ function validate(m){
  }
  const data=new Map();
  for(const [id,s] of entries(m.scenarios)){
-  const conditions=new Map(),voltages=new Map();
-  for(const [,v] of entries(bag(s.conditions))){
-   fields(v,['target'],['ambientC','installation','groupedCables']);const k=key(v.target),kind=targets.get(k);
-   if(!kind)fail('CONDITION_TARGET');if(conditions.has(k))fail('DUPLICATE_CONDITION');
+  const conditions=bag(s.conditions),voltages=bag(s.conductorVoltages);
+  for(const [id,v] of entries(conditions)){
+   fields(v,[],['ambientC','installation','groupedCables']);const kind=targets.get(key(addressSegments(id)));
+   if(!kind)fail('CONDITION_TARGET');
    if(own(v,'ambientC'))optional(v.ambientC,num);
    if(own(v,'installation')){if(!['conductor','cable'].includes(kind))fail('CONDITION_FIELD');optional(v.installation,str)}
    if(own(v,'groupedCables')){if(kind!=='cable')fail('CONDITION_FIELD');optional(v.groupedCables,positiveInt)}
-   conditions.set(k,v)
   }
-  for(const [,v] of entries(bag(s.conductorVoltages))){
-   fields(v,['target','kind','maxAbsV']);const k=key(v.target);
-   if(!conductorSubjects.has(k))fail('VOLTAGE_TARGET');if(voltages.has(k))fail('DUPLICATE_VOLTAGE');
-   if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn);voltages.set(k,{kind:v.kind,value:v.maxAbsV})
+  for(const [id,v] of entries(voltages)){
+   fields(v,['kind','maxAbsV']);const k=key(addressSegments(id));
+   if(!conductorSubjects.has(k))fail('VOLTAGE_TARGET');
+   if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)
   }
   data.set(id,{s,conditions,voltages})
  }
@@ -128,14 +128,14 @@ function run(m,mode='M1',onEvidence=null){
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
  const coreWires=new Map(Object.entries(m.conductors).filter(([,w])=>own(w,'core')).map(([id,w])=>[key(w.core),key(['external',id])]));
  for(const [k,x] of subjects){
-  const o=x.origin,env={...(d.conditions.get(x.condition)||{})},result={};
+  const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};
   if(o.kind==='core'||o.kind==='pair'){env.loadedMin=r.cables[o.id].loadedMin;env.loadedMax=r.cables[o.id].loadedMax}
   for(const quantity of x.qs){
    let evidence;
    if(o.kind==='core'){
     const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[coreWires.get(key([o.id,o.k]))]??null}:{})}
    }else if(o.kind==='pair'){const a=r.cables[o.id].betweenCores[pairKey(o.a,o.b)];evidence={value:a.value,kind:a.kind}}
-   else if(quantity==='voltageToEarth')evidence=d.voltages.get(k);
+   else if(quantity==='voltageToEarth'){const v=d.voltages[addressKey(JSON.parse(k))];if(v)evidence={kind:v.kind,value:v.maxAbsV}}
    else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value,base.terminalCurrentMa[key([...o.path,o.k])]);
    else if(o.kind==='insulation')evidence=exact(base.voltage[k].value);
    else evidence=exact(base.current[k].value,base.currentMa[k]);
@@ -171,22 +171,22 @@ module.exports={run,include,blank,check,validateRows,applicability,limitVerdict,
 if(require.main===module)(async()=>{
  test('C6-01',()=>{const r=run(F);assert.equal(V(r,['fixed','P','M','F0']),'FAIL');assert.equal(V(r,['fixed','P','M','F1']),'PASS');assert.equal(V(r,['terminal','P','M','a']),'PASS');assert.equal(V(r,['binding','P','pIn']),'PASS');assert.equal(V(r,['insulation','P','M','D1'],'workingVoltage'),'PASS');assert.equal(V(r,['cableCore','C0','p']),'FAIL');assert.equal(V(r,['core','C0','p']),'PASS');assert.equal(V(r,['cablePair','C0','n','p'],'voltageBetweenCores'),'PASS');assert.equal(r.checked,'FAIL');assert.equal(r.completeElectricalAssessment,false)});
  test('C6-02',()=>{const r=run(F),v=report(old,'M1',true);for(const k of ['relations','separation','reverse','portConnectivity','balances','lengths','conductorLengths'])assert.deepEqual(r[k],v.base[k]);assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
- test('C6-03',()=>{const r=run(mut(m=>delete m.scenarios.M1.conditions.FM));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,null);assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(V(r,['fixed','P','N','F0']),'FAIL');assert.equal(r.checked,'FAIL')});
- test('C6-04',()=>{const r=run(mut(m=>m.scenarios.M1.conditions.FM.ambientC=51));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.verdict,'NOT_APPLICABLE');assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN')});
+ test('C6-03',()=>{const r=run(mut(m=>delete m.scenarios.M1.conditions['/fixed/P/M/F0']));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,null);assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(V(r,['fixed','P','N','F0']),'FAIL');assert.equal(r.checked,'FAIL')});
+ test('C6-04',()=>{const r=run(mut(m=>m.scenarios.M1.conditions['/fixed/P/M/F0'].ambientC=51));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.verdict,'NOT_APPLICABLE');assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN')});
  test('C6-05',()=>{const r=run(mut(m=>{const x=m.moduleTypes.Cross.fixed.F0.limits;x.L2={...clone(x.L1),max:40,when:{}}}));assert.equal(C(r,['fixed','P','M','F0']).rows.L2.verdict,'PASS');assert.equal(V(r,['fixed','P','M','F0']),'FAIL')});
- test('C6-06',()=>{const r=run(mut(m=>{const x=m.moduleTypes.Cross.fixed.F0.limits;x.L2={...clone(x.L1),max:40,when:{}};delete m.scenarios.M1.conditions.FM}));assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(C(r,['fixed','P','M','F0']).rows.L2.verdict,'PASS')});
+ test('C6-06',()=>{const r=run(mut(m=>{const x=m.moduleTypes.Cross.fixed.F0.limits;x.L2={...clone(x.L1),max:40,when:{}};delete m.scenarios.M1.conditions['/fixed/P/M/F0']}));assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(C(r,['fixed','P','M','F0']).rows.L2.verdict,'PASS')});
  test('C6-07',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits.L1.source=null));assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(r.checked,'FAIL')});
  test('C6-08',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits.L1.max=null));assert.equal(V(r,['fixed','P','M','F0']),'UNKNOWN');assert.equal(C(r,['fixed','P','M','F0']).rows.L1.value,32)});
  test('C6-09',()=>{const r=run(mut(m=>m.scenarios.M1.profile=null));assert.equal(r.checked,'UNKNOWN');assert.equal(C(r,['cableCore','C0','p']).rows.I1.applicability,null)});
- test('C6-10',()=>{const r=run(mut(m=>{m.scenarios.M1.conditions.C0.groupedCables=2}));assert.equal(V(r,['cableCore','C0','p']),'UNKNOWN');assert.equal(C(r,['cableCore','C0','p']).rows.I1.applicability,false);assert.equal(V(r,['core','C0','p']),'PASS')});
+ test('C6-10',()=>{const r=run(mut(m=>{m.scenarios.M1.conditions['/cable/C0'].groupedCables=2}));assert.equal(V(r,['cableCore','C0','p']),'UNKNOWN');assert.equal(C(r,['cableCore','C0','p']).rows.I1.applicability,false);assert.equal(V(r,['core','C0','p']),'PASS')});
  test('C6-11',()=>{const r=run(mut(m=>{m.scenarios.M1.cableVoltages.C0.toEarth.p={kind:'upperBound',maxAbsV:65}}));assert.equal(V(r,['cableCore','C0','p'],'voltageToEarth'),'UNKNOWN');assert.equal(V(r,['core','C0','p'],'voltageToEarth'),'PASS')});
  test('C6-12',()=>{const r=run(mut(m=>{m.scenarios.M1.cableVoltages.C0.toEarth.p.maxAbsV=75}));assert.equal(V(r,['cableCore','C0','p'],'voltageToEarth'),'FAIL');assert.equal(V(r,['core','C0','p'],'voltageToEarth'),'FAIL')});
  test('C6-13',()=>{const r=run(mut(m=>{m.cableTypes.DC2.cores.PE={type:'Cu4'}}));assert.equal(C(r,['cableCore','C0','p']).rows.I1.applicability,null);assert.equal(V(r,['core','C0','PE'],'voltageToEarth'),'UNKNOWN')});
- test('C6-14',()=>{const r=run(mut(m=>{m.moduleTypes.Extra={ports:{},terminals:{a:{},b:{}}};m.nodes.X={type:'Extra'};m.conductors.W={type:'Cu4',ends:[['X','a'],['X','b']]};m.scenarios.M1.conductorVoltages.W={target:['external','W'],kind:'exact',maxAbsV:80}}));assert.equal(V(r,['external','W'],'voltageToEarth'),'FAIL');assert.equal(V(r,['external','W']),'PASS')});
- test('C6-15',()=>{const r=run(mut(m=>{m.moduleTypes.Pin={ports:{},terminals:{t:{}}};m.moduleTypes.Extra={ports:{},terminals:{},parts:{a:{type:'Pin'},b:{type:'Pin'}},wires:{W:{type:'Cu4',ends:[['a','t'],['b','t']]}}};m.nodes.X={type:'Extra'};m.scenarios.M1.conductorVoltages.W={target:['internal','X','W'],kind:'upperBound',maxAbsV:60}}));assert.equal(V(r,['internal','X','W'],'voltageToEarth'),'PASS');assert.equal(V(r,['internal','X','W']),'PASS')});
+ test('C6-14',()=>{const r=run(mut(m=>{m.moduleTypes.Extra={ports:{},terminals:{a:{},b:{}}};m.nodes.X={type:'Extra'};m.conductors.W={type:'Cu4',ends:[['X','a'],['X','b']]};m.scenarios.M1.conductorVoltages['/external/W']={kind:'exact',maxAbsV:80}}));assert.equal(V(r,['external','W'],'voltageToEarth'),'FAIL');assert.equal(V(r,['external','W']),'PASS')});
+ test('C6-15',()=>{const r=run(mut(m=>{m.moduleTypes.Pin={ports:{},terminals:{t:{}}};m.moduleTypes.Extra={ports:{},terminals:{},parts:{a:{type:'Pin'},b:{type:'Pin'}},wires:{W:{type:'Cu4',ends:[['a','t'],['b','t']]}}};m.nodes.X={type:'Extra'};m.scenarios.M1.conductorVoltages['/internal/X/W']={kind:'upperBound',maxAbsV:60}}));assert.equal(V(r,['internal','X','W'],'voltageToEarth'),'PASS');assert.equal(V(r,['internal','X','W']),'PASS')});
  test('C6-16',()=>{assert.equal(V(run(F),['terminal','S','PV+']),'UNKNOWN');assert.equal(V(run(F),['core','C0','p'],'voltageToEarth'),'PASS');assert.equal(run(blank(),null),true)});
  test('C6-17',()=>{bad(()=>run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits.L1.unit='V'),null),/QUANTITY_UNIT/);bad(()=>run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits.L1.source='missing'),null),/REFERENCE missing/);bad(()=>run(mut(m=>m.cableTypes.DC2.limits.I1.when.maxLoadedCores=3),null),/LOADED_CORES/);bad(()=>run(mut(m=>m.conductorTypes.Cu4.limits.U1.quantity='voltageBetweenCores'),null),/QUANTITY_UNIT/)});
- test('C6-18',()=>{bad(()=>run(mut(m=>m.scenarios.M1.conditions.FM.target=['fixed','P','M','missing']),null),/CONDITION_TARGET/);bad(()=>run(mut(m=>m.scenarios.M1.conditions.copy=clone(m.scenarios.M1.conditions.FM)),null),/DUPLICATE_CONDITION/);bad(()=>run(mut(m=>m.scenarios.M1.conductorVoltages.W={target:['external','WP0'],kind:'exact',maxAbsV:5}),null),/VOLTAGE_TARGET/)});
+ test('C6-18',()=>{bad(()=>run(mut(m=>m.scenarios.M1.conditions['/fixed/P/M/missing']=clone(m.scenarios.M1.conditions['/fixed/P/M/F0'])),null),/CONDITION_TARGET/);bad(()=>run(mut(m=>m.scenarios.M1.conditions.copy=clone(m.scenarios.M1.conditions['/fixed/P/M/F0'])),null),/IDENTITY_ADDRESS/);bad(()=>run(mut(m=>m.scenarios.M1.conductorVoltages['/external/WP0']={kind:'exact',maxAbsV:5}),null),/VOLTAGE_TARGET/)});
  test('C6-19',()=>{bad(()=>run(mut(m=>m.cableTypes.DC2.currentLimits=null),null),/SHAPE/);bad(()=>run(old,null),/FORMAT/);bad(()=>run(mut(m=>m.scenarios.M1.cableConditions={}),null),/SHAPE/);bad(()=>run(mut(m=>m.sources.SYN.kind='passport'),null),/SOURCE_KIND/)});
  test('C6-20',()=>{const src=mut(m=>m.sources.SYN.reference='Другой синтетический источник'),p=include(F,src,'cableTypes','DC2');assert.equal(p.root,'DC2~1');assert.equal(p.mapping.sources.SYN,'SYN~1');assert.equal(p.mapping.conductorTypes.Cu4,'Cu4~1');assert.equal(p.added.cableTypes['DC2~1'].limits.I1.source,'SYN~1');assert.equal(p.added.conductorTypes['Cu4~1'].limits.U1.source,'SYN~1');const x=apply(F,p,'C3');assert.deepEqual(x.sources.SYN,F.sources.SYN);const p2=include(x,src,'cableTypes','DC2');for(const k of kinds)assert.deepEqual(Object.keys(p2.added[k]),[]);assert.equal(p2.root,'DC2~1')});
  test('C6-21',()=>{const src=mut(m=>m.sources.SYN.reference='Другой источник'),p=include(F,src,'moduleTypes','Cabinet');assert.equal(p.root,'Cabinet~1');assert.equal(p.added.moduleTypes['Cross~1'].fixed.F0.limits.L1.source,'SYN~1');assert.equal(p.added.moduleTypes['Cabinet~1'].bindings.pIn.limits.L1.source,'SYN~1');assert.equal(Object.keys(p.added.cableTypes).length,0)});
@@ -200,7 +200,7 @@ if(require.main===module)(async()=>{
  test('C6-24',()=>{assert.deepEqual(db.readState(reopened,head,'/projects/P2'),F);assert.deepEqual(run(db.readState(reopened,head,'/projects/P2')),run(F));assert.deepEqual(db.readState(reopened,head,'/projects/P1'),blank())});
  const after=db.snapshot(t),newRev=db.revision(t);await assert.rejects(db.preparePatch(t,head,ops,{timestamp:stamp}));test('C6-25',()=>{assert.deepEqual(db.snapshot(t),after);assert.equal(db.revision(t),newRev)});
  test('C6-26',()=>{const r=run(mut(m=>m.moduleTypes.Cross.fixed.F0.limits={}));assert.deepEqual(C(r,['fixed','P','M','F0']),{value:32,valueMa:'32000',kind:'exact',unit:'A',verdict:'UNKNOWN',rows:{}});assert.equal(C(r,['terminal','P','pIn']).value,32)});
- test('C6-27',()=>{const r=run(mut(m=>{m.scenarios.M1.profile=null;m.scenarios.M1.conditions.FM.ambientC=51}));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,false);assert.equal(C(r,['fixed','P','N','F0']).rows.L1.applicability,null);assert.equal(r.checked,'UNKNOWN')});
+ test('C6-27',()=>{const r=run(mut(m=>{m.scenarios.M1.profile=null;m.scenarios.M1.conditions['/fixed/P/M/F0'].ambientC=51}));assert.equal(C(r,['fixed','P','M','F0']).rows.L1.applicability,false);assert.equal(C(r,['fixed','P','N','F0']).rows.L1.applicability,null);assert.equal(r.checked,'UNKNOWN')});
  const source=mut(m=>m.sources.SYN.reference='Независимый контрольный источник'),plan=include(F,source,'cableTypes','DC2'),installed=apply(F,plan,'C3');
  const library=Object.fromEntries(kinds.map(k=>[k,source[k]])),[u,uh]=await make({entry:null,settings:{},library,projects:{P1:F,P2:blank()}});
  const additions=kinds.flatMap(k=>entries(plan.added[k]).map(([id,v])=>({op:'add',path:'/projects/P1/'+k+'/'+id.replace(/~/g,'~0').replace(/\//g,'~1'),value:v})));
