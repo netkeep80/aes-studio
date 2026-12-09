@@ -33,7 +33,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert project()==p and head()==before
     print("S6C4GA-B01 bundle members, physical group click and local navigation PASS")
     scale.select_option("building");expect(svg.locator('[data-global-group=\'["place","B"]\']')).to_have_count(1)
-    expect(bundle.locator("option")).not_to_contain_text(pair)
+    expect(bundle.locator("option").filter(has_text=pair)).to_have_count(0)
+    assert pair not in bundle.locator("option").evaluate_all("(options) => options.map(o => o.value)")
     expect(info).to_contain_text("свободных:")
     assert project()==p and head()==before
     select.select_option("P/2~x");assert project()==peer and head()==before
