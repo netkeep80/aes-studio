@@ -53,7 +53,7 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   eq(load.total,{activeW:r(1440),reactiveVarSqrt3:r(360)});eq(src.total,{activeW:r(-1440),reactiveVarSqrt3:r(-360)});assert.equal(analyze(t,'T').basis,'1,omega; omega=(-1+j*sqrt(3))/2')
  });
  test('S5B2B-06 asymmetry and unknown phase',()=>{
-  const x=mut(t,p=>{p.scenarios.T.injectionsA['/L/B']=[4,3];p.scenarios.T.injectionsA['/S/B']=[-4,-3];p.scenarios.T.injectionsA['/L/N']=[1,0];p.scenarios.T.injectionsA['/S/n']=[-1,0]});
+  const x=mut(t,p=>{p.scenarios.T.injectionsA['/L/B']=[4,3];p.scenarios.T.injectionsA['/S/B']=[-4,-3];p.scenarios.T.injectionsA['/L/N']=[1,0];p.scenarios.T.injectionsA['/S/N']=[-1,0]});
   const v=one(x,'T');assert.equal(v.multipoles[L].groups.grid.balance,'PASS');assert.equal(v.multipoles[L].groups.grid.symmetry,'FAIL');assert.equal(v.compatibility,'FAIL');assert.notEqual(v.multipoles[L].total,null);
   const y=one(mut(t,p=>p.scenarios.T.voltages.LB.value[1]=null),'T');assert.equal(y.multipoles[L].groups.grid.symmetry,'UNKNOWN');assert.equal(y.compatibility,'UNKNOWN');
   bad(()=>one(mut(t,p=>p.moduleTypes.Four.powerBoundaries.grid.phaseOrder=['A','A','C']),'T'),/PHASE_ORDER/)

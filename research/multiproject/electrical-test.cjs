@@ -49,6 +49,7 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
  });
  test('S5B2A-06 admission all scenarios and order',()=>{
   bad(()=>one(mut(q=>q.scenarios.AC.injectionsA['/missing/p']=[1,0])),/ELECTRICAL_TERMINAL/);
+  bad(()=>one(mut(q=>q.scenarios.AC.injectionsA['/S/p']={terminal:['S','p'],value:[1,0]})),/AC_PHASOR/);
   bad(()=>one(mut(q=>q.scenarios.AC.injectionsA.dup=clone(q.scenarios.AC.injectionsA['/S/p'])),'DC'),/IDENTITY_ADDRESS/);
   bad(()=>one(mut(q=>q.scenarios.AC.voltages.L1.value=[1])),/AC_PHASOR/);
   bad(()=>one(mut(q=>q.profiles.ac.frequencyHz=0)),/AC_PROFILE/);
