@@ -89,7 +89,6 @@ function coordinate(p,address,profileId,env,load,device,k,admittedRows=new Map()
 // Lexicographic objective: cross-section, nominal, stable key; unknown cheaper
 // alternatives prevent proof of optimality. No automatic application to project.
 module.exports={voltageDrop,coordinate,coordinateLoad,magnitudeDifference,checkMagnitude};
-// NATIVE_RESEARCH_ONLY
 function choose(candidates){
  const xs=dict(candidates).map(([id,c])=>{
   shape(c,['sectionMm2','nominalA','verdict']);

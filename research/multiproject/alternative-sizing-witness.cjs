@@ -1,14 +1,10 @@
 'use strict';
 // Finite conditional alternatives. No mutation, no device placement or fault solver.
-const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
 const {rational,cmp,zero,serial}=require('./hybrid-arithmetic.cjs');
-const {evaluatePath}=require('./physical-sizing-witness.cjs');
-const {coordinate,choose}=require('./sizing-witness.cjs');
-const {limitConjunction}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,sorted=o=>Object.keys(o).sort();
 function positive(x){const v=rational(x);if(v===null||cmp(v,zero)<=0n)fail('ALTERNATIVE_POSITIVE');return v}
-function scope(c){shape(c,['wires','cables','device']);dict(c.wires);dict(c.cables);return [sorted(c.wires),sorted(c.cables)]}
 function replace(p,c){
  const q=clone(p),subjects=[],sections=[],touched=new Set();
  const add=(a,type,ends)=>{
@@ -34,6 +30,13 @@ function replace(p,c){
  if(sections.some(x=>cmp(x,sections[0])!==0n))fail('ALTERNATIVE_MIXED_SECTION');
  return {project:q,subjects,section:serial(sections[0]),touched:[...touched].sort()}
 }
+module.exports={replace};
+// NATIVE_RESEARCH_ONLY
+const db=require('./subject-runtime.cjs');
+const {evaluatePath}=require('./physical-sizing-witness.cjs');
+const {coordinate,choose}=require('./sizing-witness.cjs');
+const {limitConjunction}=require('./characteristics-witness.cjs');
+function scope(c){shape(c,['wires','cables','device']);dict(c.wires);dict(c.cables);return [sorted(c.wires),sorted(c.cables)]}
 function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices=new Map(),admittedRows=new Map()){
  db.assertJson(p);db.assertJson(candidates);db.assertJson(conditions);
  shape(conditions,['tripFactor','faultMax']);
@@ -78,4 +81,4 @@ function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices
  return {profile,targets,alternatives:Object.fromEntries(reports),conditionalSelection:selection,selected:null,
   verdict:reports.every(([,x])=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-uniform-external-replacements'}
 }
-module.exports={evaluateAlternatives,replace};
+Object.assign(module.exports,{evaluateAlternatives});

@@ -8,6 +8,7 @@ const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs
 const {planDefinitions}=require('../research/multiproject/definition-closure.cjs');
 const {evaluatePath}=require('../research/multiproject/physical-sizing-witness.cjs');
 const {coordinate}=require('../research/multiproject/sizing-witness.cjs');
+const {evaluateFaultCases,evaluateProtectionCases,evaluateJointAlternatives}=require('../research/multiproject/group-protection-witness.cjs');
 const {magnitudeEvidence}=require('../research/multiproject/characteristic-evidence.cjs');
 const network=require('./studio5-network.cjs');
 const {addressKey,addressSegments,pairKey,pairSegments,occurrenceTypes,memberKeys}=require('../research/multiproject/identity.cjs');
@@ -88,6 +89,16 @@ function calculateScenario(p,scenario,choices={},input=null){
 function calculatePath(p,scenario,choices,input,request,model){
  if(input!==null)p=calculationCandidate(p,scenario,input.values,input.overrides);
  return evaluatePath(p,scenario,request,model,modeAssignments(choices))
+}
+function calculateProtection(p,scenario,choices,input,request,model,protection=null,alternatives=null){
+ if(input!==null)p=calculationCandidate(p,scenario,input.values,input.overrides);
+ const assignment=modeAssignments(choices);
+ if(alternatives!==null){
+  shape(alternatives,['normal','candidates']);
+  if(protection===null)fail('GUARANTEE_PROFILE');
+  return evaluateJointAlternatives(p,scenario,request,model,protection,alternatives.normal,alternatives.candidates,assignment)
+ }
+ return protection===null?evaluateFaultCases(p,scenario,request,model,assignment):evaluateProtectionCases(p,scenario,request,model,protection,assignment)
 }
 function calculateCoordination(p,scenario,choices,input,subject,device,factor){
  if(input!==null)p=calculationCandidate(p,scenario,input.values,input.overrides);
@@ -1036,7 +1047,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,calculatePath,calculateCoordination,editDefinitionField,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCablePath,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,calculateProtection,calculatePath,calculateCoordination,editDefinitionField,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCablePath,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

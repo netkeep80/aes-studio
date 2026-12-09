@@ -59,7 +59,8 @@ function validateRequest(req){
 function compareCoordinates(a,b){
  return limitConjunction(a.map((x,i)=>x===null||b[i]===null?'UNKNOWN':cmp(rational(x),rational(b[i]))===0n?'PASS':'FAIL'))
 }
-function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,policy={kind:'impedance-point',value:(mode,v)=>v}){
+function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,ranges=false){
+ const policy=ranges?{kind:'impedance-range',value:pointProjection}:{kind:'impedance-point',value:(mode,v)=>v};
  db.assertJson(req);db.assertJson(model);validateRequest(req);
  const profile=get(p.scenarios,scenario).profile,mode=get(p.profiles,profile).currentKind,params=definitions(p,model,profile,mode,admittedRows,policy),reports=[];
  const electrical=assessProject(p,scenario,choices,admittedRows,({ctx,inventory,index,result,contacts})=>{
@@ -115,8 +116,6 @@ function evaluatePath(p,scenario,req,model,choices=new Map(),admittedRows=new Ma
  return {profile,mode,worlds:reports,verdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   physicalRatingVerdict:electrical.verdict,completeElectricalAssessment:false,scope:'conditional-path-calculation'}
 }
-module.exports={evaluatePath};
-// NATIVE_RESEARCH_ONLY
 function box(mode,value,impedance=false){
  if(!Array.isArray(value)||value.length!==2)fail('FAULT_BOX');
  const z=value.map(v=>{shape(v,['min','max']);const a=rational(v.min),b=rational(v.max);if(a!==null&&b!==null&&cmp(a,b)>0n)fail('FAULT_INTERVAL');return [a,b]});
@@ -129,7 +128,4 @@ function box(mode,value,impedance=false){
 function pointProjection(mode,z){
  return box(mode,z,true).map(([a,b])=>serial(a!==null&&b!==null&&cmp(a,b)===0n?a:null))
 }
-function evaluatePathNative(p,scenario,req,model,choices=new Map(),admittedRows=new Map(),onEvidence=null,ranges=false){
- return evaluatePath(p,scenario,req,model,choices,admittedRows,onEvidence,ranges?{kind:'impedance-range',value:pointProjection}:undefined)
-}
-Object.assign(module.exports,{evaluatePath:evaluatePathNative,box,pointProjection});
+module.exports={evaluatePath,box,pointProjection};

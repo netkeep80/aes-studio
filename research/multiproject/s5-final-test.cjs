@@ -3,7 +3,8 @@ const {addressKey,pairKey}=require('./identity.cjs');
 // Closure witness: one revision, existing functions, independent hand-computed oracles.
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {clone}=require('./hybrid-witness.cjs'),{assessProject}=require('./physical-rating-witness.cjs'),{evaluatePath}=require('./physical-sizing-witness.cjs');
-const {evaluateFaultCases,evaluateJointAlternatives}=require('./group-protection-witness.cjs'),{replace}=require('./alternative-sizing-witness.cjs');
+const {evaluateFaultCases,evaluateProtectionCases,evaluateJointAlternatives}=require('./group-protection-witness.cjs'),{replace}=require('./alternative-sizing-witness.cjs');
+const {calculateProtection}=require('../../designer/studio5-gate.cjs');
 const {parameterClaimKey,parameterClaimDigest}=require('./characteristic-evidence.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,eq=assert.deepEqual,r=(n,d=1)=>({n:String(n),d:String(d)}),i=(min,max=min)=>({min,max}),v=(a,b=0)=>[i(a),i(b)],mut=(p,fn)=>{const q=clone(p);fn(q);return q};
 const profile='dc-test',basis='DC_ABS';
@@ -131,5 +132,12 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
   const z=mut(q,x=>x.moduleTypes.Relay.behavior.contacts.K.limits.L1.max=5);eq(census(z)[0].result.verdict,'FAIL');eq(joint(q,{medium:candidates.medium},new Map(),dm,dn).alternatives.medium.conditionalVerdict,'UNKNOWN');
   eq(db.snapshot(store),db.snapshot(reopened));assert.notDeepEqual(old,db.snapshot(store))
  });
- assert.equal(count,7);console.log('S5-FINAL closure 7/7 PASS')
+ test('UI-R2 shared S5 fault, protection and joint calculation entry',()=>{
+  const snap=key(p);
+  eq(calculateProtection(p,'D',{},null,request,model),evaluateFaultCases(p,'D',request,model));
+  eq(calculateProtection(p,'D',{},null,request,model,protection),evaluateProtectionCases(p,'D',request,model,protection));
+  eq(calculateProtection(p,'D',{},null,request,model,protection,{normal,candidates}),evaluateJointAlternatives(p,'D',request,model,protection,normal,candidates));
+  eq(key(p),snap)
+ });
+ assert.equal(count,8);console.log('S5-FINAL closure 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

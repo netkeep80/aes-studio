@@ -38,4 +38,4 @@ function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs,e
  }
  return {root:get(mapping[rootKind],root),mapping,added}
 }
-module.exports={planDefinitions};
+module.exports={planDefinitions,equivalent};
