@@ -134,5 +134,14 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
   eq(db.readState(historical,g.head),root);eq(key(p),before)
  });
- assert.equal(n,10);console.log('S6-B and KVM native subject gate 10/10 PASS')
+ test('KVM direct frozen subject and source admission boundary',()=>{
+  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
+  const subject=freeze(clone(p)),raw=key(subject);eq(admitProject(subject),true);eq(key(subject),raw);
+  const empty=freeze(mut(p,q=>q.scenarios={}));eq(admitProject(empty),true);eq(Object.keys(empty.scenarios),[]);
+  const doc={kind:'document',reference:'Контрольный источник',revision:'R1',locator:'1',sha256:'1'.repeat(64)};
+  const observed=mut(p,q=>{q.sources.DOC=doc;q.physical.observations={'/external/W':{source:'DOC',present:true}}});
+  assert.throws(()=>admitProject(observed),/REFERENCE DOC/);
+  const wrong=mut(p,q=>{q.moduleTypes.Pin.unrecognized=true});assert.throws(()=>admitProject(wrong),/SHAPE/)
+ });
+ assert.equal(n,11);console.log('S6-B and KVM native subject gate 11/11 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

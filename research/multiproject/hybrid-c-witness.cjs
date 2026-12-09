@@ -48,7 +48,7 @@ function evaluate(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
 module.exports={worlds,conditional,evaluate};
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-c-project.json');
- const {clone,own}=require('./hybrid-witness.cjs'),{run}=require('./characteristics-witness.cjs');
+ const {clone,own}=require('./hybrid-witness.cjs'),{run}=require('./characteristics-witness.cjs'),{admitB}=require('./hybrid-b-witness.cjs');
 const A=key(['A','K']),B=key(['B','K']),CA=key(['contact','A','K','K']),CB=key(['contact','B','K','K']),F0=key(['fixed','P','M','F0']);
 const choices=(a,b)=>new Map([[A,a],[B,b]]),mut=fn=>{const x=clone(F);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}

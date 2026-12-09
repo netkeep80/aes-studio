@@ -116,5 +116,10 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const p=db.readState(reopened,gen.head,'/projects/AC'),before=key(p);eq(one(p,'AC'),A);assert.equal(key(p),before);eq(one(db.readState(reopened,gen.head,'/projects/DC'),'M2',closed),D);
   const old=key(ac),q=mut(ac,p=>p.moduleTypes.Cross.fixed.F0.limits.A.max=20);assert.equal(C(one(q,'AC'),['fixed','J','F0']).verdict,'PASS');assert.equal(key(ac),old)
  });
- assert.equal(n,7);console.log('S5-C1B 7/7 PASS')
+ test('S5C1B-08 direct frozen DC/AC project evaluation',()=>{
+  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
+  const a=freeze(clone(ac)),d=freeze(clone(dc)),a0=key(a),d0=key(d);
+  eq(one(a,'AC'),A);eq(one(d,'M2',closed),D);eq(key(a),a0);eq(key(d),d0)
+ });
+ assert.equal(n,8);console.log('S5-C1B 8/8 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
