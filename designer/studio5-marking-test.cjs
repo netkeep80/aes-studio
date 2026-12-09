@@ -19,9 +19,9 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  for(const v of [{role:'PE',color:'red'},{role:'N',color:'black'},{role:null,color:'pe'},{role:'unknown',color:'red'},{role:'plus',color:'#ffffff'},{role:'PE',color:'pe',extra:true}])assert.throws(()=>gate.markingCandidate(p,external,v));
  for(const bag of [{},{'[ "external", "W" ]':{role:null,color:'red'}},{[gate.addressKey(['external','WP0'])]:{role:null,color:'red'}}]){const bad=clone(p);bad.physical.markings=bag;assert.throws(()=>gate.admitProject(bad))}
  const removed=gate.markingCandidate(marked,external,null);eq(removed,p);eq(gate.markingCandidate(p,external,null),p);eq(gate.markingCandidate(marked,external,{role:'PE',color:'pe'}),marked);
- eq(validatedGeometry(gate.engineeringProject(next)),validatedGeometry(gate.engineeringProject(p)));
+ eq(validatedGeometry(next),validatedGeometry(p));
  // Actual calculation report, not merely a comparison of stripped input.
- const scenario=Object.keys(p.scenarios)[0];eq(assessProject(gate.engineeringProject(next),scenario),assessProject(gate.engineeringProject(p),scenario));
+ const scenario=Object.keys(p.scenarios)[0];eq(assessProject(next,scenario),assessProject(p,scenario));
  const exported=gate.encodeProject('P1',next);assert.equal(JSON.stringify(JSON.parse(exported).projects.P1),JSON.stringify(next));
  console.log('S6C4F-02 roles, refusals, removal, unchanged geometry/calculation and full export PASS');
  const root={entry:null,settings:{display:'synthetic'},library:{},projects:{P1:p,Peer:clone(p)}},store=db.newStore(),gen=await db.genesis(store,root,{publish:true});db.commit(store,gen.stage);
