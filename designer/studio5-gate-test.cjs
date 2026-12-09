@@ -21,7 +21,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.throws(()=>admitProject(mut(p,q=>q.conductors.WP0.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Unused={ports:{},terminals:{},parts:{x:{type:'Unused'}}})),/TYPE_CYCLE/);
   assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate=clone(q.conductors.WP0))),/CORE_COLLISION/);
-  assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes.XC.target=['internalCable','X','H','absent'])),/REFERENCE|ROUTE_TARGET/);
+  assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes['/internalCable/X/H/absent']=q.physical.internalRoutes['/internalCable/X/H/C'])),/REFERENCE|ROUTE_TARGET/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Cross.fixed.F0.limits.L1.profile='Missing')),/REFERENCE/)
  });
  test('S6B-04 every scenario including AC observations and sectional conditions',()=>{

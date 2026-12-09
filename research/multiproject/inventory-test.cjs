@@ -26,7 +26,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const d=run(mut(x=>{x.connections.Duplicate=clone(x.connections.E1);x.connections.Unwired={ends:[['Q1','a'],['Q2','a']]}}));assert.deepEqual(d,r)
  });
  test('S5A-04 independent physical length geometry and observations',()=>{
-  const x=run(mut(x=>{x.physical.internalRoutes.XC.pointsMm=[[20,20,20],[320,120,20]];x.physical.cableRoutes.C0.pointsMm=[[0,0,0],[1,0,0]];x.physical.internalObservations.XW={target:['internal','X','H','L','W'],source:'SYN',present:false}}));assert.deepEqual(x,r);
+  const x=run(mut(x=>{x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[[20,20,20],[320,120,20]];x.physical.cableRoutes.C0.pointsMm=[[0,0,0],[1,0,0]];x.physical.internalObservations.XW={target:['internal','X','H','L','W'],source:'SYN',present:false}}));assert.deepEqual(x,r);
   const y=run(mut(x=>{delete x.physical.internalLengths.YC;x.moduleTypes.Harness.internalCables.C.lengthM=0.5}));assert.equal(c(y,'internalCable','Y','H','C').lengthM,0.5);assert.equal(c(y,'internalCable','X','H','C').lengthM,0.8);
   assert.equal(w(r,'internal','Y','H','L','W').lengthM,0.055);assert.equal(w(r,'internal','Y','H','R','W').lengthM,null)
  });
