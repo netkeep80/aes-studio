@@ -34,6 +34,22 @@ function setup(){
  const nonmm=clone(p);nonmm.physical.placements.T1.originUm[0]+=1;assert.throws(()=>gate.autoCommonRoute(nonmm,'R','WR','wire',null),/ROUTE_MM_EXACT/);
  for(const args of [['R','WB','wire',direct],['R2','WR','wire',direct],['DB','WR','wire',direct],['R','WP1','wire',direct],['R','WR','wire',[[200,150,1020],[900,151,1020]]],['R','WR','wire',[[200,150,1020],[900,150,1020],[5001,150,1020]]]])assert.throws(()=>gate.commonRouteCandidate(p,...args));
  assert.throws(()=>gate.autoCommonRoute(a,'B','WR','wire',null),/ROUTE_OTHER_FRAME/);
+ const foreign=clone(p);
+ foreign.physical.places.B2={kind:'building',sizeUm:[10000000,10000000,4000000]};
+ foreign.physical.places.R2.parent='B2';
+ gate.admitProject(foreign);
+ assert(!gate.physicalView(foreign).commonPlaces.find(x=>x.id==='B').wireChoices.some(x=>x.id==='WB'));
+ assert.throws(()=>gate.autoCommonRoute(foreign,'B','WB','wire',null),/ROUTE_TERMINAL_PLACE/);
+ assert.throws(()=>gate.commonRouteCandidate(foreign,'B2','WB','wire',bauto),/ROUTE_TERMINAL_PLACE/);
+ // Isolated diagnostic: unknown translation of a descendant board apparatus
+ // remains UNKNOWN; known penetration dominates that missing information.
+ const f=(address,parent,originUm,sizeUm)=>({address,parent,originUm,sizeUm});
+ const geom={places:{B:f(['place','B'],null,['0','0','0'],['10000000','10000000','4000000']),R:f(['place','R'],['place','B'],null,['5000000','5000000','3000000']),DB:f(['place','DB'],['place','R'],['100000','100000','1000000'],['400000','300000','200000'])},nodes:{T:f(['node','T'],['place','DB'],['100000','50000','20000'],['20000','20000','20000'])}};
+ eq(gate.wireObstacleVerdict(geom,'B',[[0,0,0],[100,0,0]]),'UNKNOWN');
+ eq(gate.wireObstacleVerdict(geom,'R',[[0,0,0],[100,0,0]]),'PASS');
+ geom.nodes.O=f(['node','O'],['place','B'],['40000','0','0'],['20000','20000','20000']);
+ eq(gate.wireObstacleVerdict(geom,'B',[[0,10,10],[100,10,10]]),'FAIL');
+ console.log('S6C4EC3-02a separate building, missing descendant translation and FAIL dominance PASS');
  console.log('S6C4EC3-02 building route, local frame without upper translation and exact refusals PASS');
  const shell=[[200,150,1020],[900,150,1020]],cauto=gate.autoCommonRoute(b,'R','C1','cable',shell);
  const c=gate.commonRouteCandidate(b,'R','C1','cable',cauto);expected.physical.cableRoutes.C1={frame:'R',pointsMm:cauto};eq(c,expected);
