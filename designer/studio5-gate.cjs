@@ -101,4 +101,15 @@ function planImport(view,raw,target){
  return planAddition(view,target===undefined?id:target,project)
 }
 async function importProject(api,view,raw,target){return submit(api,view.head,planImport(view,raw,target))}
-module.exports={admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+// An electrical intention is independent of its physical implementation.
+async function addConnection(api,view,projectId,connectionId,ends){
+ if(typeof projectId!=='string'||!own(view.projects,projectId))fail('PROJECT_REFERENCE');
+ if(typeof connectionId!=='string'||!connectionId.length)fail('CONNECTION_ID');
+ const project=clone(view.projects[projectId]);
+ if(own(project.connections,connectionId))fail('CONNECTION_ID_OCCUPIED '+JSON.stringify(connectionId));
+ db.assertJson(ends);
+ const value={ends:clone(ends)};
+ project.connections=Object.fromEntries([...dict(project.connections),[connectionId,value]]);
+ return replaceProject(api,view,projectId,project)
+}
+module.exports={addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
