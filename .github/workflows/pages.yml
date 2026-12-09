@@ -37,13 +37,12 @@ jobs:
           expected="2.2.$(git rev-list --count --first-parent 448e9d7db491978d93868d78b583cbb467b974fd..HEAD)"
           test "$(python3 designer/build.py --version)" = "$expected"
           echo "PASS Studio version $expected"
-          python3 designer/build.py
-          python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
+          python3 designer/build.py platform
+          python3 designer/build.py platform "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          node designer/physical.test.cjs
           node designer/studio5-test.cjs platform
           node designer/studio5-gate-test.cjs platform
           node designer/studio5-project-test.cjs platform
@@ -63,36 +62,31 @@ jobs:
           node designer/studio5-marking-test.cjs platform
           node designer/studio5-global-network-test.cjs platform
           node designer/studio5-detail-network-test.cjs platform
-          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
-          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
-          cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
-          sha256sum "$RUNNER_TEMP/studio5.html"
-          echo "PASS S6-A deterministic /5 target"
+          echo "PASS single deterministic /5 publication"
       - name: Native browser and offline regressions
         run: |
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/studio5.html" "$(python3 designer/build.py --version)"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py dist/index.html "$(python3 designer/build.py --version)"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py dist/index.html
 
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b

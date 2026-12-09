@@ -55,6 +55,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         assert page.locator("#head").input_value()==initial
         frame.locator("#studio-discard").click()
     print("S6B-BROWSER-02 strict JSON literal and Unicode duplicates PASS")
+    # Negative cases are exercised on the SAME HTML that will be published.
+    for field in ("nodes","cables","connections","conductors"):
+        bad=json.loads(original)
+        bad[field]=[dict(value,id=key) for key,value in bad[field].items()]
+        raw.fill(json.dumps(bad,ensure_ascii=False));apply.click()
+        expect(status).to_contain_text(re.compile("DICT|SHAPE|REFERENCE"))
+        expect(page.locator("#tx-preview")).not_to_be_visible()
+        assert page.locator("#head").input_value()==initial
+        frame.locator("#studio-discard").click()
+    bad=json.loads(original);first=next(iter(bad["nodes"]));bad["nodes"][first]["id"]=first
+    raw.fill(json.dumps(bad,ensure_ascii=False));apply.click()
+    expect(status).to_contain_text(re.compile("SHAPE|DICT"))
+    expect(page.locator("#tx-preview")).not_to_be_visible()
+    assert page.locator("#head").input_value()==initial
+    frame.locator("#studio-discard").click()
+    print("KVM-BROWSER-01 arrays with id and duplicate own id refused without transaction PASS")
     # Actual mode/limit FAIL in the synthetic model is not a structural error.
     good=json.loads(original)
     good["name"]="Составная правка"

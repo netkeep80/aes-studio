@@ -44,6 +44,34 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.throws(()=>admitCollection({'':p}),/DICT/);
   assert.throws(()=>admitProject({...p,name:undefined}),/JSON|undefined/i)
  });
+ // Key-only identity is a structural invariant, not a conversion on export.
+ test('KVM-01 all addressed collections reject arrays and repeated own IDs',()=>{
+  const paths=[
+   ...['profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','scenarios','cableTypes','sources','initial'].map(k=>[k]),
+   ...Object.keys(p.physical).map(k=>['physical',k]),
+   ['moduleTypes','Box','parts'],['moduleTypes','Box','bindings'],['moduleTypes','Box','ports'],['moduleTypes','Box','terminals'],
+   ['moduleTypes','Relay','behavior','contacts'],['moduleTypes','Relay','behavior','modes'],['moduleTypes','Relay','behavior','transitions'],
+   ['cableTypes','DC2','cores'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
+   ['scenarios','M1','conditions'],['scenarios','M1','cableVoltages']
+  ];
+  for(const path of paths){
+   const q=clone(p),owner=path.slice(0,-1).reduce((o,k)=>o[k],q),k=path.at(-1),v=owner[k];
+   assert(v&&typeof v==='object'&&!Array.isArray(v),key(path));
+   owner[k]=Object.entries(v).map(([id,value])=>({id,...value}));
+   assert.throws(()=>admitProject(q),undefined,'array '+key(path));
+   assert.throws(()=>parseProject(key({projects:{P:q}})),undefined,'import '+key(path));
+   for(const [id,value] of Object.entries(v)){
+    if(value&&typeof value==='object'&&!Array.isArray(value)){
+     owner[k]=Object.fromEntries(Object.entries(v).map(([i,x])=>[i,i===id?{...x,id}:x]));
+     assert.throws(()=>admitProject(q),undefined,'repeated id '+key([...path,id]));
+     break
+    }
+   }
+  }
+  for(const format of ['AES/1','AES/2','AES/research-b2c-1','AES/research-s4-d'])assert.throws(()=>parseProject(key({projects:{P:{...p,format}}})),/FORMAT/);
+  const a=clone(p);a.nodes=Object.fromEntries([...Object.entries(a.nodes),['id',{type:'Pin'}],['__proto__',{type:'Pin'}],['constructor',{type:'Pin'}]]);
+  assert.equal(admitProject(a),true);eq(parseProject(key({projects:{P:a}})).project,a);
+ });
  const peer=mut(p,q=>q.cables.C0.lengthM=7),root={entry:null,settings:{display:'synthetic'},library:{},projects:Object.fromEntries([['P/1~x',p],['__proto__',peer]])},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
  let head=g.head,calls=0;
  const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
@@ -66,5 +94,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
   eq(db.readState(historical,g.head),root);eq(key(p),before)
  });
- assert.equal(n,8);console.log('S6-B native subject gate 8/8 PASS')
+ assert.equal(n,9);console.log('S6-B and KVM native subject gate 9/9 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
