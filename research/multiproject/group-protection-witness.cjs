@@ -2,7 +2,7 @@
 // A conditional common-mode cut and an exact single-source series fault hypothesis.
 const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,fail,clone}=require('./hybrid-witness.cjs');
-const {addressKey}=require('./identity.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {rat,rational,serial,zero,add,sub,mul,div,cmp}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
 const {evaluatePath,box,pointProjection}=require('./physical-sizing-witness.cjs');
@@ -281,9 +281,9 @@ function validateGroupProtection(p,profile,m){
   }
  }
  for(const [id,row] of dict(m.thermal)){
-  shape(row,['definition','source','k','maxDurationS','when']);validateSource(row.source);
-  if(address(row.definition)!==id||row.definition.length!==2||row.definition[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
-  get(p.conductorTypes,row.definition[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
+  shape(row,['source','k','maxDurationS','when']);validateSource(row.source);
+  const def=addressSegments(id);if(def.length!==2||def[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
+  get(p.conductorTypes,def[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
   if(duration!==null&&cmp(duration,rat(5n))>0n)fail('ADIABATIC_DURATION');
   guaranteeWhen(row.when,true)
  }
@@ -324,7 +324,7 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
     if(f.contacts.some(k=>key(k)===key(a)))continue;
     let limit=null,verdict='UNKNOWN';
     const row=Object.hasOwn(result.checks,key(a))?result.checks[key(a)]:null;
-    const def=row?.definition,th=def&&Object.hasOwn(m.thermal,key(def))?m.thermal[key(def)]:null;
+    const def=row?.definition,th=def&&Object.hasOwn(m.thermal,addressKey(def))?m.thermal[addressKey(def)]:null;
     // R8 admits only individually defined external wires, not cable assemblies
     // or other conductive device sections with no short-circuit witness.
     const thermalSourceStatus=th?parameterSourceStatus(p,'thermal',profile,def,th,admittedRows):'MISSING';

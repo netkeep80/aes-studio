@@ -44,7 +44,7 @@ for(const type of Object.keys(p.conductorTypes))row(['conductorTypes',type],'per
 for(const type of ['Relay','New'])for(const k of ['K','K2'])row(['moduleTypes',type,'behavior','contacts',k],'lumped',type==='New'?r(3,20):r(1,20),r(1,16));
 const model={profile,impedances:imp},normal={model:{profile,impedances:norm},budgetsV:{A:4},tripFactor:r(29,20)};
 const guarantee={breakingCapacityA:500,maxVoltageV:250,bandA:i(10,500),maxClearS:r(1,10),energyUpperA2s:10000,when:{}};
-const protection={profile,devices:Object.fromEntries(['Relay','New'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:clone(guarantee)}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [key(definition),{definition,source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
+const protection={profile,devices:Object.fromEntries(['Relay','New'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:clone(guarantee)}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [addressKey(definition),{source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
 const candidate=(type,wire)=>({type,wires:Object.fromEntries(Object.keys(p.conductors).map(id=>[id,wire]))});
 const candidates={small:candidate('Relay','Cu2'),medium:candidate('Relay','Cu4'),large:candidate('New','Cu6')};
 const fault=(q=p,req=request,m=model,claims=new Map())=>evaluateFaultCases(q,'D',req,m,new Map(),claims).worlds[0].cases.AN;

@@ -1090,7 +1090,7 @@ export async function main(db,mount){
  cablePreview.onclick=()=>{
   if(cablePreview.disabled)return;clearCableRoute();cableDirty=true;
   try{
-   const points=gate.newCommonCablePath(selected(),cableFrame(),[readStructureVector(cableStart.value,3,false),readStructureVector(cableEnd.value,3,false)]);
+   const points=gate.newCablePath(selected(),cableFrame(),[readStructureVector(cableStart.value,3,false),readStructureVector(cableEnd.value,3,false)]);
    if(routeScale===null)throw Error('ROUTE_COORDINATES_UNKNOWN');
    cableDraft=points;cableGhost=routePolylineSvg(points,{'data-new-cable-draft':'true',stroke:'#c47b24','stroke-width':4,'stroke-dasharray':'5 3'});
    boardSvg.append(cableGhost);cableInfo.textContent='Оболочка подготовлена; запись не выполнена.'

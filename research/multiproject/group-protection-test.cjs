@@ -234,7 +234,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  const caseIds=['AB','AC','AN','BC','BN','CN','ABC'];
  const guarantee={breakingCapacityA:500,maxVoltageV:250,bandA:i(100,500),maxClearS:r(1,10),energyUpperA2s:10000,when:{}};
  const protection={profile:'three',devices:Object.fromEntries(['Relay','Slow','Weak'].map(type=>[type,{source:'SYN',nominalA:10,cases:Object.fromEntries(caseIds.map(id=>[id,clone(guarantee)]))}])),
-  thermal:{[key(['conductorTypes','Cu4'])]:{definition:['conductorTypes','Cu4'],source:'SYN',k:100,maxDurationS:5,when:{}}},
+  thermal:{[addressKey(['conductorTypes','Cu4'])]:{source:'SYN',k:100,maxDurationS:5,when:{}}},
   conditions:Object.fromEntries(caseIds.map(id=>[id,{requiredClearS:r(1,5),recoveryVoltageV:i(120,240)}]))};
  const prot=(p=altP,m=altM,pr=protection,q=balancedReq)=>evaluateAC3Protection(p,'T',q,m,pr).worlds[0];
  test('S5C2B2B2-24 group guarantees, independent energy and physical wire limits',()=>{
@@ -252,10 +252,11 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-26 time and energy upper bounds, thermal applicability',()=>{
   const z=mut(protection,m=>{m.devices.Relay.cases.AN.energyUpperA2s=160001;m.devices.Relay.cases.BN.maxClearS=1;m.devices.Relay.cases.CN.energyUpperA2s=null});
   const x=prot(altP,altM,z);eq(x.cases.AN.checks.thermal,'UNKNOWN');eq(x.cases.BN.checks.clearing,'UNKNOWN');eq(x.cases.CN.checks.thermal,'UNKNOWN');
-  const m=mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].when={ambientC:[0,40]});
+  const m=mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].when={ambientC:[0,40]});
   eq(prot(altP,altM,m).cases.AN.checks.thermal,'UNKNOWN');
   const w=mut(protection,m=>m.devices.Relay.cases.AN.when={ambientC:[0,40]});eq(prot(altP,altM,w).cases.AN.checks.voltage,'UNKNOWN');
-  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].maxDurationS=6)),/ADIABATIC_DURATION/)
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].maxDurationS=6)),/ADIABATIC_DURATION/);
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].definition=['conductorTypes','Cu4'])),/SHAPE/)
  });
  test('S5C2B2B2-27 replacement binds guarantees to actual type and current',()=>{
   const z=mut(protection,m=>{m.devices.Relay.cases.ABC.breakingCapacityA=350;m.devices.Slow.cases.ABC.breakingCapacityA=350;m.devices.Weak.nominalA=5});
@@ -291,7 +292,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  const jointG=mut(protection,m=>{
   for(const z of Object.values(m.devices))z.conventionalTripA=14;
   for(const type of ['Cu2','Cu6','Cu10','CuUnknown']){
-   const definition=['conductorTypes',type];m.thermal[key(definition)]={definition,source:'SYN',k:100,maxDurationS:5,when:{}}
+   const definition=['conductorTypes',type];m.thermal[addressKey(definition)]={source:'SYN',k:100,maxDurationS:5,when:{}}
   }
  });
  const normal={model:{profile:'three',impedances:Object.fromEntries(Object.entries(jointM.impedances).map(([k,z])=>[k,{...z,value:[z.kind==='perM'?r(1,10):r(1,20),0]}]))},budgetsV:{A:2,B:2,C:2},tripFactor:r(29,20)};
@@ -355,7 +356,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   for(const type of Object.keys(p.conductorTypes))add(['conductorTypes',type],'perM',type==='Cu6'?r(1,20):r(1,10),r(1,8));
   for(const type of ['Relay','New','Bad'])for(const k of Object.keys(p.moduleTypes[type].behavior.contacts))add(['moduleTypes',type,'behavior','contacts',k],'lumped',type==='New'?r(3,20):r(1,20),r(1,16));
   const model={profile,impedances:imp},normal={model:{profile,impedances:norm},budgetsV:{A:4},tripFactor:r(29,20)};
-  const protection={profile,devices:Object.fromEntries(['Relay','New','Bad'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:{...clone(guarantee),bandA:i(10,500)}}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [key(definition),{definition,source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
+  const protection={profile,devices:Object.fromEntries(['Relay','New','Bad'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:{...clone(guarantee),bandA:i(10,500)}}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [addressKey(definition),{source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
   const c=(type,wire)=>({type,wires:Object.fromEntries(Object.keys(p.conductors).map(id=>[id,wire]))});
   return {p,request,model,normal,protection,candidates:{small:c('Relay','Cu2'),medium:c('Relay','Cu4'),large:c('New','Cu6')},c}
  }
