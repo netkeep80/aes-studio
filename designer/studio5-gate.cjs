@@ -279,10 +279,10 @@ function externalRouteCandidate(project,board,id,points,kind,common=false){
 }
 function wireRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'wire')}
 function cableRouteCandidate(project,board,id,points){return externalRouteCandidate(project,board,id,points,'cable')}
-function autoWireRoute(project,board,id){
- const {g,w}=wireContext(project,board,id),origin=g.places[board].worldUm;
+function boardWirePath(g,board,addresses){
+ const origin=g.places[board].worldUm;
  if(origin===null)fail('ROUTE_COORDINATES_UNKNOWN');
- const ends=w.ends.map(a=>{
+ const ends=addresses.map(a=>{
   const t=g.terminals[JSON.stringify(a)];
   if(!t||t.pointUm===null||t.building!==g.places[board].building)fail('ROUTE_COORDINATES_UNKNOWN');
   return t.pointUm.map((v,i)=>{
@@ -291,9 +291,38 @@ function autoWireRoute(project,board,id){
    return Number(n/1000n)
   })
  });
- const candidate=autoBoardPath(g,board,ends);
+ return autoBoardPath(g,board,ends)
+}
+function autoWireRoute(project,board,id){
+ const {g,w}=wireContext(project,board,id),candidate=boardWirePath(g,board,w.ends);
  wireRouteCandidate(project,board,id,candidate);
  return candidate
+}
+function newWireContext(project,board,ends){
+ const {geometry:g}=admittedPhysical(project);
+ if(typeof board!=='string'||!own(project.physical.places,board)||project.physical.places[board].kind!=='board')fail('ROUTE_BOARD');
+ db.assertJson(ends);
+ if(!Array.isArray(ends)||ends.length!==2||ends.some(a=>!Array.isArray(a)||a.length<2||a.some(k=>typeof k!=='string'||!k.length))||JSON.stringify(ends[0])===JSON.stringify(ends[1]))fail('WIRE_ENDS');
+ if(!ends.every(a=>own(g.terminals,JSON.stringify(a))&&terminalInBoard(g,a,board)))fail('ROUTE_TERMINAL_BOARD');
+ return g
+}
+function newWirePath(project,board,ends){return boardWirePath(newWireContext(project,board,ends),board,ends)}
+function createRoutedWireCandidate(project,board,key,type,ends,lengthM,points){
+ const g=newWireContext(project,board,ends);
+ if(typeof key!=='string'||!key.length||own(project.conductors,key))fail('WIRE_ID');
+ if(typeof type!=='string'||!own(project.conductorTypes,type))fail('WIRE_TYPE');
+ if(lengthM!==null&&(!Number.isFinite(lengthM)||lengthM<0))fail('WIRE_LENGTH');
+ db.assertJson(points);routePolyline(points);requireWireClear(g,board,points);
+ const p=clone(project);
+ p.conductors=Object.fromEntries([...dict(p.conductors),[key,{type,ends:clone(ends),lengthM}]]);
+ p.physical.conductorRoutes=Object.fromEntries([...dict(p.physical.conductorRoutes??{}),[key,{frame:board,pointsMm:clone(points)}]]);
+ const d=admittedPhysical(p).geometry.routes[JSON.stringify(['external',key])];
+ if(d.bounds!=='PASS'||d.endpoints!=='PASS')fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
+ return p
+}
+async function createRoutedWire(api,view,id,board,key,type,ends,lengthM,points){
+ if(typeof id!=='string'||!own(view.projects,id))fail('PROJECT_REFERENCE');
+ return replaceProject(api,view,id,createRoutedWireCandidate(view.projects[id],board,key,type,ends,lengthM,points))
 }
 function autoBoardPath(g,board,ends){
  const points=[ends[0].slice()],q=ends[0].slice();
@@ -747,7 +776,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,inventoryView,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,inventoryView,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

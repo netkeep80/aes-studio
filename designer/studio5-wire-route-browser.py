@@ -106,4 +106,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator('[data-board-wire="WRoute"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EA-B03 no-op, project isolation, offline reopen PASS")
+    frame.locator("#studio-wire-create > summary").click()
+    key="New/~wire"
+    frame.locator("#studio-wire-create-key").fill(key)
+    frame.locator("#studio-wire-create-type").select_option("Cu4")
+    graph=frame.locator("#studio-board-svg")
+    graph.locator('[data-board-terminal=\'["T1","p"]\']').click()
+    frame.locator("#studio-wire-create-terminal").select_option('["T2","n"]')
+    frame.locator("#studio-wire-pick").click()
+    expect(frame.locator("#studio-wire-create-info")).to_contain_text('["T1","p"] → ["T2","n"]')
+    frame.locator("#studio-wire-create-preview").click()
+    expect(graph.locator("[data-new-wire-draft]")).to_have_count(1)
+    assert project()==p and head()==before
+    frame.locator("#studio-nav-scheme").click()
+    expect(frame.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
+    frame.locator("#studio-wire-create-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert project()==p and head()==before
+    expect(graph.locator("[data-new-wire-draft]")).to_have_count(1)
+    frame.locator("#studio-wire-create-apply").click()
+    confirm(before)
+    p["conductors"][key]={"type":"Cu4","ends":[["T1","p"],["T2","n"]],"lengthM":None}
+    p["physical"]["conductorRoutes"][key]={"frame":"DB","pointsMm":automatic}
+    assert project()==p
+    expect(graph.locator('[data-board-wire="New/~wire"]')).to_have_count(1)
+    assert not errors,errors
+    print("UI-R2 actual terminal selection, guarded draft, cancellation and atomic wire+route PASS")
     browser.close()

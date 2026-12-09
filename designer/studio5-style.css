@@ -29,3 +29,5 @@
 @media(max-height:360px){#studio-top{position:static}}
 
 #studio-occurrence-tree button{width:100%;text-align:left;overflow-wrap:anywhere;margin:1px 0!important;font-size:12px!important}#studio-occurrence-tree button[aria-pressed=true]{background:#fcead4;border-color:#eccba4}#studio-diagram .studio-focused>rect{stroke:#b87524;stroke-width:3}#studio-occurrence-nav{margin-top:16px}
+
+#studio-board-svg [data-board-terminal][aria-disabled=false]{cursor:crosshair}#studio-board-svg [data-board-terminal].studio-terminal-selected{fill:#e58b24;stroke:#9b4c04;stroke-width:2.5}
