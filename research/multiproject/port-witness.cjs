@@ -45,7 +45,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  function admit(raw){const x=db.parseJson(raw),obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);if(!obj(x)||Object.keys(x).length!==1||!own(x,'projects')||!obj(x.projects)||Object.keys(x.projects).length!==1||!Object.keys(x.projects)[0].length)fail('ENVELOPE');const p=Object.values(x.projects)[0];run(p,null);return p}
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P1:F}}),[t,g]=await make({entry:null,settings:{},library:{},projects:{P1:blank()}});
  const p=admit(key({projects:{P1:db.readState(s,h,'/projects/P1')}})),ops=[{op:'test',path:'/projects',value:{P1:blank()}},{op:'add',path:'/projects/P2',value:p}],before=db.snapshot(t),rev=db.revision(t);
- test('C5-20',()=>{bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i);bad(()=>admit(key({projects:{P1:old}})),/FORMAT/);assert.deepEqual(db.snapshot(t),before)});
+ test('C5-20',()=>{bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i);bad(()=>admit(key({projects:{P1:{...old,format:'AES/research-b2c-2'}}})),/FORMAT/);assert.deepEqual(db.snapshot(t),before)});
  const cancel=await db.preparePatch(t,g,ops,{timestamp:stamp});db.cancel(cancel.stage);test('C5-21',()=>{assert.deepEqual(db.snapshot(t),before);assert.equal(db.revision(t),rev)});
  const st=await db.preparePatch(t,g,ops,{timestamp:stamp}),head=db.commit(t,st.stage),reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
  test('C5-22',()=>{assert.deepEqual(db.readState(reopened,head,'/projects/P2'),F);assert.deepEqual(run(db.readState(reopened,head,'/projects/P2')),run(F));assert.deepEqual(db.readState(reopened,head,'/projects/P1'),blank())});
