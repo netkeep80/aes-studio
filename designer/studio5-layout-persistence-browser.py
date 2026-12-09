@@ -98,7 +98,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert edge_ink("E1")==initial_ink and geometry()==drafted
     color.fill("#123abc")
     assert edge_ink("E1")==("#123abc","manual")
-    layout={"positions":{key:[x,y]},"routes":{"E1":path[1:-1]},"colors":{"E1":"#123abc"}}
+    address="/"+"/".join(s.replace("~","~0").replace("/","~1") for s in json.loads(key))
+    layout={"positions":{address:[x,y]},"routes":{"E1":path[1:-1]},"colors":{"E1":"#123abc"}}
     candidate={**before["root"]["projects"]["P1"],"layout":layout}
     expect(layout_save).to_be_enabled()
     expect(frame.locator("#studio-export")).to_be_disabled()

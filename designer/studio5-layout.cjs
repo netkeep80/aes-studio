@@ -1,5 +1,6 @@
 'use strict';
 const geometry=require('./ortho.js');
+const {addressKey}=require('../research/multiproject/identity.cjs');
 const {dict,shape,own}=require('../research/multiproject/hybrid-witness.cjs');
 const reject=code=>{throw Error(code)};
 const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
@@ -11,7 +12,7 @@ function electricalProjection(project,positions=new Map(),manualPaths=new Map())
  let defaultY=12,right=440,bottom=12;
  function visit(nodes,path){
   for(const k of Object.keys(nodes).sort()){
-   const n=nodes[k],t=project.moduleTypes[n.type],address=[...path,k],key=JSON.stringify(address);
+   const n=nodes[k],t=project.moduleTypes[n.type],address=[...path,k],key=addressKey(address);
    const pos=positions.get(key),x=pos?pos[0]:12,y=pos?pos[1]:defaultY;
    const height=35+Math.max(1,Object.keys(t.ports).length)*26;
    if(!coordinate(x)||!coordinate(y)||!Number.isSafeInteger(x+428)||!Number.isSafeInteger(y+height+12))throw Error('LAYOUT_COORDINATE');
@@ -139,7 +140,7 @@ function layoutValue(positions,manualPaths,colors=new Map(),network=null){
 function layoutSignature(value){
  if(value==null)return 'null';
  const ordered=x=>Object.keys(x).sort().map(k=>[k,x[k]]);
- const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses)]);
+ const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses).map(([id,members])=>[id,ordered(members)])]);
  return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes])
 }
 module.exports={electricalProjection,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};

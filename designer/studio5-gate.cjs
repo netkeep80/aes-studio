@@ -5,7 +5,8 @@ const {validateProject,validatedGeometry,validatedPhysical,markingPalette,markin
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const network=require('./studio5-network.cjs');
-const pointer=id=>'/projects/'+id.replace(/~/g,'~0').replace(/\//g,'~1');
+const {addressKey}=require('../research/multiproject/identity.cjs');
+const pointer=id=>'/projects'+addressKey([id]);
 function engineeringProject(project){
  db.assertJson(project);
  const engineering=clone(project);
@@ -78,8 +79,8 @@ function physicalMarkings(project){return validatedPhysical(engineeringProject(p
 function markingCandidate(project,address,value){
  admitProject(project);
  db.assertJson(address);db.assertJson(value);
- const k=JSON.stringify(address),subjects=physicalMarkings(project);
- if(!subjects.some(x=>JSON.stringify(x.address)===k))fail('MARKING_TARGET');
+ const k=addressKey(address),subjects=physicalMarkings(project);
+ if(!subjects.some(x=>addressKey(x.address)===k))fail('MARKING_TARGET');
  const p=clone(project),bag=p.physical.markings??{};
  if(value===null){
   if(!own(bag,k))return p;
@@ -758,4 +759,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};

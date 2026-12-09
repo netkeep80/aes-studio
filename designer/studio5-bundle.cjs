@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
- 'physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
+ 'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
  'mounting-witness','hybrid-c-witness','hybrid-b-witness','hybrid-witness','characteristics-witness','cable-witness',
  'integrated-witness','closure-witness','characteristic-evidence','inventory-witness','bridge-currents','hybrid-arithmetic','power-witness','multipole-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];

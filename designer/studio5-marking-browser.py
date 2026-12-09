@@ -34,15 +34,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     before=head();role.select_option("PE");auto.click();expect(color).to_have_value("pe");assert head()==before and project()==p
     expect(color.locator("option[value=red]")).to_have_count(0)
     apply.click();expect(page.locator("#tx-preview")).to_be_visible();page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено");assert head()==before and project()==p
-    apply.click();confirm(before);p["physical"]["markings"]={k:{"role":"PE","color":"pe"}};assert project()==p
+    apply.click();confirm(before);p["physical"]["markings"]={"/internal/X/H/L/W":{"role":"PE","color":"pe"}};assert project()==p
     expect(frame.locator('[data-board-wire="W"]')).to_have_attribute("data-marking","pe")
     expect(frame.locator('[data-marking-stripe="W"]')).to_have_count(1)
     print("S6C4F-B01 automatic physical PE, cancel, exact commit and two-color route PASS")
     free='["internalCore","X","H","C","s"]';target.select_option(free);before=head();expect(auto).to_be_disabled()
-    color.select_option("white");apply.click();confirm(before);p["physical"]["markings"][free]={"role":None,"color":"white"};assert project()==p
+    color.select_option("white");apply.click();confirm(before);p["physical"]["markings"]["/internalCore/X/H/C/s"]={"role":None,"color":"white"};assert project()==p
     target.select_option('["internal","Y","H","L","W"]');expect(color).to_have_value("");expect(role).to_have_value("")
     target.select_option(k);before=head();apply.click();expect(status).to_contain_text("Сохранено");assert head()==before and project()==p
-    target.select_option(k);remove.click();confirm(before);del p["physical"]["markings"][k];assert project()==p
+    target.select_option(k);remove.click();confirm(before);del p["physical"]["markings"]["/internal/X/H/L/W"];assert project()==p
     expect(frame.locator('[data-board-wire="W"]')).to_have_attribute("data-marking","UNKNOWN")
     print("S6C4F-B02 manual free core, independent occurrence, no-op, removal and unknown PASS")
     before=head();select.select_option("P/2~x");assert project()==peer and head()==before

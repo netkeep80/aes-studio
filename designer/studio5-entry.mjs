@@ -635,7 +635,7 @@ export async function main(db,mount){
   if(d.kind==='edge'?!shift:!dx&&!dy){layoutStatus.textContent='Раскладка не изменена';return}
   const nextPositions=new Map(positions),nextPaths=new Map(manualPaths);
   try{
-   if(d.kind==='node')nextPositions.set(d.key,[d.item.x+dx,d.item.y+dy]);
+   if(d.kind==='node')nextPositions.set(gate.addressKey(d.item.address),[d.item.x+dx,d.item.y+dy]);
    else nextPaths.set(d.key,slideElectricalSegment(currentLayout,d.key,d.index,shift));
    const candidate=electricalProjection(selected(),nextPositions,nextPaths);
    positions=nextPositions;manualPaths=new Map(candidate.edges.filter(e=>e.manual).map(e=>[e.id,e.points]));drawDiagram(true,candidate);controls();
@@ -806,7 +806,7 @@ export async function main(db,mount){
   busSelect.replaceChildren(option('','—'),...model.buses.map(b=>option(b.id,b.id+' · '+b.members.length)));
   if(model.buses.some(b=>b.id===previousBus))busSelect.value=previousBus;
   const chosenMembers=new Set(Array.from(busMembers.selectedOptions).map(o=>o.value));
-  busMembers.replaceChildren(...model.conductors.filter(w=>Array.isArray(w.ends)&&w.ends.every(a=>a!==null)).map(w=>option(globalKey(w.address))));
+  busMembers.replaceChildren(...model.conductors.filter(w=>Array.isArray(w.ends)&&w.ends.every(a=>a!==null)).map(w=>option(gate.addressKey(w.address))));
   for(const opt of busMembers.options)opt.selected=chosenMembers.has(opt.value);
   detailTerminal.replaceChildren(option('','—'),...model.terminals.map(t=>option(globalKey(t.address))));
   detailWire.replaceChildren(option('','—'),...model.conductors.map(w=>option(globalKey(w.address))));
@@ -875,7 +875,7 @@ export async function main(db,mount){
   const d=detailDrag,[dx,dy]=detailDelta(d,e);cancelDetailDrag();
   if(busy||dirty()||layoutDirty()||id!==d.project||view?.head!==d.head||globalScale.value!==d.scale||globalMode.value!=='detail'||detailLayout.value!=='free'){detailStatus.textContent='Перемещение отменено';return}
   if(!dx&&!dy){detailStatus.textContent='Раскладка не изменена';return}
-  const next=new Map(detailPositions);next.set(globalKey(d.c.address),[d.c.x+dx,d.c.y+dy]);
+  const next=new Map(detailPositions);next.set(gate.addressKey(d.c.address),[d.c.x+dx,d.c.y+dy]);
   try{const model=gate.detailedPhysicalNetwork(selected(),d.scale,next,detailBuses);detailPositions=next;paintDetail(model);controls();detailStatus.textContent='Сессионная раскладка изменена; черновик не сохранён; инженерный документ не изменён'}
   catch(err){detailStatus.textContent='Перемещение отклонено: '+String(err.message||err)}
  });
@@ -886,13 +886,13 @@ export async function main(db,mount){
  detailSave.onclick=()=>{if(detailSave.disabled)return;const value=draftNetworkScope(),scale=globalScale.value;return commit(()=>gate.changeNetworkLayout(db,view,id,scale,value))};
  function chooseBus(){
   detailTerminal.value=detailWire.value='';const b=detailModel?.buses.find(b=>b.id===busSelect.value);busId.value=b?.id??'';
-  const members=new Set((b?.members??[]).map(w=>globalKey(w.address)));
+  const members=new Set((b?.members??[]).map(w=>gate.addressKey(w.address)));
   for(const opt of busMembers.options)opt.selected=members.has(opt.value);detailSelection()
  }
  function changeBus(remove){
   if(remove?busRemove.disabled:busApply.disabled)return;
   const next=new Map(detailBuses),id=busId.value;
-  if(remove)next.delete(id);else next.set(id,Array.from(busMembers.selectedOptions).map(o=>JSON.parse(o.value)).sort((a,b)=>globalKey(a)<globalKey(b)?-1:globalKey(a)>globalKey(b)?1:0));
+  if(remove)next.delete(id);else next.set(id,Object.fromEntries(Array.from(busMembers.selectedOptions).map(o=>[o.value,true])));
   try{
    const model=gate.detailedPhysicalNetwork(selected(),globalScale.value,detailPositions,next);
    detailBuses=next;paintDetail(model);busSelect.value=remove?'':id;chooseBus();controls();detailStatus.textContent='Состав визуальной шины изменён; черновик не сохранён'

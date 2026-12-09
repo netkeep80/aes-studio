@@ -40,14 +40,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert project()==p and head()==before
     frame.locator("#studio-detail-bus-tools > summary").click()
     busId=frame.locator("#studio-detail-bus-id");busMembers=frame.locator("#studio-detail-bus-members")
-    busId.fill("BUS-1");members=['["core","C0","p"]','["external","W"]'];busMembers.select_option(members)
+    busId.fill("BUS-1");members=['/core/C0/p','/external/W'];busMembers.select_option(members)
     frame.locator("#studio-detail-bus-apply").click();expect(svg.locator('[data-detail-bus="BUS-1"]')).to_have_count(1)
     expect(svg.locator('[data-bus-selected="true"]')).to_have_count(2)
     assert project()==p and head()==before
     save=frame.locator("#studio-detail-save");save.click();expect(page.locator("#tx-preview")).to_be_visible()
     page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
     assert project()==p and head()==before;expect(save).to_be_enabled();save.click();confirm(before)
-    p["layout"]={"positions":{},"routes":{},"network":{"board":{"positions":{'["A","K"]':[newx,newy]},"buses":{"BUS-1":[json.loads(x) for x in members]}}}}
+    p["layout"]={"positions":{},"routes":{},"network":{"board":{"positions":{'/A/K':[newx,newy]},"buses":{"BUS-1":{x:True for x in members}}}}}
     assert project()==p
     expect(card).to_have_attribute("x",str(newx))
     print("S6C4GB2-B01 drag, switch protection, exact visual bus, cancel and commit PASS")

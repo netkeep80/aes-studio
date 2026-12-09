@@ -1,6 +1,7 @@
 'use strict';
 // Finite C1B composition: S4 physical subjects + S5-B electrical evidence + C1A limits.
 const db=require('./subject-runtime.cjs');
+const {addressKey}=require('./identity.cjs');
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
 const {rat,binary,rational,zero,neg,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
 const {analyze,validateElectrical}=require('./electrical-witness.cjs'),{deriveInventory}=require('./inventory-witness.cjs');
@@ -129,7 +130,7 @@ function automaticMarking(role){
  return markingRoles[role]
 }
 function markingSubjects(inv){
- return new Map([...Object.values(inv.wires),...Object.values(inv.cables).flatMap(c=>Object.values(c.cores))].map(x=>[key(x.address),x]))
+ return new Map([...Object.values(inv.wires),...Object.values(inv.cables).flatMap(c=>Object.values(c.cores))].map(x=>[addressKey(x.address),x]))
 }
 function validateMarkings(p,inv){
  const subjects=markingSubjects(inv);
