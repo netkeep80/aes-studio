@@ -1564,54 +1564,21 @@
       }
     },
     "internalLengths": {
-      "XC": {
-        "target": [
-          "internalCable",
-          "X",
-          "H",
-          "C"
-        ],
+      "/internalCable/X/H/C": {
         "lengthM": 0.8
       },
-      "YC": {
-        "target": [
-          "internalCable",
-          "Y",
-          "H",
-          "C"
-        ],
+      "/internalCable/Y/H/C": {
         "lengthM": null
       },
-      "XW": {
-        "target": [
-          "internal",
-          "X",
-          "H",
-          "L",
-          "W"
-        ],
+      "/internal/X/H/L/W": {
         "lengthM": 0.045
       },
-      "YW": {
-        "target": [
-          "internal",
-          "Y",
-          "H",
-          "L",
-          "W"
-        ],
+      "/internal/Y/H/L/W": {
         "lengthM": 0.055
       }
     },
     "internalObservations": {
-      "XW": {
-        "target": [
-          "internal",
-          "X",
-          "H",
-          "L",
-          "W"
-        ],
+      "/internal/X/H/L/W": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1631,14 +1598,7 @@
           ]
         ]
       },
-      "XP": {
-        "target": [
-          "internalCore",
-          "X",
-          "H",
-          "C",
-          "p"
-        ],
+      "/internalCore/X/H/C/p": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1658,25 +1618,11 @@
           ]
         ]
       },
-      "YP": {
-        "target": [
-          "internalCore",
-          "Y",
-          "H",
-          "C",
-          "p"
-        ],
+      "/internalCore/Y/H/C/p": {
         "source": "SYN",
         "present": false
       },
-      "XS": {
-        "target": [
-          "internalCore",
-          "X",
-          "H",
-          "C",
-          "s"
-        ],
+      "/internalCore/X/H/C/s": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1986,13 +1932,7 @@
       },
       "conductorVoltages": {},
       "internalCableVoltages": {
-        "X": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -2014,13 +1954,7 @@
             }
           }
         },
-        "Y": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -2357,13 +2291,7 @@
       },
       "conductorVoltages": {},
       "internalCableVoltages": {
-        "X": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -2385,13 +2313,7 @@
             }
           }
         },
-        "Y": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",

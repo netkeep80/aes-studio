@@ -22,7 +22,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S4B-03 exact limits and independent conditions',()=>{
   assert.equal(r.network.checks[pair(X)].voltageBetweenCores.verdict,'FAIL');assert.equal(r.network.checks[pair(Y)].voltageBetweenCores.verdict,'PASS');
   const x=mut(x=>delete x.scenarios.M2.conditions.XCable);assert.equal(current(run(x),X,'p').verdict,'UNKNOWN');assert.equal(current(run(x),Y,'p').verdict,'PASS');
-  const y=mut(x=>x.scenarios.M2.internalCableVoltages.X.betweenCores.PN.kind='upperBound');assert.equal(run(y).network.checks[pair(X)].voltageBetweenCores.verdict,'UNKNOWN');assert.equal(current(run(y),X,'p').verdict,'FAIL');
+  const y=mut(x=>x.scenarios.M2.internalCableVoltages['/internalCable/X/H/C'].betweenCores.PN.kind='upperBound');assert.equal(run(y).network.checks[pair(X)].voltageBetweenCores.verdict,'UNKNOWN');assert.equal(current(run(y),X,'p').verdict,'FAIL');
   const z=mut(x=>x.cableTypes.DC3.limits.I1.when.maxLoadedCores=2);assert.equal(current(run(z),X,'p').verdict,'UNKNOWN');assert.equal(r.network.checked,'FAIL')
  });
  test('S4B-04 free and partial assignments',()=>{
@@ -30,7 +30,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const y=mut(x=>delete x.moduleTypes.Harness.internalCables.C.assignments.p);assert.equal(getCore(run(y),X,'p').assignment,'FREE');assert.equal(run(y).network.relations.Xp.verdict,'FAIL')
  });
  test('S4B-05 admission all definitions and scenarios',()=>{
-  for(const fn of [x=>x.moduleTypes.Harness.internalCables.C.assignments.q={ends:[null,null]},x=>x.moduleTypes.Harness.internalCables.C.type='missing',x=>x.moduleTypes.Harness.internalCables.C.lengthM=-1,x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['L','K','missing'],x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['p'],x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=x.moduleTypes.Harness.internalCables.C.assignments.p.ends[1],x=>{x.moduleTypes.Unused=clone(x.moduleTypes.Harness);x.moduleTypes.Unused.internalCables.C.type='missing'},x=>x.scenarios.M1.conditions.XCable.target=['internalCable','X','H','missing'],x=>x.scenarios.M1.conditions.copy=clone(x.scenarios.M1.conditions.XCable),x=>x.scenarios.M1.internalCableVoltages.copy=clone(x.scenarios.M1.internalCableVoltages.X),x=>x.scenarios.M1.internalCableVoltages.X.toEarth.q={kind:'exact',maxAbsV:1},x=>x.scenarios.M1.conditions.XCable.target=['cable','@'+ca(X)]])bad(()=>project(mut(fn)),/REFERENCE|CABLE_LENGTH|OWNER_RELATIVE_END|SELF_EDGE|CONDITION_TARGET|DUPLICATE_CONDITION|DUPLICATE_VOLTAGE/);
+  for(const fn of [x=>x.moduleTypes.Harness.internalCables.C.assignments.q={ends:[null,null]},x=>x.moduleTypes.Harness.internalCables.C.type='missing',x=>x.moduleTypes.Harness.internalCables.C.lengthM=-1,x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['L','K','missing'],x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=['p'],x=>x.moduleTypes.Harness.internalCables.C.assignments.p.ends[0]=x.moduleTypes.Harness.internalCables.C.assignments.p.ends[1],x=>{x.moduleTypes.Unused=clone(x.moduleTypes.Harness);x.moduleTypes.Unused.internalCables.C.type='missing'},x=>x.scenarios.M1.conditions.XCable.target=['internalCable','X','H','missing'],x=>x.scenarios.M1.conditions.copy=clone(x.scenarios.M1.conditions.XCable),x=>x.scenarios.M1.internalCableVoltages.copy=clone(x.scenarios.M1.internalCableVoltages['/internalCable/X/H/C']),x=>x.scenarios.M1.internalCableVoltages['/internalCable/X/H/missing']=clone(x.scenarios.M1.internalCableVoltages['/internalCable/X/H/C']),x=>x.scenarios.M1.internalCableVoltages['/internalCable/X/H/C'].target=['internalCable','X','H','C'],x=>x.scenarios.M1.internalCableVoltages['/internalCable/X/H/C'].toEarth.q={kind:'exact',maxAbsV:1},x=>x.scenarios.M1.conditions.XCable.target=['cable','@'+ca(X)]])bad(()=>project(mut(fn)),/REFERENCE|CABLE_LENGTH|OWNER_RELATIVE_END|SELF_EDGE|CONDITION_TARGET|DUPLICATE_CONDITION|IDENTITY_ADDRESS|VOLTAGE_TARGET|SHAPE/);
  });
  test('S4B-06 detached projection collision and ordering',()=>{
   const x=mut(x=>{x.cables['@'+ca(X)]={type:'DC2',lengthM:1};x.conductors['@'+core(X,'p')]={type:'Cu4',ends:[['X','H','L','K','n'],['X','H','R','K','p']]}});
@@ -49,7 +49,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    assert.equal(getCore(q,X,'p').access,expected);assert.equal(getCore(q,Y,'n').access,expected);assert.deepEqual(q.network,r.network);subcases++
   }
   const q=project(p);assert.equal(Object.keys(q.q.cables).length,Object.keys(p.cables).length+2);assert.equal(Object.keys(q.q.conductors).length,Object.keys(p.conductors).length+4);
-  const x=mut(x=>{x.scenarios.M2.internalCableVoltages.X.toEarth.p.maxAbsV=65});assert.equal(run(x).network.checks[rating(X,'p')].voltageToEarth.verdict,'FAIL');assert.equal(run(x).network.checks[core(X,'p')].voltageToEarth.verdict,'PASS');
+  const x=mut(x=>{x.scenarios.M2.internalCableVoltages['/internalCable/X/H/C'].toEarth.p.maxAbsV=65});assert.equal(run(x).network.checks[rating(X,'p')].voltageToEarth.verdict,'FAIL');assert.equal(run(x).network.checks[core(X,'p')].voltageToEarth.verdict,'PASS');
   assert.equal(subcases,27)
  });
  console.log('S4-B finite owner-boundary oracle '+subcases+'/27 PASS');

@@ -31,13 +31,13 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.equal(w(r).observed,'PASS');assert.equal(w(r,yw).observed,'UNKNOWN');assert.equal(cable(r,cx).cores.p.observed,'PASS');assert.equal(cable(r,cy).cores.p.observed,'FAIL');assert.equal(cable(r,cy).cores.p.observedPresence,false);
   assert.equal(cable(r,cx).cores.s.assignment,'FREE');assert.equal(cable(r,cx).cores.s.observed,'NOT_APPLICABLE');assert.equal(cable(r,cx).cores.s.observedPresence,true);assert.equal(cable(r,cy).cores.s.observedPresence,null);
   assert.equal(physical(r).external.W.observed,'PASS');
-  const a=run(mut(x=>x.physical.internalObservations.XW.ends[0]=['X','H','R','K','n']));assert.equal(w(a).observed,'FAIL');assert.deepEqual(net(a),net(r));
-  const b=run(mut(x=>x.physical.internalObservations.XW.ends[0]=null));assert.equal(w(b).observed,'UNKNOWN');
-  const c=run(mut(x=>x.physical.internalObservations.XW.source=null));assert.equal(w(c).observed,'UNKNOWN');assert.equal(w(c).observedPresence,null);
-  const d=run(mut(x=>x.physical.internalObservations.XW={target:JSON.parse(wire),source:'SYN',present:false}));assert.equal(w(d).observed,'FAIL');assert.equal(w(d,yw).observed,'UNKNOWN');assert.deepEqual(net(d),net(r));
+  const a=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].ends[0]=['X','H','R','K','n']));assert.equal(w(a).observed,'FAIL');assert.deepEqual(net(a),net(r));
+  const b=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].ends[0]=null));assert.equal(w(b).observed,'UNKNOWN');
+  const c=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].source=null));assert.equal(w(c).observed,'UNKNOWN');assert.equal(w(c).observedPresence,null);
+  const d=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W']={source:'SYN',present:false}));assert.equal(w(d).observed,'FAIL');assert.equal(w(d,yw).observed,'UNKNOWN');assert.deepEqual(net(d),net(r));
   const e=run(mut(x=>delete x.moduleTypes.Harness.internalCables.C.assignments.p));assert.equal(cable(e,cx).cores.p.assignment,'FREE');assert.equal(cable(e,cx).cores.p.observed,'NOT_APPLICABLE');assert.equal(cable(e,cy).cores.p.observed,'FAIL');
-  assert.deepEqual(run(mut(x=>x.physical.internalObservations.XW.ends.reverse())),r);
-  for(const fn of [x=>x.physical.internalObservations.copy=clone(x.physical.internalObservations.XW),x=>x.physical.internalObservations.XW.target=['internal','X','H','L','missing'],x=>x.physical.internalObservations.XW.target=['external','W'],x=>x.physical.internalObservations.XW.source='missing',x=>x.physical.internalObservations.XW.present=false,x=>x.physical.internalObservations.XW.ends[0]=['X','missing']])bad(()=>run(mut(fn)),/DUPLICATE_OBSERVATION|OBSERVATION_TARGET|REFERENCE|OBSERVED_ENDS/)
+  assert.deepEqual(run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].ends.reverse())),r);
+  for(const fn of [x=>x.physical.internalObservations.copy=clone(x.physical.internalObservations['/internal/X/H/L/W']),x=>x.physical.internalObservations['/internal/X/H/L/missing']=clone(x.physical.internalObservations['/internal/X/H/L/W']),x=>x.physical.internalObservations['/external/W']=clone(x.physical.internalObservations['/internal/X/H/L/W']),x=>x.physical.internalObservations['/internal/X/H/L/W'].target=['internal','X','H','L','W'],x=>x.physical.internalObservations['/internal/X/H/L/W'].source='missing',x=>x.physical.internalObservations['/internal/X/H/L/W'].present=false,x=>x.physical.internalObservations['/internal/X/H/L/W'].ends[0]=['X','missing']])bad(()=>run(mut(fn)),/IDENTITY_ADDRESS|OBSERVATION_TARGET|REFERENCE|OBSERVED_ENDS|SHAPE/)
  });
  test('F04 common-frame cancellation',()=>{
   const a=run(mut(x=>delete x.physical.places.R.originUm));assert.equal(route(a,wire).endpoints,'PASS');assert.deepEqual(net(a),net(r));
@@ -49,9 +49,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('F05 occurrence lengths independent of routes',()=>{
   assert.equal(cable(r,cx).lengthM,0.8);assert.equal(cable(r,cy).lengthM,null);assert.equal(route(r,cx).declaredLengthM,0.8);assert.equal(route(r,cy).declaredLengthM,null);assert.equal(w(r).lengthM,0.045);assert.equal(w(r,yw).lengthM,0.055);assert.equal(route(r,wire).declaredLengthM,0.045);assert.equal(route(r,yw),undefined);
-  const a=run(mut(x=>{x.physical.internalLengths.XC.lengthM=0.9;x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[[20,20,20],[320,120,20]]}));assert.equal(cable(a,cx).lengthM,0.9);assert.equal(cable(a,cy).lengthM,null);assert.equal(route(a,cx).declaredLengthM,0.9);assert.deepEqual(net(a),net(r));
-  const b=run(mut(x=>{delete x.physical.internalLengths.YC;delete x.physical.internalLengths.YW;x.moduleTypes.Harness.internalCables.C.lengthM=0.7}));assert.equal(cable(b,cx).lengthM,0.8);assert.equal(cable(b,cy).lengthM,0.7);assert.equal(w(b,yw).lengthM,null);
-  for(const fn of [x=>x.physical.internalLengths.copy=clone(x.physical.internalLengths.XC),x=>x.physical.internalLengths.XC.target=['internalCore','X','H','C','p'],x=>x.physical.internalLengths.XC.target=['internalCable','X','H','missing'],x=>x.physical.internalLengths.XC.lengthM=-1,x=>x.physical.internalRoutes['/internalCable/X/H/C'].lengthM=0.8])bad(()=>run(mut(fn)),/DUPLICATE_LENGTH|LENGTH_TARGET|CABLE_LENGTH|SHAPE/)
+  const a=run(mut(x=>{x.physical.internalLengths['/internalCable/X/H/C'].lengthM=0.9;x.physical.internalRoutes['/internalCable/X/H/C'].pointsMm=[[20,20,20],[320,120,20]]}));assert.equal(cable(a,cx).lengthM,0.9);assert.equal(cable(a,cy).lengthM,null);assert.equal(route(a,cx).declaredLengthM,0.9);assert.deepEqual(net(a),net(r));
+  const b=run(mut(x=>{delete x.physical.internalLengths['/internalCable/Y/H/C'];delete x.physical.internalLengths['/internal/Y/H/L/W'];x.moduleTypes.Harness.internalCables.C.lengthM=0.7}));assert.equal(cable(b,cx).lengthM,0.8);assert.equal(cable(b,cy).lengthM,0.7);assert.equal(w(b,yw).lengthM,null);
+  for(const fn of [x=>x.physical.internalLengths.copy=clone(x.physical.internalLengths['/internalCable/X/H/C']),x=>x.physical.internalLengths['/internalCore/X/H/C/p']=clone(x.physical.internalLengths['/internalCable/X/H/C']),x=>x.physical.internalLengths['/internalCable/X/H/missing']=clone(x.physical.internalLengths['/internalCable/X/H/C']),x=>x.physical.internalLengths['/internalCable/X/H/C'].target=['internalCable','X','H','C'],x=>x.physical.internalLengths['/internalCable/X/H/C'].lengthM=-1,x=>x.physical.internalRoutes['/internalCable/X/H/C'].lengthM=0.8])bad(()=>run(mut(fn)),/IDENTITY_ADDRESS|LENGTH_TARGET|CABLE_LENGTH|SHAPE/)
  });
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
  const [s,h]=await make({entry:null,settings:{},library:{},projects:{P:p}}),incoming=db.parseJson(key(db.readState(s,h,'/projects/P'))),before=db.snapshot(s);const [d,b]=await make({entry:null,settings:{other:true},library:{},projects:{P:require('./connection-limits-project.json')}}),stage=await db.preparePatch(d,b,[{op:'add',path:'/projects/P2',value:incoming}],{timestamp:'2026-01-01T00:00:00.000Z'}),head=db.commit(d,stage.stage),reopened=db.adoptStore(db.snapshot(d));assert.equal((await db.openDatabase(reopened,head)).status,'complete');
@@ -60,7 +60,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;const original=key(p);assert.deepEqual(run(rev(p)),r);assert.equal(key(p),original)
  });
  test('F07 detached invalid target rejection before patch',()=>{
-  const badProject=mut(x=>x.physical.internalLengths.XC.target=['internalCable','X','H','no']);const snap=db.snapshot(reopened);bad(()=>run(badProject),/LENGTH_TARGET/);assert.deepEqual(db.snapshot(reopened),snap);assert.deepEqual(db.readState(reopened,head,'/projects/P2'),p)
+  const badProject=mut(x=>x.physical.internalLengths['/internalCable/X/H/no']=clone(x.physical.internalLengths['/internalCable/X/H/C']));const snap=db.snapshot(reopened);bad(()=>run(badProject),/LENGTH_TARGET/);assert.deepEqual(db.snapshot(reopened),snap);assert.deepEqual(db.readState(reopened,head,'/projects/P2'),p)
  });
  test('F08 shared rail frame without absolute position',()=>{
   const x=mut(x=>{
