@@ -15,9 +15,36 @@ export async function renameProject(db,view,id,name){
  if(!operations.length)return {head};
  return db.patch(operations)
 }
+// Read-only layout of an already admitted document. Addresses are arrays;
+// layout coordinates are transient screen coordinates, not physical geometry.
+export function electricalProjection(project){
+ const modules=[],ports=new Map(),edges=[];
+ let y=12;
+ function visit(nodes,path){
+  for(const k of Object.keys(nodes).sort()){
+   const n=nodes[k],t=project.moduleTypes[n.type],address=[...path,k];
+   const ps=Object.keys(t.ports).sort().map((p,i)=>{
+    const port={address:[...address,p],mapped:t.ports[p].length>0,x:440,y:y+43+26*i};
+    ports.set(JSON.stringify(port.address),port);return port
+   });
+   const height=35+Math.max(1,ps.length)*26;
+   modules.push({address,type:n.type,label:n.label??k,x:12,y,width:428,height,ports:ps});
+   y+=height+12;
+   visit(t.parts||{},address)
+  }
+ }
+ visit(project.nodes,[]);
+ for(const id of Object.keys(project.connections).sort()){
+  const ends=project.connections[id].ends,a=ports.get(JSON.stringify(ends[0])),b=ports.get(JSON.stringify(ends[1]));
+  if(!a||!b)throw Error('PROJECTION_REFERENCE '+JSON.stringify(id));
+  const lane=464+14*edges.length;
+  edges.push({id,ends:ends.map(x=>x.slice()),points:[[a.x,a.y],[lane,a.y],[lane,b.y],[b.x,b.y]]})
+ }
+ return {modules,edges,width:Math.max(520,480+14*edges.length),height:Math.max(120,y)}
+}
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · MPR-D · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C1 · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -31,27 +58,78 @@ export async function main(db,mount){
  const importInfo=el('p','studio-import-info','Файл не выбран'),targetLabel=el('label',null,'Идентификатор импортируемого проекта '),importId=el('input','studio-import-id');targetLabel.htmlFor=importId.id;
  const importButton=el('button','studio-import','Импортировать проект'),cancelImport=el('button','studio-import-cancel','Отменить импорт');
  transfer.append(transferTitle,exportButton,exportInfo,el('br'),fileLabel,file,importInfo,targetLabel,importId,importButton,cancelImport);
+ const scheme=el('fieldset','studio-scheme'),schemeTitle=el('legend',null,'Электрическая схема'),schemeNote=el('p',null,'Выберите два порта. Линии показывают электрические намерения, а не физические проводники. Положение условное.');
+ const diagramHost=el('div','studio-diagram-host'),diagram=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ diagram.id='studio-diagram';diagram.setAttribute('role','group');diagram.setAttribute('aria-label','Электрические намерения проекта');diagramHost.style.maxHeight='520px';diagramHost.style.overflow='auto';diagramHost.append(diagram);
+ const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
+ const graphAdd=el('button','studio-connection-add','Создать электрическую связь'),graphClear=el('button','studio-port-clear','Снять выбор портов'),graphSelection=el('p','studio-port-selection','Порты не выбраны');
+ graphSelection.setAttribute('aria-live','polite');scheme.append(schemeTitle,schemeNote,diagramHost,graphSelection,connectionLabel,connectionId,graphAdd,graphClear);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
  status.setAttribute('role','status');details.append(summary,data);
- mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,transfer,status,details,editor);
- let view=null,id=null,busy=false,staged=null;
+ mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,transfer,status,details,editor);
+ let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[];
  const selected=()=>view&&id!==null&&own(view.projects,id)?view.projects[id]:null;
  const serialized=()=>selected()?JSON.stringify(selected(),null,2):'';
  const nameDirty=()=>!!selected()&&name.value!==selected().name;
  const rawDirty=()=>!!selected()&&raw.value!==serialized();
  const dirty=()=>nameDirty()||rawDirty();
+ const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
+ const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
+ const portKey=a=>JSON.stringify(a);
+ function graphControls(){
+  const blocked=busy||!selected()||dirty();
+  connectionId.disabled=blocked;graphAdd.disabled=blocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
+  graphSelection.textContent=chosen.length?chosen.map(portKey).join(' → '):'Порты не выбраны';
+  for(const {group,dot,key} of portElements){
+   const active=chosen.some(a=>portKey(a)===key);
+   group.setAttribute('aria-pressed',String(active));group.setAttribute('aria-disabled',String(blocked));group.setAttribute('tabindex',blocked?'-1':'0');
+   dot.setAttribute('fill',active?'#15803d':'#fff');dot.setAttribute('stroke',active?'#15803d':'#475569')
+  }
+ }
+ function choosePort(address){
+  if(busy||!selected()||dirty())return;
+  const key=portKey(address),at=chosen.findIndex(a=>portKey(a)===key);
+  if(at>=0)chosen.splice(at,1);else if(chosen.length===2)chosen=[address];else chosen.push(address);
+  graphControls()
+ }
+ function drawDiagram(){
+  chosen=[];portElements=[];connectionId.value='';diagram.replaceChildren();
+  const p=selected(),layout=p?electricalProjection(p):{modules:[],edges:[],width:520,height:120};
+  diagram.setAttribute('viewBox','0 0 '+layout.width+' '+layout.height);diagram.setAttribute('width',layout.width);diagram.setAttribute('height',layout.height);
+  diagram.append(svg('rect',{width:layout.width,height:layout.height,fill:'#fff'}));
+  for(const edge of layout.edges){
+   const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':1.5});
+   line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line)
+  }
+  for(const m of layout.modules){
+   const g=svg('g',{'data-occurrence':portKey(m.address)});
+   g.append(svg('rect',{x:m.x,y:m.y,width:m.width,height:m.height,rx:4,fill:'#f8fafc',stroke:'#64748b'}));
+   const label=portKey(m.address)+' · '+m.type+(m.label!==m.address.at(-1)?' · '+m.label:'');
+   const title=svg('text',{x:m.x+9,y:m.y+21,fill:'#1e293b','font-size':14,'font-weight':600},short(label));title.append(svg('title',{},label));g.append(title);
+   for(const port of m.ports){
+    const key=portKey(port.address),group=svg('g',{'data-port':key,role:'button','aria-label':key,tabindex:0});
+    const label=JSON.stringify(port.address.at(-1))+(port.mapped?'':' · сопоставление не задано');
+    group.append(svg('rect',{x:m.x+4,y:port.y-12,width:m.width+10,height:24,fill:'transparent'}),svg('text',{x:m.x+16,y:port.y+4,fill:'#334155','font-size':12},short(label)));
+    const dot=svg('circle',{cx:port.x,cy:port.y,r:5,fill:'#fff',stroke:'#475569','stroke-width':2});group.append(dot,svg('title',{},key));
+    group.addEventListener('click',()=>choosePort(port.address));group.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choosePort(port.address)}});
+    portElements.push({group,dot,key});g.append(group)
+   }
+   diagram.append(g)
+  }
+  if(!layout.modules.length)diagram.append(svg('text',{x:16,y:40,fill:'#475569','font-size':14},'Нет аппаратов для отображения.'));
+ }
  function controls(){
   const p=selected();select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty();raw.disabled=busy||!p||nameDirty();
   rename.disabled=busy||!nameDirty()||rawDirty();apply.disabled=busy||!rawDirty()||nameDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||dirty();
   newId.disabled=newName.disabled=busy||!view||dirty();
   create.disabled=busy||!view||dirty()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||dirty();
   exportButton.disabled=busy||!p||dirty();file.disabled=busy||!view||dirty();importId.disabled=busy||!view||dirty()||!staged;
-  importButton.disabled=busy||!view||dirty()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged
+  importButton.disabled=busy||!view||dirty()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls()
  }
  function show(){
-  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();controls()
+  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();controls()
  }
  function render(){
   const keys=Object.keys(view.projects).sort();
@@ -70,7 +148,7 @@ export async function main(db,mount){
   if(dirty()){select.value=id;status.textContent='Сохраните или явно отмените правку проекта';return}
   id=select.value;show();status.textContent='Ревизия: '+view.head
  };
- name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=controls;
+ name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=controls;
  discard.onclick=()=>{show();status.textContent='Правка отменена'};
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
@@ -84,6 +162,12 @@ export async function main(db,mount){
   }catch(e){status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
  }
+ graphClear.onclick=()=>{if(graphClear.disabled)return;chosen=[];graphControls()};
+ graphAdd.onclick=()=>{
+  if(graphAdd.disabled)return;
+  const key=connectionId.value,ends=chosen.map(a=>a.slice());
+  return commit(()=>gate.addConnection(db,view,id,key,ends))
+ };
  rename.onclick=()=>{if(nameDirty()&&!rawDirty())return commit(()=>renameProject(db,view,id,name.value))};
  apply.onclick=()=>{if(rawDirty()&&!nameDirty())return commit(()=>gate.replaceText(db,view,id,raw.value))};
  create.onclick=()=>{if(create.disabled)return;const target=newId.value;return commit(()=>gate.createProject(db,view,target,newName.value),target)};
