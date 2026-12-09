@@ -2,7 +2,7 @@
 // Finite axis-aligned geometry. BigInt micrometres are transient, not persisted.
 const {report:reportC}=require('./connection-limits-witness.cjs');
 const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
-const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
+const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const zero=[0n,0n,0n],plus=(a,b)=>a===null||b===null?null:a.map((x,i)=>x+b[i]),abs=x=>x<0n?-x:x,serial=a=>a===null?null:a.map(String);
 const sort=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
@@ -25,15 +25,14 @@ function overlap(a,b){
  if(a.origin!==null&&b.origin!==null&&a.origin.some((x,i)=>a.size!==null&&x+a.size[i]<=b.origin[i]||b.size!==null&&b.origin[i]+b.size[i]<=x))return 'PASS';
  return 'UNKNOWN'
 }
-function geometry(p,scenario,choices=new Map(),onEvidence=null){
+function geometry(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
  if(p.format!=='AES/research-s4-d')fail('FORMAT');
- const q=clone(p);q.format='AES/research-s4-c';const ph=p.physical,qp=q.physical;
- delete qp.internalRoutes;
+ const ph=p.physical;
  for(const [id,t] of dict(p.moduleTypes)){
-  const s=vec(t.sizeUm,true);delete q.moduleTypes[id].sizeUm;
+  const s=vec(t.sizeUm,true);
   if(s!==null&&own(t,'widthUm')&&s[0]!==BigInt(t.widthUm))fail('WIDTH_CONFLICT');
   for(const [k,v] of dict(t.terminals)){
-   const a=vec(v.pointUm);delete q.moduleTypes[id].terminals[k].pointUm;
+   const a=vec(v.pointUm);
    if(a!==null&&bounds(a,zero,s)==='FAIL')fail('TERMINAL_BOUNDS')
   }
  }
@@ -51,12 +50,11 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   const f={address:['place',id],origin,size,world,building,parent,bounds:parent===null?'NOT_APPLICABLE':bounds(origin,size,place(x.parent).size)};
   places.set(id,f);frames.set(key(f.address),f);return f
  }
- for(const [id,x] of dict(ph.places)){place(id);delete qp.places[id].originUm;delete qp.places[id].sizeUm}
+ for(const [id] of dict(ph.places))place(id);
  for(const [id,x] of dict(ph.rails)){
   shape(x,['place','lengthUm'],['originUm']);const f=place(x.place);if(get(ph.places,x.place).kind!=='board'||!Number.isSafeInteger(x.lengthUm)||x.lengthUm<=0)fail('RAIL');
   const origin=vec(x.originUm),size=[BigInt(x.lengthUm),0n,0n];
   rails.set(id,{address:['rail',id],origin,size,world:plus(f.world,origin),building:f.building,parent:f.address,bounds:bounds(origin,size,f.size)});
-  delete qp.rails[id].originUm
  }
  for(const [id,x] of dict(placements)){
   shape(x,[],['place','rail','startUm','originUm']);const path=addressSegments(id);if(!occ.has(key(path)))fail('SCOPE');
@@ -66,9 +64,8 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   }else if(own(x,'place')){
    if(own(x,'startUm'))fail('MOUNT');place(x.place);vec(x.originUm)
   }else{
-   if(path.length<2||own(x,'startUm'))fail('MOUNT');vec(x.originUm);delete qp.placements[id]
+   if(path.length<2||own(x,'startUm'))fail('MOUNT');vec(x.originUm)
   }
-  if(own(qp.placements,id))delete qp.placements[id].originUm
  }
  const nodes=new Map();
  function node(path){
@@ -101,8 +98,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   const path=JSON.parse(address),f=node(path),local=vec(v.pointUm),world=plus(f.world,local);
   const id=key([...path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
  }
- for(const group of ['cableRoutes','conductorRoutes'])for(const [id,x] of entries(ph[group]))qp[group][id].frame=place(x.frame).building;
- const base=reportC(q,scenario,choices,onEvidence,{occurrences:occ});
+ const base=reportC(p,scenario,choices,onEvidence,{...runtime,geometry:true,occurrences:occ});
  // Accumulate only known translations up to each common frame, not beyond it.
  function localChain(f,v){
   const chain=new Map();while(f!==null&&v!==null){

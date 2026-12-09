@@ -56,11 +56,6 @@ function model(t,p){
  }
  return {b,states,params,env}
 }
-// A read-only structural view: no rewriting of node/type/edge identities.
-function passiveProject(p){
- const {initial,moduleTypes,...rest}=p;
- return {...rest,format:'AES/research-b2c-4',moduleTypes:Object.fromEntries(dict(moduleTypes).map(([id,{behavior,...t}])=>[id,t]))}
-}
 function admitBehavior(p,runtime={}){
  const scopes=runtime.occurrences??occurrenceTypes(p),models=new Map();
  for(const [k,t] of dict(p.moduleTypes))if(own(t,'behavior'))models.set(k,model(t,p));
@@ -80,7 +75,7 @@ function admitBehavior(p,runtime={}){
   }
  }
  walk(p.nodes,p.initial,[]);
- run(passiveProject(p),null,null,{...runtime,occurrences:scopes,contacts:contactOccurrences(occurrences)});return occurrences
+ run(p,null,null,{...runtime,behavior:true,occurrences:scopes,contacts:contactOccurrences(occurrences)});return occurrences
 }
 function admit(p,runtime={}){if(p.format!=='AES/research-s3-a')fail('FORMAT');return admitBehavior(p,runtime)}
 function contacts(m,address,q){
@@ -104,7 +99,7 @@ function choose(m,state,env){
  if(!yes.length)return {status:'STAY'};
  return {status:'TRANSITION',transition:yes[0][1]}
 }
-module.exports={admit,admitBehavior,passiveProject,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
+module.exports={admit,admitBehavior,contacts,contactOccurrences,model,expr,same,shape,dict,get,clone,own,numeric,fail,value,choose,observationEnv};
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./hybrid-project.json');
 function observe(m,state,observations){

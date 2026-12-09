@@ -2,16 +2,13 @@
 const {memberKeys,occurrenceTypes}=require('./identity.cjs');
 // Finite declared-design attachment and contact-group witness, not a safety certification.
 const {report:reportB}=require('./internal-cable-witness.cjs');
-const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
+const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const verdict=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 function source(p,s){if(s!==null)get(p.sources,s)}
-function strip(p){
- if(p.format!=='AES/research-s4-c')fail('FORMAT');
- const b=clone(p);b.format='AES/research-s4-b';
+function admitConnections(p){
  for(const [id,t] of dict(p.moduleTypes)){
-  const q=b.moduleTypes[id];delete q.contactGroups;
   for(const [,g] of entries(t.contactGroups)){
    shape(g,['members','maxClosed','source']);source(p,g.source);
    const members=memberKeys(g.members,'GROUP_MEMBERS');if(!members.length)fail('GROUP_MEMBERS');
@@ -19,7 +16,6 @@ function strip(p){
    if(g.maxClosed!==null&&(!integer(g.maxClosed)||g.maxClosed>members.length))fail('GROUP_LIMIT')
   }
   for(const [k,v] of dict(t.terminals))if(own(v,'attachment')){
-   delete q.terminals[k].attachment;
    const a=v.attachment;if(a===null)continue;
    shape(a,['source'],['maxEnds','sectionMm2','materials']);source(p,a.source);
    if(a.maxEnds!=null&&!integer(a.maxEnds))fail('ATTACHMENT_COUNT');
@@ -27,14 +23,14 @@ function strip(p){
    if(a.materials!=null)memberKeys(a.materials,'ATTACHMENT_MATERIAL')
   }
  }
- return b
 }
 function groupStatus(g,closed){
  const count=Object.keys(g.members).filter(k=>own(closed,k)).length;
  return {closed:count,maxClosed:g.maxClosed,verdict:g.source===null||g.maxClosed===null?'UNKNOWN':count>g.maxClosed?'FAIL':'PASS'}
 }
 function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
- const types=runtime.occurrences??occurrenceTypes(p),b=strip(p),base=reportB(b,scenario,choices,onEvidence,{...runtime,occurrences:types}),ts=new Map(),wires=[];
+ if(!runtime.geometry&&p.format!=='AES/research-s4-c')fail('FORMAT');
+ admitConnections(p);const types=runtime.occurrences??occurrenceTypes(p),base=reportB(p,scenario,choices,onEvidence,{...runtime,attachments:true,occurrences:types}),ts=new Map(),wires=[];
  const add=(address,owner,ends,type)=>wires.push({address,owner,ends,type:get(p.conductorTypes,type)});
  for(const [address,id] of types){
   const path=JSON.parse(address),t=get(p.moduleTypes,id);
@@ -70,4 +66,4 @@ function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
  }));
  return {base,typeGroups,groups,attachments,declaredDesignOnly:true,completeMountingAssessment:false}
 }
-module.exports={strip,report,groupStatus};
+module.exports={report,groupStatus};

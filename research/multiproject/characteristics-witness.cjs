@@ -57,7 +57,7 @@ function check(rows,quantity,profile,env,evidence){
  return {value:evidence?.value??null,...(quantity==='current'?{valueMa:evidence?.ma??null}:{}),kind:evidence?.kind??'exact',unit:Q[quantity],verdict:limitConjunction(Object.values(results).map(r=>r.verdict)),rows:results}
 }
 function validate(m,runtime){
- if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
+ if(!obj(m)||!runtime.behavior&&m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
  for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
  // The graph uses the source definitions. Rating rows are evaluated here,
  // not converted to a second project with null scalar limits.
@@ -71,7 +71,7 @@ function validate(m,runtime){
  for(const [id,t] of entries(m.conductorTypes)){validateRows(m,t.limits,'conductor')}
  for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);validateRows(m,t.limits,'cable',entries(t.cores).length)}
  for(const [id,s] of entries(m.scenarios)){
-  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
+  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages',...(runtime.internalCables!==undefined?['internalCableVoltages']:[])]);
  }
  runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),ratingRows:true};
  const evaluate=prepareCable(m,runtime);

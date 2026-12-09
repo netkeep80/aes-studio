@@ -14,7 +14,6 @@ const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
 function validate(m,runtime){
  const rows=runtime.ratingRows===true;
- fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(rows?['sources']:[])]);
  for(const [,t] of dict(m.cableTypes)){
   fields(t,rows?['cores','limits']:['cores','currentLimits','insulationLimits']);
   const es=dict(t.cores);if(!es.length||es.length>64)fail('CORE_COUNT');
@@ -31,7 +30,7 @@ function validate(m,runtime){
  function evidence(v,extra=[]){fields(v,['kind','maxAbsV',...extra]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
-  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages']:['cableConditions','cableVoltages']);
+  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages',...(runtime.internalCables!==undefined?['internalCableVoltages']:[])]:['cableConditions','cableVoltages']);
   const conditions=new Map(),values=new Map();
   for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
   function admitVoltage(c,v){
@@ -41,7 +40,7 @@ function validate(m,runtime){
    values.set(c,{earth,between})
   }
   for(const [c,v] of dict(bag(s.cableVoltages))){get(m.cables,c);admitVoltage(key(['cable',c]),v)}
-  for(const [c,v] of dict(runtime.internalVoltages?.has(id)?runtime.internalVoltages.get(id):{})){
+  for(const [c,v] of dict(bag(s.internalCableVoltages))){
    const address=addressSegments(c);if(address[0]!=='internalCable')fail('VOLTAGE_TARGET');admitVoltage(key(address),v)
   }
   data.set(id,{s,conditions,values})

@@ -22,20 +22,20 @@ function withinCurrent(ma,max){
  return shift>=0?n<=(rhs<<BigInt(shift)):(n<<BigInt(-shift))<=rhs
 }
 function prepare(m,runtime={}){
- const typed=runtime.typedCables===true,rows=runtime.ratingRows===true;
- fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[])]);
+ const typed=runtime.typedCables===true,rows=runtime.ratingRows===true,{behavior,mounting,attachments,geometry}=runtime,internal=runtime.internalCables!==undefined;
+ fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(typed?['cableTypes']:[]),...(rows?['sources']:[]),...(behavior?['initial']:[])]);
  text(m.name);
  const types=m.moduleTypes, adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
  const limit=(v,field)=>{if(rows||v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])};
  for(const [,p] of dict(m.profiles)){fields(p,['currentKind','description','source']);if(p.currentKind!=='DC'||p.source!=='synthetic')fail('PROFILE');text(p.description)}
  for(const [,c] of dict(m.conductorTypes)){fields(c,['material','sectionMm2','limits']);text(c.material);positive(c.sectionMm2);limit(c.limits,'maxCurrentA')}
  const ordered=[],done=new Set(),active=new Set();
- function visit(id){if(active.has(id))fail('TYPE_CYCLE');if(done.has(id))return;active.add(id);const t=fields(get(types,id),['ports','terminals'],['parts','fixed','bindings','wires','insulation','quantities','widthUm']);
+ function visit(id){if(active.has(id))fail('TYPE_CYCLE');if(done.has(id))return;active.add(id);const t=fields(get(types,id),['ports','terminals'],['parts','fixed','bindings','wires','insulation','quantities','widthUm',...(behavior?['behavior']:[]),...(mounting?['mountAccess','innerMountAccess']:[]),...(internal?['internalCables']:[]),...(attachments?['contactGroups']:[]),...(geometry?['sizeUm']:[])]);
   for(const [,p] of dict(bag(t.parts))){fields(p,['type']);visit(p.type)}active.delete(id);done.add(id);ordered.push(id)}
  for(const [id] of dict(types))visit(id);
  for(const id of ordered){
   const t=get(types,id),terminal=k=>get(t.terminals,k),child=x=>{const [p,k]=pair(x);get(get(types,get(t.parts,p).type).terminals,k)};
-  for(const [,v] of dict(t.terminals)){fields(v,[],['limits']);if(own(v,'limits'))limit(v.limits,'maxCurrentA')}
+  for(const [,v] of dict(t.terminals)){fields(v,[],['limits',...(attachments?['attachment']:[]),...(geometry?['pointUm']:[])]);if(own(v,'limits'))limit(v.limits,'maxCurrentA')}
   for(const [,p] of dict(t.ports))for(const k of memberKeys(p,'PORT_SET'))terminal(k);
   if(own(t,'widthUm'))positive(int(t.widthUm));
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
@@ -92,22 +92,22 @@ function prepare(m,runtime={}){
   for(const [k,v] of dict(c.cores))if(v.ends!==null)wire(['internalCore',...address.slice(1),k],v.ends,get(ct.cores,k).type)
  }
  for(const [id,w] of dict(m.conductors)){fields(w,['ends','type'],['lengthM']);if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);wire(['external',id],w.ends,w.type)}
- const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
- for(const [,p] of dict(ph.places)){fields(p,['kind'],['parent']);const parent=get(parents,p.kind);if(parent===null){if(own(p,'parent'))fail('PLACE_PARENT')}else if(get(ph.places,p.parent).kind!==parent)fail('PLACE_PARENT')}
- for(const [id,r] of dict(ph.rails)){fields(r,['place','lengthUm']);if(get(ph.places,r.place).kind!=='board')fail('RAIL_PLACE');positive(int(r.lengthUm));rails.set(id,[])}
- for(const [id,p] of dict(ph.placements)){fields(p,[],['place','rail','startUm']);const t=scope(addressSegments(id));
+ const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes',...(mounting?['observations']:[]),...(internal?['internalLengths','internalObservations']:[]),...(geometry?['internalRoutes']:[])]),parents={building:null,room:'building',board:'room'},rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
+ for(const [,p] of dict(ph.places)){fields(p,['kind'],['parent',...(geometry?['sizeUm','originUm']:[])]);const parent=get(parents,p.kind);if(parent===null){if(own(p,'parent'))fail('PLACE_PARENT')}else if(get(ph.places,p.parent).kind!==parent)fail('PLACE_PARENT')}
+ for(const [id,r] of dict(ph.rails)){fields(r,['place','lengthUm'],geometry?['originUm']:[]);if(get(ph.places,r.place).kind!=='board')fail('RAIL_PLACE');positive(int(r.lengthUm));rails.set(id,[])}
+ for(const [id,p] of dict(ph.placements)){fields(p,[],['place','rail','startUm',...(geometry?['originUm']:[])]);const t=scope(addressSegments(id));
   if(own(p,'rail')){if(own(p,'place'))fail('MOUNT');const r=get(ph.rails,p.rail),start=nonnegative(int(p.startUm)),end=int(start+positive(int(t.widthUm)));if(end>r.lengthUm)fail('RAIL_BOUNDS');rails.get(p.rail).push([start,end])}
-  else {if(own(p,'startUm'))fail('MOUNT');get(ph.places,p.place)}
+  else {if(own(p,'startUm'))fail('MOUNT');if(!geometry||own(p,'place'))get(ph.places,p.place)}
  }
  for(const a of rails.values()){a.sort((x,y)=>x[0]-y[0]);for(let i=1;i<a.length;i++)if(a[i][0]<a[i-1][1])fail('RAIL_COLLISION')}
- function routeLength(r){fields(r,['frame','pointsMm']);if(get(ph.places,r.frame).kind!=='building')fail('FRAME');const p=r.pointsMm;if(!Array.isArray(p)||p.length<2)fail('ROUTE');let mm=0;
+ function routeLength(r){fields(r,['frame','pointsMm']);if(get(ph.places,r.frame).kind!=='building'&&!geometry)fail('FRAME');const p=r.pointsMm;if(!Array.isArray(p)||p.length<2)fail('ROUTE');let mm=0;
   p.forEach((v,i)=>{if(!Array.isArray(v)||v.length!==3)fail('COORD');v.forEach(int);if(i)mm+=Math.hypot(...v.map((x,j)=>x-p[i-1][j]))});return num(mm)/1000}
  for(const [id,r] of dict(ph.cableRoutes)){get(m.cables,id);lengths[id]=routeLength(r)}
  for(const [id,r] of dict(bag(ph.conductorRoutes))){get(m.conductors,id);conductorLengths[id]=routeLength(r)}
  function intent(v){fields(v,['ends']);const [a,b]=pair(v.ends);ep(a,b);return [port(a),port(b)]}
  const intents=Object.fromEntries(dict(m.connections).map(([k,v])=>[k,intent(v)])), separate=Object.fromEntries(dict(m.separate).map(([k,v])=>[k,intent(v)]));
  const modes=new Map();
- for(const [id,s] of dict(m.scenarios)){fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages']:typed?['cableConditions','cableVoltages']:[]);if(s.profile!==null)get(m.profiles,s.profile);if(typeof s.topologyComplete!=='boolean'||typeof s.injectionsComplete!=='boolean')fail('BOOLEAN');
+ for(const [id,s] of dict(m.scenarios)){fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages',...(internal?['internalCableVoltages']:[])]:typed?['cableConditions','cableVoltages']:[]);if(s.profile!==null)get(m.profiles,s.profile);if(typeof s.topologyComplete!=='boolean'||typeof s.injectionsComplete!=='boolean')fail('BOOLEAN');
   const inj=new Map(),vs=s.voltages;
   for(const [id,v] of dict(s.injectionsMa))inj.set(terminal(addressSegments(id)),v===null?null:int(v));
   for(const [id,v] of dict(vs)){pairSegments(id).forEach(terminal);if(v!==null)num(v)}

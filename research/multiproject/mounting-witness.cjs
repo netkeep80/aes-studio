@@ -1,17 +1,14 @@
 'use strict';
 const {addressKey,addressSegments,memberKeys}=require('./identity.cjs');
 // Separate mountability and observed endpoint evidence from the design graph.
-const {admitB}=require('./hybrid-b-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
+const {admitBehavior,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,sort=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
 function path(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('MOUNT_ADDRESS');return a}
 function relative(p,t,a){path(a);for(const k of a.slice(0,-1))t=get(p.moduleTypes,get(t.parts||{},k).type);get(t.terminals,a.at(-1))}
 function terminal(p,a){path(a);if(a.length<2)fail('MOUNT_ADDRESS');relative(p,get(p.moduleTypes,get(p.nodes,a[0]).type),a.slice(1))}
 function ends(p,x){if(!Array.isArray(x)||x.length!==2)fail('OBSERVED_ENDS');for(const a of x)if(a!==null)terminal(p,a)}
 function admit(p,runtime={}){
- if(p.format!=='AES/research-s4-a')fail('FORMAT');
- const base=clone(p);base.format='AES/research-s3-b';delete base.physical.observations;
- for(const t of Object.values(base.moduleTypes)){delete t.mountAccess;delete t.innerMountAccess}
- admitB(base,runtime);
+ if(runtime.internalCables===undefined&&p.format!=='AES/research-s4-a')fail('FORMAT');
  for(const [,t] of dict(p.moduleTypes))if(own(t,'mountAccess')&&t.mountAccess!==null){
   for(const k of memberKeys(t.mountAccess,'MOUNT_ACCESS'))relative(p,t,addressSegments(k))
  }
@@ -25,7 +22,7 @@ function admit(p,runtime={}){
   else fail('OBSERVATION_TARGET');
   validateObservation(p,o)
  }
- return base
+ return admitBehavior(p,{...runtime,mounting:true})
 }
 function validateObservation(p,o){
  shape(o,['source','present'],['ends']);if(o.source!==null)get(p.sources,o.source);
@@ -69,16 +66,16 @@ function externalAssessment(p){
 module.exports={admit,access,relative,externalAssessment,validateObservation,observation};
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./mounting-project.json');
- const {evaluate}=require('./hybrid-c-witness.cjs');
+ const {evaluate}=require('./hybrid-c-witness.cjs'),{clone}=require('./hybrid-witness.cjs');
 function report(p,scenario,choices=new Map()){
- const base=admit(p),network=evaluate(base,scenario,choices),conductors=externalAssessment(p);
+ const network=evaluate(p,scenario,choices,null,{mounting:true,behaviorOccurrences:admit(p)}),conductors=externalAssessment(p);
  return {network,conductors,confirmedExternalEnds:sort(Object.keys(conductors).filter(k=>conductors[k].observed==='PASS')),mounting:conj(Object.values(conductors).map(x=>x.access)),observed:conj(Object.values(conductors).map(x=>x.observed)),completeAsBuiltAssessment:false}
 }
 const mut=fn=>{const p=clone(F);fn(p);return p},choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),run=p=>report(p,'M2',choices),bad=(fn,re)=>assert.throws(fn,re);
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 
  const p=db.parseJson(key(F)),r=run(p);
- test('S4A-01 projection and boundary identity',()=>{assert.equal(r.conductors['/external/W'].access,'PASS');assert.deepEqual(r.conductors['/external/W'].endpoints[0].boundaries,[{owner:['A'],verdict:'PASS'},{owner:['A','K'],verdict:'PASS'}]);assert.deepEqual(r.network,evaluate(admit(p),'M2',choices));assert.equal(r.network.completeElectricalAssessment,false);assert.equal(r.network.checks[key(['contact','A','K','K'])].current.valueMa,'32000');assert.equal(r.network.checks[key(['contact','A','K','K'])].current.verdict,'FAIL')});
+ test('S4A-01 projection and boundary identity',()=>{assert.equal(r.conductors['/external/W'].access,'PASS');assert.deepEqual(r.conductors['/external/W'].endpoints[0].boundaries,[{owner:['A'],verdict:'PASS'},{owner:['A','K'],verdict:'PASS'}]);assert.deepEqual(r.network,evaluate(p,'M2',choices,null,{mounting:true,behaviorOccurrences:admit(p)}));assert.equal(r.network.completeElectricalAssessment,false);assert.equal(r.network.checks[key(['contact','A','K','K'])].current.valueMa,'32000');assert.equal(r.network.checks[key(['contact','A','K','K'])].current.verdict,'FAIL')});
  test('S4A-02 denial and unknown independent of graph',()=>{const x=mut(x=>x.moduleTypes.Box.mountAccess={'/L':true,'/R':true});assert.equal(run(x).conductors['/external/W'].access,'FAIL');assert.deepEqual(run(x).network,r.network);const y=mut(x=>delete x.moduleTypes.Box.mountAccess);assert.equal(run(y).conductors['/external/W'].access,'UNKNOWN');const z=mut(x=>{x.moduleTypes.Box.mountAccess=null;x.moduleTypes.Relay.mountAccess={}});assert.equal(run(z).conductors['/external/W'].access,'FAIL');assert.deepEqual(run(z).network,r.network);assert.equal(run(mut(x=>x.conductors.W.ends[0]=null)).conductors['/external/W'].access,'UNKNOWN')});
  test('S4A-03 observed endpoints and distinct absence',()=>{assert.equal(r.conductors['/external/W'].observed,'PASS');assert.equal(r.conductors['/core/C0/p'].observed,'UNKNOWN');assert.equal(r.conductors['/core/C1/p'].observed,'FAIL');assert.equal(r.conductors['/core/C0/n'].observed,'UNKNOWN');assert.deepEqual(r.confirmedExternalEnds,['/external/W']);const x=mut(x=>x.physical.observations['/external/W'].ends[0]=['A','K','a']);assert.equal(run(x).conductors['/external/W'].observed,'FAIL');assert.deepEqual(run(x).network,r.network);const y=mut(x=>x.physical.observations['/external/W'].ends[1]=null);assert.equal(run(y).conductors['/external/W'].observed,'UNKNOWN');const z=mut(x=>x.physical.observations['/external/W'].source=null);assert.equal(run(z).conductors['/external/W'].observed,'UNKNOWN');const q=mut(x=>x.physical.observations['/external/W']={source:'SYN',present:null});assert.equal(run(q).conductors['/external/W'].observed,'UNKNOWN');assert.equal(r.completeAsBuiltAssessment,false)});
  test('S4A-04 stale and partial design evidence',()=>{const x=mut(x=>x.conductors.W.ends=[['A','R'],['B','L']]);assert.equal(run(x).conductors['/external/W'].observed,'FAIL');const y=mut(x=>x.conductors.W.ends=[null,['B','K','a']]);assert.equal(run(y).conductors['/external/W'].observed,'UNKNOWN');const z=mut(x=>x.conductors.W.ends=[null,['B','K','b']]);assert.equal(run(z).conductors['/external/W'].observed,'FAIL');const q=mut(x=>x.physical.observations['/external/W'].ends.reverse());assert.deepEqual(run(q),r)});

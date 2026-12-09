@@ -34,7 +34,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('S4B-06 detached projection collision and ordering',()=>{
   const x=mut(x=>{x.cables['@'+ca(X)]={type:'DC2',lengthM:1,assignments:{}};x.conductors['@'+core(X,'p')]={type:'Cu4',ends:[['X','H','L','K','n'],['X','H','R','K','p']]}});
-  const q=project(x);assert.deepEqual(q.q.cables,x.cables);assert.deepEqual(q.q.conductors,x.conductors);assert.ok(q.runtime.internalCables.has(ca(X)));assert.equal(q.runtime.internalCables.size,2);
+  const q=project(x);assert(!own(q,'q'));assert(!own(q,'a'));assert.ok(q.runtime.internalCables.has(ca(X)));assert.equal(q.runtime.internalCables.size,2);
   const before=key(p),rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;assert.deepEqual(run(rev(p)),r);assert.equal(key(p),before);assert.equal(JSON.stringify(r).includes('@['),false)
  });
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]};
@@ -48,7 +48,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    const expected=b==='FAIL'||c==='FAIL'?'FAIL':b==='PASS'&&c==='PASS'?'PASS':'UNKNOWN',q=run(x);
    assert.equal(getCore(q,X,'p').access,expected);assert.equal(getCore(q,Y,'n').access,expected);assert.deepEqual(q.network,r.network);subcases++
   }
-  const q=project(p);assert.deepEqual(q.q.cables,p.cables);assert.deepEqual(q.q.conductors,p.conductors);assert.equal(q.runtime.internalCables.size,2);assert.equal([...q.runtime.internalCables.values()].reduce((n,c)=>n+Object.values(c.cores).filter(v=>v.ends!==null).length,0),4);
+  const q=project(p);assert(!own(q,'q'));assert(!own(q,'a'));assert.equal(q.runtime.internalCables.size,2);assert.equal([...q.runtime.internalCables.values()].reduce((n,c)=>n+Object.values(c.cores).filter(v=>v.ends!==null).length,0),4);
   const x=mut(x=>{x.scenarios.M2.internalCableVoltages['/internalCable/X/H/C'].toEarth.p.maxAbsV=65});assert.equal(run(x).network.checks[rating(X,'p')].voltageToEarth.verdict,'FAIL');assert.equal(run(x).network.checks[core(X,'p')].voltageToEarth.verdict,'PASS');
   assert.equal(subcases,27)
  });
