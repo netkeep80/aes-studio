@@ -1,6 +1,7 @@
 'use strict';
 // A derived inventory of declared physical instances, not a procurement or as-built list.
 const {geometry}=require('./spatial-witness.cjs');
+const {occurrenceTypes}=require('./identity.cjs');
 const {dict,get,own,fail}=require('./hybrid-witness.cjs');
 const {zero,binary,add,serial}=require('./hybrid-arithmetic.cjs');
 const key=JSON.stringify,sorted=o=>dict(o).sort(([a],[b])=>a<b?-1:a>b?1:0);
@@ -10,12 +11,10 @@ function inventory(p,scenario,choices=new Map()){
 function deriveInventory(p,physical){
  const cables=new Map(),wires=new Map(),nodes=new Map();
  function put(m,a,v){const k=key(a);if(m.has(k))fail('INVENTORY_DUPLICATE');m.set(k,{address:a,...v})}
- function walk(a,type){
-  const t=get(p.moduleTypes,type);
-  put(nodes,a,{type,kind:Object.keys(t.parts||{}).length?'ASSEMBLY':'LEAF',root:a.length===1});
-  for(const [k,v] of sorted(t.parts||{}))walk([...a,k],v.type)
+ for(const [k,type] of occurrenceTypes(p)){
+  const a=JSON.parse(k),t=get(p.moduleTypes,type);
+  put(nodes,a,{type,kind:Object.keys(t.parts||{}).length?'ASSEMBLY':'LEAF',root:a.length===1})
  }
- for(const [id,n] of sorted(p.nodes))walk([id],n.type);
  function core(address,type,ends){
   return {address,type,assignment:ends===null?'FREE':ends.some(e=>e===null)?'INCOMPLETE':'ASSIGNED',ends};
  }

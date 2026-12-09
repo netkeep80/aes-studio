@@ -31,4 +31,22 @@ function pairSegments(id){
  if(ends[0]>ends[1])throw Error('PAIR_ORDER');
  return ends.map(addressSegments)
 }
-module.exports={addressKey,addressSegments,memberKeys,pairKey,pairSegments};
+// A read-only occurrence index. The only value is the original type key;
+// no generated type IDs or copies of type definitions.
+function occurrenceTypes(project){
+ const result=new Map(),active=new Set(),entries=x=>{
+  if(x===null||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!k))throw Error('DICT');
+  return Object.entries(x)
+ };
+ function walk(path,id){
+  if(typeof id!=='string'||!Object.hasOwn(project.moduleTypes,id))throw Error('REFERENCE '+String(id));
+  if(active.has(id))throw Error('TYPE_CYCLE');
+  if(result.size>=512)throw Error('PROFILE_LIMIT');
+  const t=project.moduleTypes[id];entries(t);result.set(JSON.stringify(path),id);active.add(id);
+  for(const [k,v] of entries(t.parts===undefined?{}:t.parts))walk([...path,k],v.type);
+  active.delete(id)
+ }
+ for(const [k,v] of entries(project.nodes))walk([k],v.type);
+ return result
+}
+module.exports={addressKey,addressSegments,memberKeys,pairKey,pairSegments,occurrenceTypes};

@@ -2,9 +2,9 @@
 // Finite internal cable profile: same C6 limit algebra, no second electrical graph.
 const {admit:admitA,access,relative,externalAssessment,validateObservation,observation}=require('./mounting-witness.cjs');
 const {evaluate}=require('./hybrid-c-witness.cjs'),{clone,dict,get,own,shape,fail}=require('./hybrid-witness.cjs');
-const {addressKey,addressSegments}=require('./identity.cjs');
+const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true}),sorted=xs=>[...xs].sort(),conj=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
-function project(p){
+function project(p,context={}){
  if(p.format!=='AES/research-s4-b')fail('FORMAT');
  const a=clone(p);a.format='AES/research-s4-a';delete a.physical.internalLengths;delete a.physical.internalObservations;
  for(const t of Object.values(a.moduleTypes))delete t.internalCables;
@@ -24,10 +24,9 @@ function project(p){
    if(v.ends.every(e=>e!==null)&&key(v.ends[0])===key(v.ends[1]))fail('SELF_EDGE')
   }
  }
- let count=0;
- function walk(owner,id,ancestors=new Set()){
-  if(ancestors.has(id))fail('TYPE_CYCLE');if(++count>512)fail('PROFILE_LIMIT');
-  const t=get(p.moduleTypes,id),next=new Set([...ancestors,id]);
+ const occurrences=context.occurrences??occurrenceTypes(p);
+ for(const [ownerKey,id] of occurrences){
+  const owner=JSON.parse(ownerKey),t=get(p.moduleTypes,id);
   for(const [k,w] of entries(t.wires)){
    const address=['internal',...owner,k],id=key(address);
    wires.set(id,{address,owner,ends:w.ends.map(e=>[...owner,...e]),lengthM:own(lengths,addressKey(address))?lengths[addressKey(address)].lengthM:null})
@@ -44,17 +43,15 @@ function project(p){
    }
    cables.set(key(address),{address,owner,type:c.type,lengthM,cores});
   }
-  for(const k of sorted(Object.keys(bag(t.parts))))walk([...owner,k],t.parts[k].type,next)
  }
- for(const k of sorted(Object.keys(p.nodes)))walk([k],p.nodes[k].type);
  for(const k of Object.keys(lengths)){const id=key(addressSegments(k));if(!cables.has(id)&&!wires.has(id))fail('LENGTH_TARGET')}
  const subjects=new Set([...wires.keys(),...[...cables.values()].flatMap(c=>Object.values(c.cores).map(v=>key(v.address)))]);
  for(const k of Object.keys(observations))if(!subjects.has(key(addressSegments(k))))fail('OBSERVATION_TARGET');
- const runtime={internalCables:cables,internalVoltages:new Map(dict(p.scenarios).filter(([,s])=>own(s,'internalCableVoltages')).map(([id,s])=>[id,s.internalCableVoltages]))};
+ const runtime={...context,occurrences,internalCables:cables,internalVoltages:new Map(dict(p.scenarios).filter(([,s])=>own(s,'internalCableVoltages')).map(([id,s])=>[id,s.internalCableVoltages]))};
  const q=admitA(a,runtime);return {q,runtime,a,wires,observations}
 }
-function report(p,scenario,choices=new Map(),onEvidence=null){
- const {q,runtime,a,wires,observations}=project(p),cables=runtime.internalCables,network=evaluate(q,scenario,choices,onEvidence,runtime);
+function report(p,scenario,choices=new Map(),onEvidence=null,context={}){
+ const {q,runtime,a,wires,observations}=project(p,context),cables=runtime.internalCables,network=evaluate(q,scenario,choices,onEvidence,runtime);
  const assess=(v,owner)=>{
   const o=observations[addressKey(v.address)],endpoints=v.ends===null?[]:v.ends.map(e=>access(p,e,owner));
   return {endpoints,access:v.ends===null?'NOT_APPLICABLE':conj(endpoints.map(e=>e.verdict)),observed:observation(v,o),observedPresence:o&&o.source!==null?o.present:null}

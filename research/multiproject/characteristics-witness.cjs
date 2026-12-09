@@ -2,7 +2,7 @@
 // B2c.6: one declared-limit algebra, preserving the existing passive graph oracle.
 const assert=require.main===module?require('node:assert/strict'):null;
 const db=require('./subject-runtime.cjs');
-const {addressKey,addressSegments}=require('./identity.cjs');
+const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const {report}=require('./cable-witness.cjs'),{withinCurrent}=require('./integrated-witness.cjs');
 const {planDefinitions,blank:oldBlank}=require('./closure-witness.cjs');
 const F=(require.main===module?require('./characteristics-project.json'):null), old=(require.main===module?require('./port-project.json'):null);
@@ -80,19 +80,18 @@ function validate(m,runtime){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
   delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
+ runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m)};
  report(q,null,null,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
  function direct(a,kind,rows,origin){const k=target(a,kind);subject(a,rows,quantities[kind],k,origin);if(kind==='conductor')conductorSubjects.add(k)}
- function expand(path,id){
-  const t=get(m.moduleTypes,id);
+ for(const [address,id] of runtime.occurrences){
+  const path=JSON.parse(address),t=get(m.moduleTypes,id);
   for(const [group,kind] of [['terminals','terminal'],['fixed','fixed'],['bindings','binding'],['insulation','insulation']])
    for(const [k,r] of entries(bag(t[group])))direct([kind,...path,k],kind,bag(r.limits),{group,kind,path,k});
   for(const [k,w] of entries(bag(t.wires)))direct(['internal',...path,k],'conductor',get(m.conductorTypes,w.type).limits,{kind:'internal',path,k});
-  for(const [k,p] of entries(bag(t.parts)))expand([...path,k],p.type)
  }
- for(const [id,node] of entries(m.nodes))expand([id],node.type);
  for(const [k,c] of runtime.contacts??[]){
   validateRows(m,c.limits,'fixed');
   direct(JSON.parse(k),'fixed',c.limits,{kind:'contact',status:c.status})
@@ -127,10 +126,10 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,voltages})
  }
- return {q,subjects,data}
+ return {q,subjects,data,runtime}
 }
 function run(m,mode='M1',onEvidence=null,runtime={}){
- const {q,subjects,data}=validate(m,runtime);if(mode===null)return true;
+ const admitted=validate(m,runtime),{q,subjects,data}=admitted;runtime=admitted.runtime;if(mode===null)return true;
  const d=data.get(mode);if(!d)fail('SCENARIO');
  const r=report(q,mode,onEvidence,runtime),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});

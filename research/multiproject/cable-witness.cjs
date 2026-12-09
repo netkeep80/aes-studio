@@ -1,7 +1,7 @@
 'use strict';
 // B2c.3: restricted cable semantics; reuse C2 graph in a transient projection.
 const assert=require.main===module?require('node:assert/strict'):null,db=require('./subject-runtime.cjs');
-const {addressKey,addressSegments}=require('./identity.cjs');
+const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const {inspect,withinCurrent}=require('./integrated-witness.cjs'),F=(require.main===module?require('./cable-project.json'):null);
 const key=JSON.stringify,clone=x=>JSON.parse(key(x)),own=(o,k)=>o!==null&&typeof o==='object'&&Object.hasOwn(o,k),fail=x=>{throw Error(x)};
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -48,7 +48,7 @@ function validate(m,runtime){
   }
   data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
  }
- const graphRuntime={...runtime,cableTypes:m.cableTypes};inspect(q,null,null,graphRuntime);return {q,types,data,graphRuntime}
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),cableTypes:m.cableTypes};inspect(q,null,null,graphRuntime);return {q,types,data,graphRuntime}
 }
 function report(m,mode='M1',onEvidence=null,runtime={}){
  const {q,types,data,graphRuntime}=validate(m,runtime);if(mode===null)return true;

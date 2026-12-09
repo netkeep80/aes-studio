@@ -1,7 +1,7 @@
 'use strict';
 // Finite project-linked DC/AC1 evidence; no physical solver or AC rating claim.
 const {geometry}=require('./spatial-witness.cjs');
-const {addressSegments,pairSegments}=require('./identity.cjs');
+const {addressSegments,pairSegments,occurrenceTypes}=require('./identity.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {binary,rat,zero,neg,add,sub,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
@@ -72,16 +72,14 @@ function currentAxis(g,e,axis){
 }
 function boundaries(p){
  const m=new Map();
- function walk(path,id){
-  const t=get(p.moduleTypes,id),ts=sort(Object.keys(t.terminals));
+ for(const [address,id] of occurrenceTypes(p)){
+  const path=JSON.parse(address),t=get(p.moduleTypes,id),ts=sort(Object.keys(t.terminals));
   // Only explicitly declared electrical boundaries of leaf two-terminal components.
   // Never identify a switch, a bus, or a multi-terminal converter as a load.
   const qs=Object.values(t.quantities||{}),declared=qs.some(q=>q.unit==='V'&&Array.isArray(q.across)&&key(sort(q.across))===key(ts))&&qs.some(q=>q.unit==='A'&&ts.includes(q.through));
   if(!own(t,'powerBoundaries')&&declared&&ts.length===2&&!Object.keys(t.parts||{}).length&&!Object.keys(t.fixed||{}).length&&!Object.keys(t.bindings||{}).length&&!Object.keys(t.wires||{}).length&&!Object.keys(t.behavior?.contacts||{}).length&&!Object.keys(t.internalCables||{}).length)
    m.set(key(path),ts.map(k=>[...path,k]));
-  for(const [k,v] of dict(t.parts||{}))walk([...path,k],v.type)
  }
- for(const [k,n] of dict(p.nodes))walk([k],n.type);
  return m
 }
 // Common structural/observation preparation. Structural admission has no selected

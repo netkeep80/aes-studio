@@ -1,5 +1,5 @@
 'use strict';
-const {memberKeys}=require('./identity.cjs');
+const {memberKeys,occurrenceTypes}=require('./identity.cjs');
 // Finite declared-design attachment and contact-group witness, not a safety certification.
 const {report:reportB}=require('./internal-cable-witness.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
@@ -33,21 +33,19 @@ function groupStatus(g,closed){
  const count=Object.keys(g.members).filter(k=>own(closed,k)).length;
  return {closed:count,maxClosed:g.maxClosed,verdict:g.source===null||g.maxClosed===null?'UNKNOWN':count>g.maxClosed?'FAIL':'PASS'}
 }
-function report(p,scenario,choices=new Map(),onEvidence=null){
- const b=strip(p),base=reportB(b,scenario,choices,onEvidence),ts=new Map(),types=new Map(),wires=[];
+function report(p,scenario,choices=new Map(),onEvidence=null,runtime={}){
+ const types=runtime.occurrences??occurrenceTypes(p),b=strip(p),base=reportB(b,scenario,choices,onEvidence,{...runtime,occurrences:types}),ts=new Map(),wires=[];
  const add=(address,owner,ends,type)=>wires.push({address,owner,ends,type:get(p.conductorTypes,type)});
- function walk(path,id){
-  const t=get(p.moduleTypes,id);types.set(key(path),t);
+ for(const [address,id] of types){
+  const path=JSON.parse(address),t=get(p.moduleTypes,id);
   for(const [k,v] of dict(t.terminals))ts.set(key([...path,k]),{address:[...path,k],rule:v.attachment??null});
   for(const [k,w] of entries(t.wires))add(['internal',...path,k],path,w.ends.map(e=>[...path,...e]),w.type);
-  for(const [k,n] of entries(t.parts))walk([...path,k],n.type)
  }
- for(const [k,n] of dict(p.nodes))walk([k],n.type);
  for(const [k,w] of dict(p.conductors))add(['external',k],null,w.ends,w.type);
  for(const [id,c] of dict(p.cables))for(const [k,w] of dict(c.assignments))add(['core',id,k],null,w.ends,get(get(p.cableTypes,c.type).cores,k).type);
  for(const c of Object.values(base.internalCables))for(const [k,v] of dict(c.cores))if(v.ends!==null)add(v.address,c.owner,v.ends,get(get(p.cableTypes,c.type).cores,k).type);
  const typeGroups=Object.fromEntries(dict(p.moduleTypes).flatMap(([id,t])=>entries(t.contactGroups).map(([k,g])=>[key([id,k]),Object.fromEntries(dict(t.behavior.modes).map(([q,m])=>[q,groupStatus(g,m.closedContacts||{})]))])));
- const groups=Object.fromEntries([...types].flatMap(([path,t])=>entries(t.contactGroups).map(([k,g])=>{
+ const groups=Object.fromEntries([...types].flatMap(([path,id])=>entries(get(p.moduleTypes,id).contactGroups).map(([k,g])=>{const t=get(p.moduleTypes,id);
   const worlds=base.network.worlds.map(w=>groupStatus(g,get(t.behavior.modes,w.modes[path]).closedContacts||{}));
   const vs=worlds.map(w=>w.verdict);return [key(['contactGroup',...JSON.parse(path),k]),{worlds,verdict:vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN'}]
  })));

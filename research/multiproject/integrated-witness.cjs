@@ -1,5 +1,5 @@
 'use strict';
-const {memberKeys,addressKey,addressSegments,pairKey,pairSegments}=require('./identity.cjs');
+const {memberKeys,addressKey,addressSegments,pairKey,pairSegments,occurrenceTypes}=require('./identity.cjs');
 // Integrated bounded passive DC witness, not a simulator, production validator or installation check.
 const assert=require.main===module?require('node:assert/strict'):null, db=require('./subject-runtime.cjs');
 const {bridgeCurrents}=require('./bridge-currents.cjs');
@@ -25,7 +25,7 @@ function withinCurrent(ma,max){
 function inspect(m,mode='M1',onEvidence=null,runtime={}){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
- const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
+ const types=m.moduleTypes, adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
  const limit=(v,field)=>{if(v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])};
  for(const [,p] of dict(m.profiles)){fields(p,['currentKind','description','source']);if(p.currentKind!=='DC'||p.source!=='synthetic')fail('PROFILE');text(p.description)}
  for(const [,c] of dict(m.conductorTypes)){fields(c,['material','sectionMm2','limits']);text(c.material);positive(c.sectionMm2);limit(c.limits,'maxCurrentA')}
@@ -52,14 +52,17 @@ function inspect(m,mode='M1',onEvidence=null,runtime={}){
   }
  }
  let complete=true;
- function expand(path,id){if(scopes.size>=512)fail('PROFILE_LIMIT');const t=get(types,id);scopes.set(key(path),t);for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(own(v,'limits'))terminalLimits.set(p,v.limits)}
-  for(const [p,v] of dict(bag(t.parts)))expand([...path,p],v.type)}
- for(const [n,v] of dict(m.nodes)){fields(v,['type'],['label']);if(own(v,'label'))text(v.label);expand([n],v.type)}
- function scope(p){if(!Array.isArray(p)||!p.length||!scopes.has(key(p)))fail('SCOPE '+key(p));return scopes.get(key(p))}
+ for(const [,v] of dict(m.nodes)){fields(v,['type'],['label']);if(own(v,'label'))text(v.label)}
+ const scopes=runtime.occurrences??occurrenceTypes(m);
+ for(const [address,id] of scopes){
+  const path=JSON.parse(address),t=get(types,id);
+  for(const [k,v] of dict(t.terminals)){if(adj.size>=512)fail('PROFILE_LIMIT');const p=key([...path,k]);adj.set(p,[]);if(own(v,'limits'))terminalLimits.set(p,v.limits)}
+ }
+ function scope(p){if(!Array.isArray(p)||!p.length||!scopes.has(key(p)))fail('SCOPE '+key(p));return get(types,scopes.get(key(p)))}
  function terminal(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');get(scope(p.slice(0,-1)).terminals,p.at(-1));return key(p)}
  function port(p){if(!Array.isArray(p)||p.length<2)fail('ADDRESS');const t=get(scope(p.slice(0,-1)).ports,p.at(-1));return Object.keys(t).sort().map(k=>terminal([...p.slice(0,-1),k]))}
  function add(id,a,b,limits,wire=false){a=terminal(a);b=terminal(b);ep(a,b);const k=key(id);if(edges.has(k))fail('EDGE_ID');if(edges.size>=2048)fail('PROFILE_LIMIT');const e={id,a,b,limits,wire};edges.set(k,e);adj.get(a).push(e);adj.get(b).push(e)}
- for(const [s,t] of scopes){const p=JSON.parse(s);
+ for(const [s,id] of scopes){const p=JSON.parse(s),t=get(types,id);
   for(const [id,r] of dict(bag(t.fixed)))add(['fixed',...p,id],...r.ends.map(x=>[...p,x]),r.limits);
   for(const [a,r] of dict(bag(t.bindings)))add(['binding',...p,a],[...p,a],[...p,...r.target],r.limits);
   for(const [id,r] of dict(bag(t.wires)))add(['internal',...p,id],...r.ends.map(x=>[...p,...x]),get(m.conductorTypes,r.type).limits,true);
@@ -129,7 +132,7 @@ function inspect(m,mode='M1',onEvidence=null,runtime={}){
  const relations=Object.fromEntries(Object.entries(intents).map(([id,e])=>{const p=setPaths(e);return [id,{verdict:p.found?'PASS':p.unmapped?'UNKNOWN':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}]}));
  const separation=Object.fromEntries(Object.entries(separate).map(([id,e])=>[id,separateSets(...e)]));
  const portConnectivity=Object.create(null);
- for(const [s,t] of scopes)for(const [id] of dict(t.ports)){const address=[...JSON.parse(s),id],p=setPaths([port(address)]);portConnectivity[key(address)]={verdict:p.found?'PASS':p.unmapped?'UNKNOWN':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}}
+ for(const [s,type] of scopes)for(const [id] of dict(get(types,type).ports)){const address=[...JSON.parse(s),id],p=setPaths([port(address)]);portConnectivity[key(address)]={verdict:p.found?'PASS':p.unmapped?'UNKNOWN':closed?'FAIL':'UNKNOWN',relations:p.all.map(JSON.parse),wires:p.all.filter(k=>edges.get(k).wire).map(JSON.parse)}}
  const reverse=Object.fromEntries([...edges].filter(([,e])=>e.wire).map(([id])=>[id,Object.keys(relations).filter(k=>relations[k].wires.some(w=>key(w)===id)).sort()]).concat([...incompleteWires.keys()].map(id=>[id,[]])));
  const {currents,components}=bridgeCurrents(adj,closed&&s.injectionsComplete,v=>inj.get(v)===null?null:BigInt(inj.get(v)??0),{
   zero:0n,add:(a,b)=>a+b,neg:a=>-a,isZero:a=>a===0n,id:e=>key(e.id)

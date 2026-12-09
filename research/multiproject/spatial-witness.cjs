@@ -1,7 +1,7 @@
 'use strict';
 // Finite axis-aligned geometry. BigInt micrometres are transient, not persisted.
 const {report:reportC}=require('./connection-limits-witness.cjs');
-const {addressKey,addressSegments}=require('./identity.cjs');
+const {addressKey,addressSegments,occurrenceTypes}=require('./identity.cjs');
 const {clone,dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,entries=x=>dict(bag(x)),prefix=(a,b)=>a.length<=b.length&&a.every((k,i)=>k===b[i]);
 const zero=[0n,0n,0n],plus=(a,b)=>a===null||b===null?null:a.map((x,i)=>x+b[i]),abs=x=>x<0n?-x:x,serial=a=>a===null?null:a.map(String);
@@ -37,7 +37,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
    if(a!==null&&bounds(a,zero,s)==='FAIL')fail('TERMINAL_BOUNDS')
   }
  }
- const places=new Map(),rails=new Map(),occ=new Map(),placements=ph.placements,frames=new Map();
+ const places=new Map(),rails=new Map(),occ=occurrenceTypes(p),placements=ph.placements,frames=new Map();
  function place(id){
   if(places.has(id))return places.get(id);
   const x=get(ph.places,id);shape(x,['kind'],['parent','originUm','sizeUm']);
@@ -58,28 +58,22 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   rails.set(id,{address:['rail',id],origin,size,world:plus(f.world,origin),building:f.building,parent:f.address,bounds:bounds(origin,size,f.size)});
   delete qp.rails[id].originUm
  }
- function walk(path,id,ancestors=new Set()){
-  if(ancestors.has(id))fail('TYPE_CYCLE');if(occ.size>=512)fail('PROFILE_LIMIT');
-  const t=get(p.moduleTypes,id);occ.set(key(path),{path,t});const next=new Set([...ancestors,id]);
-  for(const [k,v] of entries(t.parts))walk([...path,k],v.type,next)
- }
- for(const [k,v] of dict(p.nodes))walk([k],v.type);
  for(const [id,x] of dict(placements)){
-  shape(x,[],['place','rail','startUm','originUm']);const o=occ.get(key(addressSegments(id)));if(!o)fail('SCOPE');
+  shape(x,[],['place','rail','startUm','originUm']);const path=addressSegments(id);if(!occ.has(key(path)))fail('SCOPE');
   if(own(x,'rail')){
    if(own(x,'originUm')||own(x,'place'))fail('MOUNT');get(ph.rails,x.rail);
    if(!Number.isSafeInteger(x.startUm)||x.startUm<0)fail('RAIL_START')
   }else if(own(x,'place')){
    if(own(x,'startUm'))fail('MOUNT');place(x.place);vec(x.originUm)
   }else{
-   if(o.path.length<2||own(x,'startUm'))fail('MOUNT');vec(x.originUm);delete qp.placements[id]
+   if(path.length<2||own(x,'startUm'))fail('MOUNT');vec(x.originUm);delete qp.placements[id]
   }
   if(own(qp.placements,id))delete qp.placements[id].originUm
  }
  const nodes=new Map();
  function node(path){
   const k=key(path);if(nodes.has(k))return nodes.get(k);
-  const o=occ.get(k);if(!o)fail('SCOPE');const size=vec(o.t.sizeUm,true),x=placements[addressKey(path)];
+  const type=occ.get(k);if(!type)fail('SCOPE');const size=vec(get(p.moduleTypes,type).sizeUm,true),x=placements[addressKey(path)];
   let parent=null,origin=null,building=null,world=null,within='UNKNOWN',rail=null;
   if(x){
    let f;
@@ -93,7 +87,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   const f={address:['node',...path],origin,size,world,building,parent,bounds:within,rail:rail?.address??null};
   nodes.set(k,f);frames.set(key(f.address),f);return f
  }
- for(const o of occ.values())node(o.path);
+ for(const k of occ.keys())node(JSON.parse(k));
  // Local physical parent frames are authoritative; no ancestor/descendant collision.
  const collisions={};
  const boxes=[...frames.values()].filter(f=>f.parent!==null).sort((a,b)=>key(a.address).localeCompare(key(b.address)));
@@ -103,12 +97,12 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   collisions[key([a.address,b.address])]=overlap(a,b)
  }
  const terminals={},localTerminals=new Map();
- for(const o of occ.values())for(const [k,v] of dict(o.t.terminals)){
-  const f=node(o.path),local=vec(v.pointUm),world=plus(f.world,local);
-  const id=key([...o.path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
+ for(const [address,type] of occ)for(const [k,v] of dict(get(p.moduleTypes,type).terminals)){
+  const path=JSON.parse(address),f=node(path),local=vec(v.pointUm),world=plus(f.world,local);
+  const id=key([...path,k]);terminals[id]={building:f.building,pointUm:serial(world)};localTerminals.set(id,{frame:f,point:local})
  }
  for(const group of ['cableRoutes','conductorRoutes'])for(const [id,x] of entries(ph[group]))qp[group][id].frame=place(x.frame).building;
- const base=reportC(q,scenario,choices,onEvidence);
+ const base=reportC(q,scenario,choices,onEvidence,{occurrences:occ});
  // Accumulate only known translations up to each common frame, not beyond it.
  function localChain(f,v){
   const chain=new Map();while(f!==null&&v!==null){
@@ -156,8 +150,8 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
  for(const [id,x] of entries(ph.internalRoutes)){
   shape(x,['pointsMm']);const a=addressSegments(id);
   if(!Array.isArray(a)||a.length<3||!['internal','internalCable'].includes(a[0]))fail('ROUTE_TARGET');
-  const owner=a.slice(1,-1),o=occ.get(key(owner));if(!o)fail('ROUTE_TARGET');
-  const c=get(bag(a[0]==='internal'?o.t.wires:o.t.internalCables),a.at(-1));
+  const owner=a.slice(1,-1),type=occ.get(key(owner));if(!type)fail('ROUTE_TARGET');
+  const t=get(p.moduleTypes,type),c=get(bag(a[0]==='internal'?t.wires:t.internalCables),a.at(-1));
   const physical=get(a[0]==='internal'?base.base.internalWires:base.base.internalCables,key(a));
   route(a,node(owner),x.pointsMm,physical.lengthM,a[0]==='internal'?physical.ends:null)
  }
