@@ -68,5 +68,18 @@ let passed=0;function test(id,fn){fn();passed++;console.log(id+' PASS')}
  const reopened=db.adoptStore(db.snapshot(t));assert.equal((await db.openDatabase(reopened,next)).status,'complete');
  test('B2a-15',()=>{assert.deepEqual(db.readState(reopened,next,'/projects/P3'),B);assert.deepEqual(db.readState(reopened,next,'/projects/P2'),A);assert.deepEqual(run(db.readState(reopened,next,'/projects/P3')).relations,F.expected.B)});
  test('B2a-16',()=>{const m=mutate(B,m=>{m.connections={E1:{ends:[p('A'),p('B')]}};m.conductors={D:wire('A','B')};m.cables.C.assignments={}});const r=run(m);assert.deepEqual(r.relations,{E1:{verdict:'PASS',wires:[W('D')]}});assert.deepEqual(r.reverse,{[key(W('D'))]:['E1']})});
- assert.equal(passed,16);console.log('B2a 16/16 PASS');
+ test('B2a-17 recursive fixture identity',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  function walk(v,where){
+   if(v===null||typeof v!=='object')return;
+   if(Array.isArray(v)){assert(!v.some(x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.hasOwn(x,'id')),where);v.forEach((x,i)=>walk(x,where+'/'+i));return}
+   for(const [k,x] of entries(v)){
+    assert(!k.startsWith('["'),where+'/'+k);
+    if(k==='conductors')for(const [id,w] of entries(x))assert(!Object.hasOwn(w,'core')&&!Object.hasOwn(w,'cable'),where+'/'+k+'/'+id);
+    walk(x,where+'/'+k)
+   }
+  }
+  for(const name of fs.readdirSync(__dirname).filter(n=>n.endsWith('.json')))walk(db.parseJson(fs.readFileSync(path.join(__dirname,name),'utf8')),name)
+ });
+ assert.equal(passed,17);console.log('B2a 17/17 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

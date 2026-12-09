@@ -199,5 +199,10 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('C1-24',()=>{const r=inspect(mutate(m=>m.moduleTypes.Cross.terminals.a.limits.maxCurrentA=30));assert.deepEqual(r.terminalCurrent[e('P','M','a')],{value:32,max:30,verdict:'FAIL'});assert.deepEqual(r.terminalCurrent[e('P','N','b')],{value:16,max:16,verdict:'PASS'})});
  test('C1-25',()=>{const r=inspect(mutate(m=>{m.moduleTypes.Cross.terminals.a.limits=null;m.conductors.Parallel={type:'Cu4',ends:[['P','M','a'],['P','M','j']]}}));assert.equal(r.terminalCurrent[e('P','M','a')].verdict,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F1')].value,16)});
  test('C1-26',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0;delete m.scenarios.M1.voltages[pairKey(['P','M','a'],['P','M','PE'])]}));assert.equal(r.voltage[e('insulation','P','M','D1')].verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
- assert.equal(n,26);console.log('B2c.1 26/26 PASS');
+ test('C1-27 prepared graph isolation',()=>{
+  const p=mutate(m=>{m.scenarios.M2=clone(m.scenarios.M1);m.scenarios.M2.injectionsMa['/S/BAT+']=16000;m.scenarios.M2.injectionsMa['/S/BAT-']=-16000;m.scenarios.M2.injectionsMa['/H2/p']=0;m.scenarios.M2.injectionsMa['/H2/n']=0});
+  const before=key(p),analyze=prepare(p),a=analyze('M1'),b=analyze('M2');
+  assert.deepEqual(a,inspect(p,'M1'));assert.deepEqual(b,inspect(p,'M2'));assert.deepEqual(analyze('M1'),a);assert.equal(key(p),before);assert.equal(b.current[e('core','C0','p')].value,16)
+ });
+ assert.equal(n,27);console.log('B2c.1 27/27 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

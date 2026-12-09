@@ -33,7 +33,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     k='["internal","X","H","L","W"]';target.select_option(k);expect(auto).to_be_disabled()
     before=head();role.select_option("PE");auto.click();expect(color).to_have_value("pe");assert head()==before and project()==p
     expect(color.locator("option[value=red]")).to_have_count(0)
-    apply.click();expect(page.locator("#tx-preview")).to_be_visible();page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено");assert head()==before and project()==p
+    apply.click();expect(page.locator("#tx-preview")).to_be_visible()
+    page.evaluate("""() => {
+        window.__txTrace={events:[],abort:new AbortController()};
+        const t=window.__txTrace;
+        for(const type of ['pointerdown','pointerup','click','focusin'])
+            document.addEventListener(type,e=>{
+                const b=document.getElementById('tx-cancel'),r=b?.getBoundingClientRect();
+                t.events.push({type,target:e.target.id||e.target.tagName,active:document.activeElement?.id,
+                  trusted:e.isTrusted,x:e.clientX??null,y:e.clientY??null,scroll:[scrollX,scrollY],
+                  button:r?[r.x,r.y,r.width,r.height]:null});
+            },{capture:true,signal:t.abort.signal});
+    }""")
+    try:
+        page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено")
+        expect(page.locator("#tx-preview")).not_to_be_visible()
+        assert head()==before and project()==p
+    except Exception as exc:
+        raise AssertionError((str(exc),{"source":before,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":status.text_content(),"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible(),"cancel_events":page.evaluate("window.__txTrace.events")})) from exc
+    finally:
+        page.evaluate("window.__txTrace.abort.abort();delete window.__txTrace")
     apply.click();confirm(before);p["physical"]["markings"]={"/internal/X/H/L/W":{"role":"PE","color":"pe"}};assert project()==p
     expect(frame.locator('[data-board-wire="W"]')).to_have_attribute("data-marking","pe")
     expect(frame.locator('[data-marking-stripe="W"]')).to_have_count(1)
