@@ -53,11 +53,20 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-electrical-canvas-actual").click()
     original_svg=graphic.evaluate("e => e.innerHTML")
     original_document=frame.locator("#studio-document").text_content()
+    frame.locator('#studio-layout-density').select_option('224')
     frame.locator("#studio-layout-arrange").click()
     expect(frame.locator("#studio-layout-status")).to_contain_text("черновик не сохранён")
     assert graphic.evaluate("e => new Set([...e.querySelectorAll('[data-occurrence]>rect')].map(r=>r.getAttribute('x'))).size")>1
     assert frame.locator("#studio-document").text_content()==original_document
     assert page.locator("#head").input_value()==initial
+    assert graphic.locator('[data-occurrence]>rect').first.get_attribute('width')=='224'
+    tree=frame.locator('#studio-occurrence-tree [data-studio-occurrence]')
+    assert tree.count()==graphic.locator('[data-occurrence]').count()
+    nested=tree.filter(has_text='M · Cross').first
+    nested.click()
+    expect(nested).to_have_attribute('aria-pressed','true')
+    expect(graphic.locator('.studio-focused')).to_have_count(1)
+    assert page.locator('#head').input_value()==initial
     frame.locator("#studio-electrical-canvas-fit").click()
     capture("01-electrical")
     frame.locator("#studio-electrical-canvas-actual").click()

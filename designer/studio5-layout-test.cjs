@@ -27,9 +27,9 @@ const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.
   }
  }
  oracle(initial);
- const arrangement=arrangeElectrical(initial.modules),compact=electricalProjection(p,arrangement);oracle(compact);
+ const arrangement=arrangeElectrical(initial.modules,224),compact=electricalProjection(p,arrangement,new Map(),224);oracle(compact);
  assert.equal(arrangement.size,initial.modules.length);assert(new Set(compact.modules.map(m=>m.x)).size>1);assert(compact.height<initial.height);
- assert.deepEqual(arrangeElectrical(initial.modules),arrangement);assert.deepEqual(compact.edges.map(e=>[e.id,e.ends]),initial.edges.map(e=>[e.id,e.ends]));
+ assert(compact.modules.every(m=>m.width===224));assert.deepEqual(arrangeElectrical(initial.modules,224),arrangement);assert.deepEqual(compact.edges.map(e=>[e.id,e.ends]),initial.edges.map(e=>[e.id,e.ends]));
  assert.equal(JSON.stringify(p),before);console.log('UI-R2 deterministic compact draft, exact endpoints, independent obstacle oracle PASS');
  const positions=new Map([[key,[m.x+80,m.y]]]),auto=electricalProjection(p,positions);oracle(auto);
  const manual=slideElectricalSegment(auto,edge,1,46),paths=new Map([[edge,manual]]);

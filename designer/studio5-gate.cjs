@@ -66,7 +66,7 @@ function networkLayoutCandidate(project,scale,value){
   p.layout??={positions:{},routes:{}};p.layout.network=bag
  }else if(p.layout){
   delete p.layout.network;
-  if(!Object.keys(p.layout.positions).length&&!Object.keys(p.layout.routes).length&&!Object.keys(p.layout.colors??{}).length)delete p.layout
+  if(!Object.keys(p.layout.positions).length&&!Object.keys(p.layout.routes).length&&!Object.keys(p.layout.colors??{}).length&&!own(p.layout,'cardWidth'))delete p.layout
  }
  admitProject(p);return p
 }

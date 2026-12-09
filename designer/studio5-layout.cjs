@@ -6,23 +6,26 @@ const reject=code=>{throw Error(code)};
 const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
 // Read-only layout of an already admitted document. Addresses are arrays;
 // layout coordinates are transient screen coordinates, not physical geometry.
-function electricalCards(project,positions){
+const defaultCardWidth=428;
+function validCardWidth(width){return Number.isSafeInteger(width)&&width>=180&&width<=640}
+function electricalCards(project,positions,cardWidth){
+ if(!validCardWidth(cardWidth))reject('LAYOUT_CARD_WIDTH');
  const modules=[],ports=new Map(),used=new Set();
  const coordinate=n=>Number.isSafeInteger(n)&&n>=12;
- let defaultY=12,right=440,bottom=12;
+ let defaultY=12,right=12+cardWidth,bottom=12;
  function visit(nodes,path){
   for(const k of Object.keys(nodes).sort()){
    const n=nodes[k],t=project.moduleTypes[n.type],address=[...path,k],key=addressKey(address);
    const pos=positions.get(key),x=pos?pos[0]:12,y=pos?pos[1]:defaultY;
    const height=35+Math.max(1,Object.keys(t.ports).length)*26;
-   if(!coordinate(x)||!coordinate(y)||!Number.isSafeInteger(x+428)||!Number.isSafeInteger(y+height+12))throw Error('LAYOUT_COORDINATE');
+   if(!coordinate(x)||!coordinate(y)||!Number.isSafeInteger(x+cardWidth)||!Number.isSafeInteger(y+height+12))throw Error('LAYOUT_COORDINATE');
    used.add(key);
    const ps=Object.keys(t.ports).sort().map((p,i)=>{
-    const port={address:[...address,p],mapped:Object.keys(t.ports[p]).length>0,x:x+428,y:y+43+26*i};
+    const port={address:[...address,p],mapped:Object.keys(t.ports[p]).length>0,x:x+cardWidth,y:y+43+26*i};
     ports.set(JSON.stringify(port.address),port);return port
    });
-   modules.push({address,type:n.type,label:n.label??k,x,y,width:428,height,ports:ps});
-   defaultY+=height+12;right=Math.max(right,x+428);bottom=Math.max(bottom,y+height+12);
+   modules.push({address,type:n.type,label:n.label??k,x,y,width:cardWidth,height,ports:ps});
+   defaultY+=height+12;right=Math.max(right,x+cardWidth);bottom=Math.max(bottom,y+height+12);
    visit(t.parts||{},address)
   }
  }
@@ -57,9 +60,10 @@ function electricalRoutes(project,{modules,ports,boxes,right,bottom},manualPaths
  return {modules,edges,width:Math.ceil(width),height:Math.ceil(height),right}
 }
 // A new arrangement is a presentation draft, never an implicit rewrite of stored positions/routes.
-function arrangeElectrical(modules){
+function arrangeElectrical(modules,cardWidth=defaultCardWidth){
+ if(!validCardWidth(cardWidth))reject('LAYOUT_CARD_WIDTH');
  if(!modules.length)return new Map();
- const gap=96,width=modules.reduce((w,m)=>Math.max(w,m.width),0)+gap;
+ const gap=96,width=cardWidth+gap;
  const total=modules.reduce((h,m)=>h+m.height+24,0);
  const columns=Math.max(1,Math.min(modules.length,Math.ceil(Math.sqrt(1.5*total/width))));
  const bottoms=Array(columns).fill(12),positions=new Map();
@@ -70,8 +74,8 @@ function arrangeElectrical(modules){
  }
  return positions
 }
-function electricalProjection(project,positions=new Map(),manualPaths=new Map()){
- return electricalRoutes(project,electricalCards(project,positions),manualPaths)
+function electricalProjection(project,positions=new Map(),manualPaths=new Map(),cardWidth=defaultCardWidth){
+ return electricalRoutes(project,electricalCards(project,positions,cardWidth),manualPaths)
 }
 function validScreenPath(path,a,b,boxes){
  return !!path&&path.length>=2&&path.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0)
@@ -110,12 +114,14 @@ function connectionColor(id,colors=new Map()){
 }
 function layoutState(document){
   const layout=document.layout;
-  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),projection:electricalProjection(document)};
-  shape(layout,['positions','routes'],['colors','network']);
+  if(!own(document,'layout'))return {positions:new Map(),manualPaths:new Map(),colors:new Map(),cardWidth:defaultCardWidth,projection:electricalProjection(document)};
+  shape(layout,['positions','routes'],['colors','network','cardWidth']);
+  const cardWidth=own(layout,'cardWidth')?layout.cardWidth:defaultCardWidth;
+  if(!validCardWidth(cardWidth)||own(layout,'cardWidth')&&cardWidth===defaultCardWidth)reject('LAYOUT_CARD_WIDTH');
   const positions=new Map(dict(layout.positions)),routes=new Map(dict(layout.routes));
   const colors=own(layout,'colors')?new Map(dict(layout.colors)):new Map();
   if(own(layout,'colors')&&!colors.size)reject('LAYOUT_COLORS_EMPTY');
-  if(!positions.size&&!routes.size&&!colors.size&&!own(layout,'network'))reject('LAYOUT_EMPTY');
+  if(!positions.size&&!routes.size&&!colors.size&&!own(layout,'network')&&!own(layout,'cardWidth'))reject('LAYOUT_EMPTY');
   for(const [id,color] of colors){
    if(!own(document.connections,id))reject('LAYOUT_COLOR_REFERENCE '+id);
    if(!isConnectionColor(color))reject('LAYOUT_COLOR '+id)
@@ -123,7 +129,7 @@ function layoutState(document){
   for(const [key,p] of positions)
    if(!point(p,n=>Number.isSafeInteger(n)&&n>=12))reject('LAYOUT_POSITION '+key);
   // Compute card and port geometry once; reuse it for routing.
-  const cards=electricalCards(document,positions);
+  const cards=electricalCards(document,positions,cardWidth);
   const manualPaths=new Map();
   for(const [id,bends] of routes){
    if(!own(document.connections,id))reject('LAYOUT_CONNECTION_REFERENCE '+id);
@@ -141,22 +147,24 @@ function layoutState(document){
    // disappear via automatic fallback during validation.
    if(!edge?.manual||JSON.stringify(edge.points)!==JSON.stringify(path))reject('LAYOUT_ROUTE_INVALID '+id)
   }
-  return {positions,manualPaths,colors,projection}
+  return {positions,manualPaths,colors,cardWidth,projection}
  }
  // Store only explicit preferences, never derived port coordinates.
-function layoutValue(positions,manualPaths,colors=new Map(),network=null){
- if(!positions.size&&!manualPaths.size&&!colors.size&&network===null)return null;
+function layoutValue(positions,manualPaths,colors=new Map(),network=null,cardWidth=defaultCardWidth){
+ if(!validCardWidth(cardWidth))reject('LAYOUT_CARD_WIDTH');
+ if(!positions.size&&!manualPaths.size&&!colors.size&&network===null&&cardWidth===defaultCardWidth)return null;
  const ordered=map=>[...map.keys()].sort().map(key=>[key,map.get(key)]);
  const value={positions:Object.fromEntries(ordered(positions).map(([k,p])=>[k,p.slice()])),
   routes:Object.fromEntries(ordered(manualPaths).map(([k,path])=>[k,path.slice(1,-1).map(p=>p.slice())]))};
  if(colors.size)value.colors=Object.fromEntries(ordered(colors));
  if(network!==null)value.network=network;
+ if(cardWidth!==defaultCardWidth)value.cardWidth=cardWidth;
  return value
 }
 function layoutSignature(value){
  if(value==null)return 'null';
  const ordered=x=>Object.keys(x).sort().map(k=>[k,x[k]]);
  const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses).map(([id,members])=>[id,ordered(members)])]);
- return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes])
+ return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes,value.cardWidth??defaultCardWidth])
 }
-module.exports={electricalProjection,arrangeElectrical,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};
+module.exports={defaultCardWidth,validCardWidth,electricalProjection,arrangeElectrical,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};
