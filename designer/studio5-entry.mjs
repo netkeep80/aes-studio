@@ -788,6 +788,7 @@ export async function main(db,mount){
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
   const d=mountDrag,[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
   if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
+  if(x===d.start[0]&&y===d.start[1]){controls();return}
   mountDirty=true;
   if(rail){
    mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(Math.round((d.x+x-d.start[0]-rail.start)/d.scale));
