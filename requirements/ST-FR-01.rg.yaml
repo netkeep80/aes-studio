@@ -78,3 +78,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-layout-persistence-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C3d-B.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-layout.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-layout-persistence-browser.py"
