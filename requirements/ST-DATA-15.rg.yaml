@@ -258,3 +258,19 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-common-route-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4f.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-marking-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-marking-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/physical-rating-witness.cjs"

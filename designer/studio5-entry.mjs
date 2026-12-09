@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4e-C3 · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4f · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -92,12 +92,19 @@ export async function main(db,mount){
  routeInfo.setAttribute('role','status');
  const routeKind=el('select','studio-route-kind');routeKind.append(option('wire','Проводник'),option('cable','Кабель (оболочка)'));
  routeTools.append(routeTitle,labelled('Вид',routeKind),routeKind,labelled('Физический объект',routeSelect),routeSelect,el('br'),labelled('Вершины, мм',routePoints),routePoints,el('br'),routeAuto,routeApply,routeInfo,el('p',null,'Осевые сегменты XYZ. Штриховая линия — черновик; внутренние сегменты XY можно перетаскивать за линию. Известные объёмы аппаратов обходятся без технологического зазора; UNKNOWN не является допуском. Радиусы изгиба и монтажная доступность не проверяются. Длина и электрические концы не переписываются. Для кабеля первая и последняя точки черновика — выбранные пользователем концы оболочки, не клеммы жил.'));
+ const markTools=el('details','studio-markings'),markTitle=el('summary',null,'Физическая цветовая маркировка');
+ const markSelect=el('select','studio-mark-target'),markRole=el('select','studio-mark-role'),markColor=el('select','studio-mark-color');
+ const markAuto=el('button','studio-mark-auto','Автоцвет по роли'),markApply=el('button','studio-mark-apply','Применить маркировку'),markRemove=el('button','studio-mark-remove','Снять маркировку'),markInfo=el('p','studio-mark-info'),markList=el('ul','studio-mark-list');
+ const roleNames={L:'Фаза L',L1:'Фаза L1',L2:'Фаза L2',L3:'Фаза L3',N:'Нейтраль N',PE:'Защитный PE',plus:'DC +',minus:'DC −',signal:'Сигнал',other:'Другое'};
+ markRole.append(option('','Неизвестна'),...Object.keys(gate.markingRoles).map(k=>option(k,roleNames[k])));
+ markInfo.setAttribute('role','status');
+ markTools.append(markTitle,labelled('Провод / жила',markSelect),markSelect,labelled('Проектная роль',markRole),markRole,labelled('Цвет',markColor),markColor,markAuto,markApply,markRemove,markInfo,el('p',null,'Роль задаётся явно. Автоцвет — проектное правило, не проверка фактической электрической функции или нормативного соответствия. Неизвестная маркировка не получает физический цвет автоматически.'),markList);
  const physicalScope=el('select','studio-physical-scope'),ownerSelect=el('select','studio-route-owner'),ownerLabel=labelled('Вхождение владельца',ownerSelect);
  const placeSelect=el('select','studio-route-place'),placeLabel=labelled('Помещение / здание',placeSelect);
  placeLabel.hidden=placeSelect.hidden=true;
  physicalScope.append(option('board','Щит'),option('owner','Внутренние трассы аппарата'),option('common','Помещение / здание'));
  ownerLabel.hidden=ownerSelect.hidden=true;
- physicalView.append(physicalTitle,labelled('Система координат',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools);
+ physicalView.append(physicalTitle,labelled('Система координат',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect,boardInfo,boardSvg,mountTools,boardList,structure,routeTools,markTools);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
@@ -116,6 +123,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
+ let markChoices=[];
  let boards=[],owners=[],commonPlaces=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null,routeScale=null,routeGhost=null,wireChoices=[],cableChoices=[],routeHandles=null,routeDrag=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
@@ -401,6 +409,51 @@ export async function main(db,mount){
   return commit(()=>change(db,view,id,board,wire,points))
  };
  const vector=v=>v===null?'неизвестно':v.join(' × ')+' мкм';
+ const markingKey=x=>JSON.stringify(x.address);
+ function markingControls(){
+  const blocked=busy||!selected()||pending()||!physicalView.open||!markTools.open;
+  const current=markChoices.find(x=>markingKey(x)===markSelect.value);
+  markSelect.disabled=blocked||!markChoices.length;
+  markRole.disabled=markColor.disabled=blocked||!current;
+  markAuto.disabled=blocked||!current||!markRole.value;
+  markApply.disabled=blocked||!current||!gate.markingAllowed(markRole.value||null,markColor.value);
+  markRemove.disabled=blocked||!current?.marking
+ }
+ function markingColors(preferred){
+  markColor.replaceChildren(option('','—'),...Object.entries(gate.markingPalette).filter(([k])=>gate.markingAllowed(markRole.value||null,k)).map(([k,v])=>option(k,v[0])));
+  markColor.value=Array.from(markColor.options).some(o=>o.value===preferred)?preferred:'';
+  markingControls()
+ }
+ function markingChoice(){
+  const current=markChoices.find(x=>markingKey(x)===markSelect.value);
+  markRole.value=current?.marking?.role??'';
+  markingColors(current?.marking?.color??'');
+  markInfo.textContent=current?.marking?'Сохранённая маркировка: '+gate.markingPalette[current.marking.color][0]:'Маркировка неизвестна'
+ }
+ function refreshMarkings(choices){
+  const previous=markSelect.value;markChoices=choices;
+  markSelect.replaceChildren(option('','—'),...choices.map(x=>option(markingKey(x),markingKey(x)+' · '+x.type)));
+  if(choices.some(x=>markingKey(x)===previous))markSelect.value=previous;
+  markList.replaceChildren(...choices.map(x=>{
+   const n=el('li',null,markingKey(x)+'; '+(x.assignment??'провод')+'; '+(x.marking?(roleNames[x.marking.role]??'роль неизвестна')+' · '+gate.markingPalette[x.marking.color][0]:'маркировка неизвестна'));
+   n.setAttribute('data-marking-target',markingKey(x));return n
+  }));
+  markingChoice()
+ }
+ markTools.ontoggle=markingControls;markSelect.onchange=markingChoice;
+ markRole.onchange=()=>{markingColors(markColor.value);markInfo.textContent='Черновик; запись не выполнена'};
+ markColor.onchange=()=>{markingControls();markInfo.textContent='Черновик; запись не выполнена'};
+ markAuto.onclick=()=>{if(markAuto.disabled)return;markColor.value=gate.automaticMarking(markRole.value);markInfo.textContent='Автоматический кандидат; запись не выполнена';markingControls()};
+ markApply.onclick=()=>{
+  if(markApply.disabled)return;
+  const address=JSON.parse(markSelect.value),value={role:markRole.value||null,color:markColor.value};
+  return commit(()=>gate.changeMarking(db,view,id,address,value))
+ };
+ markRemove.onclick=()=>{
+  if(markRemove.disabled)return;
+  const address=JSON.parse(markSelect.value);
+  return commit(()=>gate.changeMarking(db,view,id,address,null))
+ };
  function drawPhysical(){
   boardSvg.replaceChildren();boardList.replaceChildren();
   const inside=internalMode(),common=commonMode(),local=!inside&&!common,b=inside?owners.find(x=>x.id===ownerSelect.value):common?commonPlaces.find(x=>x.id===placeSelect.value):boards.find(x=>x.id===boardSelect.value);
@@ -444,8 +497,13 @@ export async function main(db,mount){
    }
   }
   for(const x of b.routes){
-   row((x.kind==='cable'?'Кабель ':'Трасса ')+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints+'; препятствия: '+x.obstacles,{[x.kind==='cable'?'data-physical-cable':'data-physical-wire']:x.id});
-   if(routeScale!==null)boardSvg.append(routePolylineSvg(x.pointsMm,{[x.kind==='cable'?'data-board-cable':'data-board-wire']:x.id,stroke:x.bounds==='FAIL'||x.endpoints==='FAIL'||x.obstacles==='FAIL'?'#b91c1c':x.kind==='cable'?'#475569':'#2563eb','stroke-width':x.kind==='cable'?4:2}))
+   const cable=x.kind==='cable',mark=cable?null:markChoices.find(v=>markingKey(v)===JSON.stringify(x.address))?.marking,failed=x.bounds==='FAIL'||x.endpoints==='FAIL'||x.obstacles==='FAIL';
+   row((cable?'Кабель ':'Трасса ')+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints+'; препятствия: '+x.obstacles+(cable?'':'; маркировка: '+(mark?gate.markingPalette[mark.color][0]:'неизвестна')),{[cable?'data-physical-cable':'data-physical-wire']:x.id});
+   if(routeScale!==null){
+    if(mark&&(failed||mark.color==='white'))boardSvg.append(routePolylineSvg(x.pointsMm,{stroke:failed?'#b91c1c':'#475569','stroke-width':5}));
+    boardSvg.append(routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})}));
+    if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
+   }
   }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
   if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
@@ -454,9 +512,9 @@ export async function main(db,mount){
  function refreshPhysical(){
   const previous=preferredBoard??boardSelect.value,previousOwner=ownerSelect.value,previousPlace=placeSelect.value;preferredBoard=null;boards=[];owners=[];commonPlaces=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();placeSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
   refreshStructure();
-  if(!physicalView.open){resetMount(null);resetRoutes(null);return}
+  if(!physicalView.open){resetMount(null);resetRoutes(null);refreshMarkings([]);return}
   try{
-   if(selected())({boards,owners,commonPlaces,unplaced}=gate.physicalView(selected()));
+   if(selected()){const physical=gate.physicalView(selected());({boards,owners,commonPlaces,unplaced}=physical);refreshMarkings(physical.markingChoices)}else refreshMarkings([]);
    placeSelect.replaceChildren(...commonPlaces.map(x=>option(x.id,(x.kind==='building'?'Здание ':'Помещение ')+x.id)));
    if(commonPlaces.some(x=>x.id===previousPlace))placeSelect.value=previousPlace;
    ownerSelect.replaceChildren(...owners.map(x=>option(x.id,x.id)));
@@ -464,7 +522,7 @@ export async function main(db,mount){
    for(const b of boards){const option=el('option',null,b.id);option.value=b.id;boardSelect.append(option)}
    if(boards.some(b=>b.id===previous))boardSelect.value=previous;
    drawPhysical()
-  }catch(e){boards=[];owners=[];commonPlaces=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();placeSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null);resetRoutes(null)}
+  }catch(e){boards=[];owners=[];commonPlaces=[];unplaced=[];boardSelect.replaceChildren();ownerSelect.replaceChildren();placeSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null);resetRoutes(null);refreshMarkings([])}
  }
  physicalView.ontoggle=refreshPhysical;boardSelect.onchange=ownerSelect.onchange=placeSelect.onchange=physicalScope.onchange=drawPhysical;
  function graphControls(){
@@ -639,7 +697,7 @@ export async function main(db,mount){
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
-  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls();structureControls();routeControls()
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls();structureControls();routeControls();markingControls()
  }
  function show(){
   const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();controls()

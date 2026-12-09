@@ -15,6 +15,7 @@ function project(p){
  db.assertJson(p);
  if(p.format!=='AES/research-s5-c1b')fail('FORMAT');
  const q=clone(p);q.format='AES/research-s5-b2';
+ delete q.physical.markings;
  for(const [id] of dict(p.profiles))profile(p,id);
  for(const [id,s] of dict(p.sources)){provenance(p,id);if(s.kind==='document')delete q.sources[id]}
  // C6 carrier retains only physical shape. Every actual limit is strictly admitted
@@ -111,14 +112,50 @@ function terminalSection(p,physical,index,a,env){
 // Structural validity is not electrical acceptability. Validate the complete
 // carrier (including unused definitions and observations in every scenario)
 // without claiming any actual mode, certificate or selected equipment.
-function validatedGeometry(p){
+// Project marking convention, not a normative or as-built certification.
+// Palette and default role mapping inherited from the control editor.
+const markingPalette=Object.freeze({
+ brown:['Коричневый','#824a26'],blue:['Голубой','#1879c1'],black:['Чёрный','#262b30'],
+ grey:['Серый','#727d83'],pe:['Жёлто-зелёный','#418045'],red:['Красный','#c24639'],
+ violet:['Фиолетовый','#8753a1'],orange:['Оранжевый','#b96713'],white:['Белый','#e8e8df']
+});
+const markingRoles=Object.freeze({L:'brown',L1:'brown',L2:'black',L3:'grey',N:'blue',PE:'pe',plus:'red',minus:'black',signal:'violet',other:'grey'});
+function markingAllowed(role,color){
+ return typeof color==='string'&&own(markingPalette,color)&&(role===null||typeof role==='string'&&own(markingRoles,role))&&
+ (role==='PE'?color==='pe':role==='N'?color==='blue':color!=='pe')
+}
+function automaticMarking(role){
+ if(typeof role!=='string'||!own(markingRoles,role))fail('MARKING_ROLE_UNKNOWN');
+ return markingRoles[role]
+}
+function markingSubjects(inv){
+ return new Map([...Object.values(inv.wires),...Object.values(inv.cables).flatMap(c=>Object.values(c.cores))].map(x=>[key(x.address),x]))
+}
+function validateMarkings(p,inv){
+ const subjects=markingSubjects(inv);
+ if(own(p.physical,'markings')){
+  const rows=dict(p.physical.markings);if(!rows.length)fail('MARKING_EMPTY');
+  for(const [k,v] of rows){
+   if(!subjects.has(k))fail('MARKING_TARGET');
+   shape(v,['role','color']);
+   if(!markingAllowed(v.role,v.color))fail('MARKING_COLOR_ROLE')
+  }
+ }
+ return subjects
+}
+function validatedPhysical(p){
  const q=project(p),physical=validateElectrical(q,true),inventory=deriveInventory(p,physical.base.base),index=physicalIndex(p,inventory);
  for(const [,s] of dict(p.scenarios))for(const [,v] of entries(s.conditions))
   if(v.target[0]==='terminal'&&own(v,'sectionMm2'))terminalSection(p,physical,index,v.target,v);
- return physical.geometry
+ const subjects=validateMarkings(p,inventory);
+ return {geometry:physical.geometry,markingChoices:[...subjects].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,x])=>({
+  address:clone(x.address),type:x.type,assignment:x.assignment??null,marking:own(p.physical.markings??{},k)?clone(p.physical.markings[k]):null
+ }))}
 }
+function validatedGeometry(p){return validatedPhysical(p).geometry}
 function validateProject(p){validatedGeometry(p);return true}
 function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
+ if(own(p.physical,'markings'))validatedGeometry(p);
  const q=project(p),s=get(p.scenarios,scenario),results=[];
  let inv,index;
  const conditions=new Map(entries(s.conditions).map(([,v])=>[key(v.target),v]));
@@ -168,4 +205,4 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  const verdicts=results.map(w=>w.verdict);
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
 }
-module.exports={assessProject,validateProject,validatedGeometry};
+module.exports={assessProject,validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking};

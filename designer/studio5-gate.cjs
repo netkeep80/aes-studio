@@ -1,7 +1,7 @@
 'use strict';
 // Shared subject boundary: native and browser use this exact implementation.
 const db=require('../research/multiproject/subject-runtime.cjs');
-const {validateProject,validatedGeometry}=require('../research/multiproject/physical-rating-witness.cjs');
+const {validateProject,validatedGeometry,validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const pointer=id=>'/projects/'+id.replace(/~/g,'~0').replace(/\//g,'~1');
@@ -19,7 +19,7 @@ function admitProject(project){
 }
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
- const engineering=engineeringProject(project),g=validatedGeometry(engineering);
+ const engineering=engineeringProject(project),{geometry:g,markingChoices}=validatedPhysical(engineering);
  if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
  const mounts=new Map(dict(engineering.physical.placements).map(([id,p])=>[key(['node',...p.node]),{placementKey:id,...(own(p,'rail')?{startUm:p.startUm}:{})}]));
@@ -34,9 +34,37 @@ function physicalView(project){
   });
   return {id,frame,nodes,rails,collisions,...wireBoardView(engineering,g,id)}
  });
- return {boards,unplaced,owners:internalOwnerViews(engineering,g),commonPlaces:commonPlaceViews(engineering,g)}
+ return {boards,unplaced,owners:internalOwnerViews(engineering,g),commonPlaces:commonPlaceViews(engineering,g),markingChoices}
 }
 function physicalBoards(project){return physicalView(project).boards}
+function physicalMarkings(project){return validatedPhysical(engineeringProject(project)).markingChoices}
+// A marking is per actual physical subject (including free cores).
+function markingCandidate(project,address,value){
+ admitProject(project);
+ db.assertJson(address);db.assertJson(value);
+ const k=JSON.stringify(address),subjects=physicalMarkings(project);
+ if(!subjects.some(x=>JSON.stringify(x.address)===k))fail('MARKING_TARGET');
+ const p=clone(project),bag=p.physical.markings??{};
+ if(value===null){
+  if(!own(bag,k))return p;
+  const next=Object.fromEntries(dict(bag).filter(([id])=>id!==k));
+  if(Object.keys(next).length)p.physical.markings=next;else delete p.physical.markings
+ }else{
+  if(!markingAllowed(value.role,value.color))fail('MARKING_COLOR_ROLE');
+  const next=Object.fromEntries([...dict(bag).filter(([id])=>id!==k),[k,clone(value)]]);
+  if(own(bag,k)&&bag[k].role===value.role&&bag[k].color===value.color&&Object.keys(value).length===2)return p;
+  p.physical.markings=next
+ }
+ admitProject(p);return p
+}
+async function changeMarking(api,view,id,address,value){
+ const old=selectedProject(view,id),next=markingCandidate(old,address,value);
+ if(JSON.stringify(old)===JSON.stringify(next)){
+  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
+  return {head:view.head}
+ }
+ return replaceProject(api,view,id,next)
+}
 // A terminal belongs to a board by physical ancestry, not by electrical path prefix.
 // S4 supplies all frame coordinates and endpoint diagnostics.
 function terminalInBoard(g,address,board){
@@ -694,4 +722,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalMarkings,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
