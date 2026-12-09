@@ -186,8 +186,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     print("UI-R2 direct rail position selection without implicit transaction PASS")
     # Two distinct rails on the same board, actual drag, no implicit commit.
     frame.locator("#studio-structure > summary").click()
-    create_structure("rail","R3","DB2","20000,120000,10000","140000")
-    p["physical"]["rails"]["R3"]={"place":"DB2","lengthUm":140000,"originUm":[20000,120000,10000]}
+    create_structure("rail","R3","DB2","20000,110000,10000","140000")
+    p["physical"]["rails"]["R3"]={"place":"DB2","lengthUm":140000,"originUm":[20000,110000,10000]}
     frame.locator("#studio-structure > summary").click()
     mounts.select_option('/P/N');kind.select_option("rail");rails.select_option("R2");offset.fill("10000")
     apply.click();confirm();p["physical"]["placements"]["/P/N"]={"rail":"R2","startUm":10000}
@@ -203,7 +203,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(rails).to_have_value("R3")
     expect(frame.locator("#studio-mount-info")).to_contain_text("Выбрана рейка R3")
     start=int(offset.input_value());assert start>0 and project()==p and head()==before
-    apply.click();decide(False);assert project()==p and head()==before
+    # A separate out-of-range command must still be refused by the existing validator.
+    offset.fill("140000");apply.click();expect(status).to_contain_text("RAIL_BOUNDS");assert project()==p and head()==before
+    offset.fill(str(start));apply.click();decide(False);assert project()==p and head()==before
     apply.click();confirm();p["physical"]["placements"]["/P/N"]={"rail":"R3","startUm":start}
     assert project()==p;before=head()
     print("UI-R2 actual rail-to-rail drag and explicit cancellation/commit PASS")

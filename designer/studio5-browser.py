@@ -48,6 +48,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-scheme-inspector")).to_be_visible()
     graphic=frame.locator("#studio-diagram")
     before=graphic.get_attribute("viewBox")
+    frame.locator("#studio-electrical-canvas-wide").click()
+    expect(frame.locator("#studio-scheme-inspector")).not_to_be_visible()
+    frame.locator("#studio-electrical-canvas-wide").click()
+    expect(frame.locator("#studio-scheme-inspector")).to_be_visible()
+    assert page.locator("#head").input_value()==initial
     frame.locator("#studio-electrical-canvas-out").click()
     expect(frame.locator("#studio-electrical-canvas-percent")).to_have_text("83%")
     assert graphic.get_attribute("viewBox")==before
@@ -230,7 +235,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     editor=frame.locator("#studio-library-edit-text")
     value=json.loads(editor.input_value());value["sizeUm"][0]+=1000
     before_edit=page.locator("#head").input_value()
-    editor.fill(json.dumps(value))
+    field=frame.locator('[data-library-field=\'["sizeUm",0]\']')
+    field.fill(str(value["sizeUm"][0]));field.press("Tab")
+    assert json.loads(editor.input_value())==value
     frame.locator("#studio-nav-scheme").click()
     expect(frame.locator("#studio-nav-library")).to_have_attribute("aria-pressed","true")
     frame.locator("#studio-library-edit-apply").click()

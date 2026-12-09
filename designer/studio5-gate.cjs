@@ -841,6 +841,17 @@ function emptyProject(name){
 // The only dependency locations are fields of the current row-rated /5 format.
 const libraryKinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
 // Catalogue owns templates; included project definitions are independent copies.
+// Edit an existing leaf of the single strict JSON draft. No implicit field creation.
+function editDefinitionField(raw,path,value){
+ const draft=db.parseJson(raw);db.assertJson(value);
+ if(!Array.isArray(path)||!path.length)fail('LIBRARY_FIELD');
+ let obj=draft;
+ for(const k of path.slice(0,-1)){if(obj===null||typeof obj!=='object'||!own(obj,k))fail('LIBRARY_FIELD');obj=obj[k]}
+ const last=path.at(-1);
+ if(obj===null||typeof obj!=='object'||!own(obj,last))fail('LIBRARY_FIELD');
+ Object.defineProperty(obj,last,{value,writable:true,enumerable:true,configurable:true});
+ db.assertJson(draft);return JSON.stringify(draft,null,2)
+}
 function planLibraryEdit(view,kind,key,mode,raw){
  if(!libraryKinds.includes(kind)||typeof key!=='string'||!key.length||!['create','edit','remove'].includes(mode))fail('LIBRARY_EDIT');
  const old=clone(view.library),next=clone(old),group=next[kind]??{},exists=own(group,key);
@@ -981,7 +992,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,editDefinitionField,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCommonCablePath,createCommonCableCandidate,createCommonCable,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

@@ -178,11 +178,11 @@ export async function main(db,mount){
  detailPanel.replaceChildren();sheet(detailPanel,drawing(detailHost,detailSvg,'studio-detail-canvas'),detailInspect);detailPanel.append(detailList);hint(detailPanel,detailHelp);
  const globalHelp=globalView.children[1],globalBar=el('div');globalBar.className='studio-section-tools';globalBar.append(labelled('Представление',globalMode),globalMode,labelled('Масштаб',globalScale),globalScale);
  globalView.replaceChildren(globalTitle,globalBar,globalCoarse,detailPanel);hint(globalView,globalHelp);
- const libraryEdit=el('details','studio-library-edit'),libraryEditKind=el('select','studio-library-edit-kind'),libraryEditMode=el('select','studio-library-edit-mode'),libraryEditExisting=el('select','studio-library-edit-existing'),libraryEditKey=el('input','studio-library-edit-key'),libraryEditText=el('textarea','studio-library-edit-text'),libraryEditApply=el('button','studio-library-edit-apply','Применить к каталогу'),libraryEditCancel=el('button','studio-library-edit-cancel','Отменить правку');
+ const libraryEdit=el('details','studio-library-edit'),libraryEditKind=el('select','studio-library-edit-kind'),libraryEditMode=el('select','studio-library-edit-mode'),libraryEditExisting=el('select','studio-library-edit-existing'),libraryEditKey=el('input','studio-library-edit-key'),libraryEditText=el('textarea','studio-library-edit-text'),libraryForm=el('div','studio-library-form'),libraryFormRefresh=el('button','studio-library-form-refresh','Показать поля из JSON'),libraryEditApply=el('button','studio-library-edit-apply','Применить к каталогу'),libraryEditCancel=el('button','studio-library-edit-cancel','Отменить правку');
  let libraryEditDirty=false;
  libraryEditKind.append(...[['moduleTypes','Аппараты'],['conductorTypes','Проводники'],['cableTypes','Кабели'],['profiles','Профили'],['sources','Источники']].map(([k,t])=>option(k,t)));
  libraryEditMode.append(option('edit','Изменить'),option('create','Создать'),option('remove','Удалить'));
- libraryEditText.rows=12;libraryEdit.append(el('summary',null,'Редактор общего каталога'),el('p',null,'Изменения не распространяются на уже включённые определения проектов. Ссылки проверяются по всему каталогу.'),labelled('Группа',libraryEditKind),libraryEditKind,labelled('Операция',libraryEditMode),libraryEditMode,labelled('Определение',libraryEditExisting),libraryEditExisting,labelled('Ключ',libraryEditKey),libraryEditKey,labelled('Определение JSON',libraryEditText),libraryEditText,libraryEditApply,libraryEditCancel);
+ libraryEditText.rows=12;libraryEdit.append(el('summary',null,'Редактор общего каталога'),el('p',null,'Изменения не распространяются на уже включённые определения проектов. Ссылки проверяются по всему каталогу.'),labelled('Группа',libraryEditKind),libraryEditKind,labelled('Операция',libraryEditMode),libraryEditMode,labelled('Определение',libraryEditExisting),libraryEditExisting,labelled('Ключ',libraryEditKey),libraryEditKey,libraryForm,libraryFormRefresh,labelled('Определение JSON',libraryEditText),libraryEditText,libraryEditApply,libraryEditCancel);
  const libraryPanel=el('section','studio-library-panel'),libraryKind=el('select','studio-library-kind'),libraryType=el('select','studio-library-type'),libraryKey=el('input','studio-library-key'),libraryInitial=el('textarea','studio-library-initial'),libraryLength=el('input','studio-library-length'),libraryAdd=el('button','studio-library-add','Включить в проект'),libraryDefinition=el('pre','studio-library-definition'),libraryInfo=el('p','studio-library-info'),libraryFields=el('fieldset');
  libraryKind.append(option('moduleTypes','Аппараты'),option('cableTypes','Кабели'));libraryLength.type='number';libraryLength.min='0';libraryLength.step='any';libraryLength.placeholder='Неизвестна';libraryInitial.rows=5;libraryInitial.placeholder='Для поведенческих аппаратов: объект initial выбранного вхождения';
  const libraryInitialLabel=labelled('Начальное состояние (JSON, если требуется)',libraryInitial),libraryLengthLabel=labelled('Заявленная длина, м',libraryLength);
@@ -389,6 +389,66 @@ export async function main(db,mount){
   }catch(e){calcStatus.textContent='Расчёт недоступен: '+String(e.message||e)}
   calculationControls()
  };
+ // These controls are views of one editable JSON value, not separately persisted records.
+ function refreshLibraryForm(){
+  libraryForm.replaceChildren();
+  if(libraryEditMode.value==='remove'||!libraryEditText.value)return;
+  let def;try{def=JSON.parse(libraryEditText.value)}catch{return}
+  if(def===null||typeof def!=='object'||Array.isArray(def))return;
+  const kind=libraryEditKind.value;
+  function field(parent,path,label,number=false,options=null){
+   let v=def;
+   for(const k of path){if(v===null||typeof v!=='object'||!own(v,k))return;v=v[k]}
+   if(v!==null&&(number?typeof v!=='number':typeof v!=='string'))return;
+   const n=el(options?'select':'input');if(options){
+    const choices=options.slice();if(v!==null&&!choices.includes(v))choices.push(v);
+    n.append(option('','Неизвестно'),...choices.map(k=>option(k)));n.value=v??''
+   }else{if(number){n.type='number';n.step='any'}n.value=v===null?'':String(v);n.placeholder='Неизвестно'}
+   n.setAttribute('data-library-field',JSON.stringify(path));n.setAttribute('aria-label',label);
+   n.onchange=()=>{
+    try{
+     if(number&&n.validity.badInput)throw Error('Неверное число');
+     const value=number?(n.value===''?null:n.valueAsNumber):options&&n.value===''?null:n.value;
+     libraryEditText.value=gate.editDefinitionField(libraryEditText.value,path,value);libraryEditDirty=true;controls()
+    }catch(e){status.textContent=String(e.message||e);refreshLibraryForm();controls()}
+   };
+   const row=el('label',null,label);row.append(n);parent.append(row)
+  }
+  const section=title=>{const box=el('fieldset');box.append(el('legend',null,title));libraryForm.append(box);return box};
+  const vector=(parent,path,title)=>['X','Y','Z'].forEach((a,i)=>field(parent,[...path,i],title+' '+a+' · мкм',true));
+  const options=group=>Object.keys(view?.library?.[group]??{}).sort();
+  const ratings=(path,rows,title)=>{
+   if(!rows||!Object.keys(rows).length)return;
+   const box=section(title);
+   for(const [key,r] of Object.entries(rows)){
+    if(!r||typeof r!=='object')continue;
+    const prefix=[...path,key],row=el('fieldset');row.append(el('legend',null,key+' · '+r.quantity+' · '+r.unit));box.append(row);
+    field(row,[...prefix,'max'],'Предел · '+r.unit,true);
+    field(row,[...prefix,'profile'],'Профиль',false,options('profiles'));
+    field(row,[...prefix,'source'],'Источник',false,options('sources'));
+    field(row,[...prefix,'basis'],'Базис',false,['DC_ABS','AC_RMS']);
+    for(const k of ['maxGroupedCables','maxLoadedCores'])field(row,[...prefix,'when',k],k,true);
+    field(row,[...prefix,'when','installation'],'Способ прокладки');
+    for(const k of ['ambientC','sectionMm2'])for(const i of [0,1])field(row,[...prefix,'when',k,i],k+' '+(i===0?'min':'max'),true)
+   }
+  };
+  if(kind==='moduleTypes'){
+   const box=section('Габариты и клеммы');vector(box,['sizeUm'],'Размер');field(box,['widthUm'],'Монтажная ширина, мкм',true);
+   for(const [key,t] of Object.entries(def.terminals??{})){vector(box,['terminals',key,'pointUm'],'Клемма '+key);ratings(['terminals',key,'limits'],t.limits,'Клемма '+key+' · пределы')}
+   for(const [group,title] of [['fixed','Проводящий участок'],['bindings','Связь'],['insulation','Изоляция']])for(const [key,t] of Object.entries(def[group]??{}))ratings([group,key,'limits'],t.limits,title+' '+key);
+   for(const [key,t] of Object.entries(def.behavior?.contacts??{}))ratings(['behavior','contacts',key,'limits'],t.limits,'Контакт '+key)
+  }else if(kind==='conductorTypes'){
+   const box=section('Проводник');field(box,['material'],'Материал');field(box,['sectionMm2'],'Сечение, мм²',true);ratings(['limits'],def.limits,'Допустимые характеристики')
+  }else if(kind==='cableTypes'){
+   const box=section('Жилы');for(const key of Object.keys(def.cores??{}))field(box,['cores',key,'type'],'Жила '+key,false,options('conductorTypes'));
+   ratings(['limits'],def.limits,'Допустимые характеристики кабеля')
+  }else if(kind==='profiles'){
+   const box=section('Расчётный профиль');field(box,['description'],'Описание');field(box,['frequencyHz'],'Частота, Гц',true)
+  }else if(kind==='sources'){
+   const box=section('Происхождение характеристик');for(const [k,l] of [['reference','Документ / ссылка'],['revision','Редакция'],['locator','Место в документе'],['sha256','SHA-256']])field(box,[k],l)
+  }
+ }
+ libraryFormRefresh.onclick=()=>{refreshLibraryForm();libraryEditControls()};
  function libraryEditControls(){
   const blocked=busy||!view||workspace!=='library'||dirty()||layoutDirty()||networkDirty()||wireDraft!==null;
   const mode=libraryEditMode.value,create=mode==='create';
@@ -396,7 +456,8 @@ export async function main(db,mount){
   libraryEditExisting.disabled=blocked||create||libraryEditDirty;
   libraryEditKey.disabled=blocked||!create;libraryEditText.disabled=blocked||mode==='remove'||!libraryEditKey.value;
   libraryEditApply.disabled=blocked||!libraryEditKey.value||mode!=='remove'&&!libraryEditText.value.trim();
-  libraryEditCancel.disabled=busy||!libraryEditDirty
+  libraryEditCancel.disabled=busy||!libraryEditDirty;
+  libraryFormRefresh.disabled=blocked||mode==='remove';for(const n of libraryForm.querySelectorAll('input,select'))n.disabled=blocked||mode==='remove'
  }
  function resetLibraryEditor(){
   libraryEditDirty=false;
@@ -405,10 +466,11 @@ export async function main(db,mount){
   if(own(group,prev))libraryEditExisting.value=prev;
   const create=libraryEditMode.value==='create',key=create?'':libraryEditExisting.value;
   libraryEditKey.value=key;libraryEditText.value=create?'{}':key?JSON.stringify(group[key],null,2):'';
-  libraryEditControls()
+  refreshLibraryForm();libraryEditControls()
  }
  libraryEditKind.onchange=libraryEditMode.onchange=libraryEditExisting.onchange=()=>{resetLibraryEditor();controls()};
- libraryEditKey.oninput=libraryEditText.oninput=()=>{libraryEditDirty=true;controls()};
+ libraryEditKey.oninput=()=>{libraryEditDirty=true;controls()};
+ libraryEditText.oninput=()=>{libraryEditDirty=true;libraryForm.replaceChildren();controls()};
  libraryEditCancel.onclick=()=>{resetLibraryEditor();controls()};
  libraryEdit.ontoggle=()=>{if(libraryEditDirty&&!libraryEdit.open)libraryEdit.open=true};
  libraryEditApply.onclick=()=>{
