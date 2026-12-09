@@ -201,3 +201,15 @@ function assessProject(p,scenario,choices=new Map(),admittedRows=new Map(),onEvi
  return {profile:electrical.profile,mode:electrical.mode,worlds:results,verdict:verdicts.every(x=>x==='FAIL')?'FAIL':verdicts.every(x=>x==='PASS')?'PASS':'UNKNOWN',completeElectricalAssessment:false,scope:'conditional-physical-ratings'}
 }
 Object.assign(module.exports,{assessProject});
+
+// NATIVE_RESEARCH_ONLY
+// Preserve the full research callback; the browser needs only the items.
+const {inventorySummary}=require('./inventory-witness.cjs');
+function assessProjectNative(p,scenario,choices=new Map(),admittedRows=new Map(),onEvidence=null){
+ let census;
+ return assessProject(p,scenario,choices,admittedRows,onEvidence===null?null:row=>{
+  if(!census)census={...row.inventory,...inventorySummary(row.inventory),basis:'DECLARED_PROJECT',completeAsBuiltAssessment:false,procurementComplete:false};
+  onEvidence({...row,inventory:census})
+ })
+}
+Object.assign(module.exports,{assessProject:assessProjectNative});

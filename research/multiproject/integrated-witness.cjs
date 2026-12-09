@@ -35,7 +35,7 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
   for(const [a,r] of dict(bag(t.bindings))){terminal(a);fields(r,['target','limits']);child(r.target);limit(r.limits,'maxCurrentA')}
   for(const [,r] of dict(bag(t.wires))){fields(r,['ends','type']);const [a,b]=pair(r.ends);child(a);child(b);ep(a,b);get(m.conductorTypes,r.type)}
-  for(const [,r] of dict(bag(t.insulation))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'workingVoltage')}
+  for(const [,r] of dict(bag(t.insulation))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxWorkingVoltageV')}
   for(const [,q] of dict(bag(t.quantities))){
    fields(q,['domain','unit'],['across','through','positive','role',...(electrical?['acCoordinate']:[])]);if(q.domain!=='real')fail('DOMAIN');
    if(q.role==='state'){fields(q,['domain','unit','role']);if(!['degC','s','1','K','V','A','W','1/s','J/K'].includes(q.unit))fail('UNIT')}
