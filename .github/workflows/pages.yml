@@ -57,6 +57,7 @@ jobs:
           node designer/studio5-placement-test.cjs platform
           node designer/studio5-wire-route-test.cjs platform
           node designer/studio5-wire-obstacle-test.cjs platform
+          node designer/studio5-cable-route-test.cjs platform
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
           node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
           cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
@@ -81,6 +82,7 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
