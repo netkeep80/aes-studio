@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4d-A · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4d-B · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -59,17 +59,27 @@ export async function main(db,mount){
  boardLabel.htmlFor=boardSelect.id;boardInfo.setAttribute('role','status');
  const boardSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  boardSvg.id='studio-board-svg';boardSvg.setAttribute('role','img');boardSvg.setAttribute('aria-label','Локальная проекция щита XY');boardSvg.setAttribute('viewBox','0 0 640 460');boardSvg.setAttribute('width','640');boardSvg.style.maxWidth='100%';
- const mountTools=el('fieldset'),mountLegend=el('legend',null,'Размещение на рейке');
- const mountLabel=el('label',null,'Аппарат '),mountSelect=el('select','studio-mount-node'),railLabel=el('label',null,'Целевая рейка '),railSelect=el('select','studio-mount-rail'),offsetLabel=el('label',null,'Смещение вдоль рейки, мкм '),mountOffset=el('input','studio-mount-offset'),mountApply=el('button','studio-mount-apply','Переместить аппарат'),mountInfo=el('p','studio-mount-info');
+ const mountTools=el('fieldset'),mountLegend=el('legend',null,'Размещение оборудования');
+ const mountLabel=el('label',null,'Аппарат '),mountSelect=el('select','studio-mount-node'),railLabel=el('label',null,'Целевая рейка '),railSelect=el('select','studio-mount-rail'),offsetLabel=el('label',null,'Смещение вдоль рейки, мкм '),mountOffset=el('input','studio-mount-offset'),mountApply=el('button','studio-mount-apply','Применить размещение'),mountInfo=el('p','studio-mount-info');
  mountLabel.htmlFor=mountSelect.id;railLabel.htmlFor=railSelect.id;offsetLabel.htmlFor=mountOffset.id;mountOffset.type='number';mountOffset.min='0';mountOffset.step='1';mountInfo.setAttribute('role','status');
  boardSvg.style.touchAction='none';
- mountTools.append(mountLegend,mountLabel,mountSelect,railLabel,railSelect,offsetLabel,mountOffset,mountApply,mountInfo,el('p',null,'Выберите аппарат на рейке или перетащите его вдоль X; это только выбор смещения. Запись — после явного применения и подтверждения. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
+ const mountMode=el('select','studio-mount-mode'),mountNewNode=el('select','studio-mount-new-node'),mountKey=el('input','studio-mount-key'),mountKind=el('select','studio-mount-kind'),mountBoard=el('select','studio-mount-board'),mountOrigin=el('input','studio-mount-origin'),mountRemove=el('button','studio-mount-remove','Снять с монтажа');
+ mountOrigin.placeholder='X, Y, Z';
+ // The shared option/label helpers are initialized below, before assembly.
  const structure=el('details','studio-structure'),structureTitle=el('summary',null,'Корпуса и монтажные рейки');
  const structureForm=el('fieldset'),structureLegend=el('legend',null,'Несущая конструкция');
  const structureMode=el('select','studio-structure-mode'),structureKind=el('select','studio-structure-kind'),structureExisting=el('select','studio-structure-existing'),structureKey=el('input','studio-structure-key'),structureParent=el('select','studio-structure-parent');
  const structureOrigin=el('input','studio-structure-origin'),structureSize=el('input','studio-structure-size'),structureApply=el('button','studio-structure-apply','Применить конструкцию'),structureInfo=el('p','studio-structure-info');
  const labelled=(text,n)=>{const label=el('label',null,text+' ');label.htmlFor=n.id;return label};
  const option=(value,text=value)=>{const n=el('option',null,text);n.value=value;return n};
+ mountMode.append(option('edit','Изменить'),option('create','Первичное размещение'));
+ mountKind.append(option('rail','На рейке'),option('free','Свободное'));
+ const mountExistingRow=el('span'),mountNewRow=el('span'),mountRailRow=el('span'),mountFreeRow=el('span');
+ mountExistingRow.append(mountLabel,mountSelect);
+ mountNewRow.append(labelled('Аппарат без размещения',mountNewNode),mountNewNode,labelled('Ключ размещения',mountKey),mountKey);
+ mountRailRow.append(railLabel,railSelect,offsetLabel,mountOffset);
+ mountFreeRow.append(labelled('Целевой щит',mountBoard),mountBoard,labelled('Начало XYZ, мкм',mountOrigin),mountOrigin);
+ mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
  structureMode.append(option('create','Создать'),option('edit','Редактировать'));
  for(const [k,t] of [['building','Здание'],['room','Помещение'],['board','Щит'],['rail','Рейка']])structureKind.append(option(k,t));
  structureOrigin.placeholder='X, Y, Z';structureSize.placeholder='Ширина, высота, глубина / длина';
@@ -95,7 +105,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],mountNodes=[],mountDrag=null,preferredBoard=null;
+ let boards=[],unplaced=[],mountNodes=[],mountDrag=null,preferredBoard=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
   const p=selected(),kind=structureKind.value,group=structureGroup();
@@ -160,18 +170,43 @@ export async function main(db,mount){
   })
  };
  const activeMount=()=>mountNodes.find(n=>JSON.stringify(n.placementKey)===mountSelect.value);
+ const newMount=()=>unplaced.find(n=>JSON.stringify(n.address.slice(1))===mountNewNode.value);
+ function mountCommand(){
+  const create=mountMode.value==='create',n=create?newMount():activeMount();
+  const key=create?mountKey.value:n?.placementKey;
+  if(!n||!key)return null;
+  let target;
+  if(mountKind.value==='rail'){
+   const offset=mountOffset.valueAsNumber;
+   if(!railSelect.value||!Number.isSafeInteger(offset)||offset<0)return null;
+   target={rail:railSelect.value,startUm:offset}
+  }else{
+   const origin=readStructureVector(mountOrigin.value,3,false);
+   if(!mountBoard.value||!origin)return null;
+   target={place:mountBoard.value,originUm:origin}
+  }
+  return {mode:create?'create':'edit',key,node:n.address.slice(1),target}
+ }
  function mountControls(){
-  const blocked=busy||!selected()||pending()||!physicalView.open;
-  const n=activeMount(),offset=mountOffset.valueAsNumber;
-  mountSelect.disabled=blocked||!mountNodes.length;
-  railSelect.disabled=mountOffset.disabled=blocked||!n;
-  mountApply.disabled=blocked||!n||!railSelect.value||!Number.isSafeInteger(offset)||offset<0
+  const blocked=busy||!selected()||pending()||!physicalView.open||!boards.length;
+  const create=mountMode.value==='create',free=mountKind.value==='free',n=create?newMount():activeMount();
+  mountExistingRow.hidden=create;mountNewRow.hidden=!create;mountRailRow.hidden=free;mountFreeRow.hidden=!free;mountRemove.hidden=create;
+  mountMode.disabled=blocked;mountSelect.disabled=blocked||create||!mountNodes.length;
+  mountNewNode.disabled=blocked||!create||!unplaced.length;mountKey.disabled=blocked||!create;
+  mountKind.disabled=blocked||!n;
+  railSelect.disabled=mountOffset.disabled=blocked||!n||free;
+  mountBoard.disabled=mountOrigin.disabled=blocked||!n||!free;
+  mountApply.disabled=blocked||!mountCommand();mountRemove.disabled=blocked||create||!activeMount()
  }
  function mountChoice(){
-  const n=activeMount();
-  railSelect.value=n?n.rail[1]:'';
-  mountOffset.value=n?String(n.startUm):'';
-  mountInfo.textContent=n?'Выбран '+JSON.stringify(n.address.slice(1))+'; исходная рейка '+JSON.stringify(n.rail[1]):'Выберите аппарат на рейке.';
+  const create=mountMode.value==='create',n=create?newMount():activeMount();
+  if(create)mountKind.value='free';
+  else if(n)mountKind.value=n.rail?'rail':'free';
+  railSelect.value=n?.rail?.[1]??'';
+  mountOffset.value=n?.rail?String(n.startUm):'';
+  mountBoard.value=boardSelect.value;
+  mountOrigin.value=!create&&n&&!n.rail?n.originUm?.join(', ')??'':'';
+  mountInfo.textContent=n?'Выбран '+JSON.stringify(n.address.slice(1))+(create?'; размещение отсутствует':n.rail?'; исходная рейка '+JSON.stringify(n.rail[1]):'; свободное размещение'):'Выберите аппарат.';
   mountControls()
  }
  function cancelMountDrag(){
@@ -181,44 +216,59 @@ export async function main(db,mount){
  }
  function resetMount(b){
   cancelMountDrag();mountNodes=(b?.nodes??[]).filter(n=>Object.hasOwn(n,'placementKey'));
-  mountSelect.replaceChildren(el('option',null,'—'));
-  mountSelect.firstChild.value='';
-  for(const n of mountNodes){const o=el('option',null,JSON.stringify(n.address.slice(1)));o.value=JSON.stringify(n.placementKey);mountSelect.append(o)}
-  railSelect.replaceChildren(el('option',null,'—'));
-  railSelect.firstChild.value='';
-  for(const board of boards)for(const rail of board.rails){const o=el('option',null,JSON.stringify(board.id)+' / '+JSON.stringify(rail.address[1]));o.value=rail.address[1];railSelect.append(o)}
+  mountMode.value='edit';mountKind.value='rail';mountKey.value='';
+  mountSelect.replaceChildren(option('','—'),...mountNodes.map(n=>option(JSON.stringify(n.placementKey),JSON.stringify(n.address.slice(1)))));
+  mountNewNode.replaceChildren(option('','—'),...unplaced.map(n=>option(JSON.stringify(n.address.slice(1)),JSON.stringify(n.address.slice(1))+(n.sizeUm===null?' (размер неизвестен)':''))));
+  railSelect.replaceChildren(option('','—'),...boards.flatMap(board=>board.rails.map(rail=>option(rail.address[1],JSON.stringify(board.id)+' / '+JSON.stringify(rail.address[1])))));
+  mountBoard.replaceChildren(option('','—'),...boards.map(board=>option(board.id)));
   mountChoice()
  }
  function mountScreen(e){
   const pt=boardSvg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
   const matrix=boardSvg.getScreenCTM();if(!matrix)throw Error('BOARD_VIEWPORT');
-  return pt.matrixTransform(matrix.inverse()).x
+  const p=pt.matrixTransform(matrix.inverse());return [p.x,p.y]
  }
  function startMountDrag(e,n,scale,box){
   if(e.button!==0||busy||pending()||!physicalView.open||mountDrag)return;
   e.preventDefault();e.stopPropagation();
-  mountSelect.value=JSON.stringify(n.placementKey);mountChoice();
+  mountMode.value='edit';mountSelect.value=JSON.stringify(n.placementKey);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
-  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.startUm,scale,x:box.x,ghost,head:view.head,project:id,board:boardSelect.value};
+  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
   try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelMountDrag();mountInfo.textContent='Перемещение недоступно: '+String(err.message||err)}
  }
  boardSvg.addEventListener('pointermove',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag;d.ghost.setAttribute('x',d.x+mountScreen(e)-d.start)
+  const d=mountDrag,[x,y]=mountScreen(e);d.ghost.setAttribute('x',d.x+x-d.start[0]);
+  if(d.free)d.ghost.setAttribute('y',d.y+y-d.start[1])
  });
  boardSvg.addEventListener('pointerup',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,offset=Math.round(d.origin+(mountScreen(e)-d.start)/d.scale);cancelMountDrag();
+  const d=mountDrag,[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale;cancelMountDrag();
   if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
-  mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.';mountControls()
+  if(d.free){
+   const origin=[Math.round(d.origin[0]+dx),Math.round(d.origin[1]+dy),d.origin[2]];
+   mountOrigin.value=origin.join(', ');mountInfo.textContent='Выбрано положение '+JSON.stringify(origin)+' мкм; запись не выполнена.'
+  }else{
+   const offset=Math.round(d.origin+dx);mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.'
+  }
+  mountControls()
  });
  for(const event of ['pointercancel','lostpointercapture'])boardSvg.addEventListener(event,e=>{if(mountDrag?.pointerId===e.pointerId)cancelMountDrag()});
- mountSelect.onchange=mountChoice;railSelect.onchange=mountControls;mountOffset.oninput=mountControls;
+ mountMode.onchange=()=>{
+  mountSelect.value=mountNewNode.value='';mountKey.value='';mountChoice()
+ };
+ mountSelect.onchange=mountNewNode.onchange=mountChoice;
+ mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountKey.oninput=mountOrigin.oninput=mountOffset.oninput=mountControls;
  mountApply.onclick=()=>{
   if(mountApply.disabled||busy||pending())return;
-  const n=activeMount(),target=railSelect.value,offset=mountOffset.valueAsNumber,from=boardSelect.value;
-  const to=boards.find(b=>b.rails.some(r=>r.address[1]===target))?.id;
-  return commit(()=>gate.moveRailPlacement(db,view,id,from,n.placementKey,target,offset),null,()=>{if(to!==undefined)boardSelect.value=to})
+  const cmd=mountCommand(),from=boardSelect.value;
+  const to=cmd.target.place??boards.find(b=>b.rails.some(r=>r.address[1]===cmd.target.rail))?.id;
+  return commit(()=>gate.changePlacement(db,view,id,cmd.mode,from,cmd.key,cmd.node,cmd.target),null,()=>{preferredBoard=to??null})
+ };
+ mountRemove.onclick=()=>{
+  if(mountRemove.disabled||busy||pending())return;
+  const n=activeMount(),from=boardSelect.value;
+  return commit(()=>gate.changePlacement(db,view,id,'remove',from,n.placementKey,null,null))
  };
  const vector=v=>v===null?'неизвестно':v.join(' × ')+' мкм';
  function drawPhysical(){
@@ -250,7 +300,7 @@ export async function main(db,mount){
     const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
     const box={x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale};
     const g=svg('g',{'data-board-node':id});g.append(svg('rect',{...box,fill:'#e2e8f0',stroke:x.bounds==='FAIL'?'#b91c1c':'#475569'}),svg('title',{},id));boardSvg.append(g);
-    if(Object.hasOwn(x,'placementKey')){g.style.cursor='ew-resize';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
+    if(Object.hasOwn(x,'placementKey')){g.style.cursor=x.rail?'ew-resize':'move';g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box))}
    }
   }
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
@@ -258,15 +308,15 @@ export async function main(db,mount){
   if(!b.nodes.length)row('Нет аппаратов, размещённых непосредственно в этом щите.');
  }
  function refreshPhysical(){
-  const previous=preferredBoard??boardSelect.value;preferredBoard=null;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  const previous=preferredBoard??boardSelect.value;preferredBoard=null;boards=[];unplaced=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
   refreshStructure();
   if(!physicalView.open){resetMount(null);return}
   try{
-   if(selected())boards=gate.physicalBoards(selected());
+   if(selected())({boards,unplaced}=gate.physicalView(selected()));
    for(const b of boards){const option=el('option',null,b.id);option.value=b.id;boardSelect.append(option)}
    if(boards.some(b=>b.id===previous))boardSelect.value=previous;
    drawPhysical()
-  }catch(e){boards=[];boardSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null)}
+  }catch(e){boards=[];unplaced=[];boardSelect.replaceChildren();boardSelect.disabled=true;boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='Физическая проекция недоступна: '+String(e.message||e);resetMount(null)}
  }
  physicalView.ontoggle=refreshPhysical;boardSelect.onchange=drawPhysical;
  function graphControls(){
