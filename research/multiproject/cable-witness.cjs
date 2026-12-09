@@ -13,26 +13,25 @@ const optional=(v,fn)=>{if(v!==null)fn(v)};
 const pair=x=>{if(!Array.isArray(x)||x.length!==2)fail('PAIR');return x};
 const pkey=(a,b)=>key([a,b].sort()), bag=x=>x===undefined?{}:x, nullable=(o,k)=>own(o,k)?o[k]:null;
 function validate(m,runtime){
- fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
- if(m.format!=='AES/research-b2c-3')fail('FORMAT');
+ const rows=runtime.ratingRows===true;
+ fields(m,['format','name','profiles','moduleTypes','conductorTypes','cableTypes','nodes','connections','separate','cables','conductors','physical','scenarios',...(rows?['sources']:[])]);
  for(const [,t] of dict(m.cableTypes)){
-  fields(t,['cores','currentLimits','insulationLimits']);
+  fields(t,rows?['cores','limits']:['cores','currentLimits','insulationLimits']);
   const es=dict(t.cores);if(!es.length||es.length>64)fail('CORE_COUNT');
   for(const [,c] of es){fields(c,['type']);get(m.conductorTypes,c.type)}
-  if(t.currentLimits!==null){const l=fields(t.currentLimits,['profile','maxCurrentA','when']);get(m.profiles,l.profile);optional(l.maxCurrentA,nn);
+  if(!rows&&t.currentLimits!==null){const l=fields(t.currentLimits,['profile','maxCurrentA','when']);get(m.profiles,l.profile);optional(l.maxCurrentA,nn);
    const w=fields(l.when,['ambientC','installation','maxGroupedCables','maxLoadedCores']);const [a,b]=pair(w.ambientC);if(num(a)>num(b))fail('AMBIENT_RANGE');str(w.installation);posint(w.maxGroupedCables);if(posint(w.maxLoadedCores)>es.length)fail('LOADED_CORES');
   }
-  if(t.insulationLimits!==null){const l=fields(t.insulationLimits,['profile','maxCoreToEarthV','maxCoreToCoreV']);get(m.profiles,l.profile);optional(l.maxCoreToEarthV,nn);optional(l.maxCoreToCoreV,nn)}
+  if(!rows&&t.insulationLimits!==null){const l=fields(t.insulationLimits,['profile','maxCoreToEarthV','maxCoreToCoreV']);get(m.profiles,l.profile);optional(l.maxCoreToEarthV,nn);optional(l.maxCoreToCoreV,nn)}
  }
- const q=clone(m);delete q.cableTypes;q.format='AES/research-b2c-1';
  const types=new Map();let pairCount=0;
  function register(address,t){const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');types.set(key(address),t)}
- for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);q.cables[id]={lengthM:c.lengthM,cores:clone(t.cores),assignments:clone(c.assignments)}}
+ for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);register(['cable',id],t);}
  for(const [k,c] of runtime.internalCables??[])register(JSON.parse(k),get(m.cableTypes,c.type));
  function evidence(v,extra=[]){fields(v,['kind','maxAbsV',...extra]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
-  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableConditions','cableVoltages']);
+  fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],rows?['cableVoltages','conditions','conductorVoltages']:['cableConditions','cableVoltages']);
   const conditions=new Map(),values=new Map();
   for(const [c,v] of dict(bag(s.cableConditions))){get(m.cables,c);fields(v,[],['ambientC','installation','groupedCables']);optional(nullable(v,'ambientC'),num);optional(nullable(v,'installation'),str);optional(nullable(v,'groupedCables'),posint);conditions.set(key(['cable',c]),v)}
   function admitVoltage(c,v){
@@ -45,9 +44,9 @@ function validate(m,runtime){
   for(const [c,v] of dict(runtime.internalVoltages?.has(id)?runtime.internalVoltages.get(id):{})){
    const address=addressSegments(c);if(address[0]!=='internalCable')fail('VOLTAGE_TARGET');admitVoltage(key(address),v)
   }
-  data.set(id,{s,conditions,values});delete q.scenarios[id].cableConditions;delete q.scenarios[id].cableVoltages
+  data.set(id,{s,conditions,values})
  }
- const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),cableTypes:m.cableTypes};const analyze=prepare(q,graphRuntime);return {types,data,analyze}
+ const graphRuntime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),typedCables:true};const analyze=prepare(m,graphRuntime);return {types,data,analyze}
 }
 function prepareCable(m,runtime={}){
  const {types,data,analyze}=validate(m,runtime);
@@ -61,12 +60,12 @@ function prepareCable(m,runtime={}){
   const [kind,...path]=JSON.parse(id),coreKey=k=>key([kind==='cable'?'core':'internalCore',...path,k]);
   const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[coreKey(k)]?.value??null),mA=keys.map(k=>r.currentMa[coreKey(k)]??null);
   const loadedMin=currents.filter(x=>x!==null&&x>0).length,loadedMax=loadedMin+currents.filter(x=>x===null).length;
-  const l=t.currentLimits,env=conditions.get(id)||{},w=l?.when;
+  const l=runtime.ratingRows===true?null:t.currentLimits,env=conditions.get(id)||{},w=l?.when;
   const known=l!==null&&l.profile===s.profile&&w&&env.ambientC!=null&&env.installation!=null&&env.groupedCables!=null;
   const applicable=!!(known&&env.ambientC>=w.ambientC[0]&&env.ambientC<=w.ambientC[1]&&env.installation===w.installation&&env.groupedCables<=w.maxGroupedCables&&loadedMax<=w.maxLoadedCores);
   const max=applicable?l.maxCurrentA:null;
   const current=Object.fromEntries(keys.map((k,i)=>[k,check(currents[i],max,'exact',mA[i])]));
-  const ins=t.insulationLimits,valid=ins!==null&&ins.profile===s.profile,ev=values.get(id);
+  const ins=runtime.ratingRows===true?null:t.insulationLimits,valid=ins!==null&&ins.profile===s.profile,ev=values.get(id);
   function voltage(v,field){return check(v?.maxAbsV??null,valid?ins[field]:null,v?.kind??'exact')}
   const toEarth=Object.fromEntries(keys.map(k=>[k,voltage(ev?.earth.get(k),'maxCoreToEarthV')]));
   const betweenCores=Object.create(null);
@@ -79,7 +78,7 @@ function prepareCable(m,runtime={}){
  return {base:r,cables,internalCables,checked,completeElectricalAssessment:false,scope:'declared-limits-only'}
  }
 }
-function report(m,mode='M1',onEvidence=null,runtime={}){const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
+function report(m,mode='M1',onEvidence=null,runtime={}){if(m.format!=='AES/research-b2c-3')fail('FORMAT');const evaluate=prepareCable(m,runtime);return mode===null?true:evaluate(mode,onEvidence)}
 module.exports={prepareCable,report};
 if(require.main===module)(async()=>{
  const assert=require('node:assert/strict'),db=require('./subject-runtime.cjs'),F=require('./cable-project.json');

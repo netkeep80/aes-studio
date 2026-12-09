@@ -59,23 +59,22 @@ function check(rows,quantity,profile,env,evidence){
 function validate(m,runtime){
  if(!obj(m)||m.format!=='AES/research-b2c-4'||!own(m,'sources'))fail('FORMAT');
  for(const [,s] of entries(m.sources)){fields(s,['kind','reference']);if(s.kind!=='synthetic')fail('SOURCE_KIND');str(s.reference)}
- const q=clone(m);delete q.sources;q.format='AES/research-b2c-3';
- // Project ratings out temporarily; keep all physical observables, topology and input evidence.
+ // The graph uses the source definitions. Rating rows are evaluated here,
+ // not converted to a second project with null scalar limits.
  for(const [id,t] of entries(m.moduleTypes)){
   for(const [group,kind] of [['terminals','terminal'],['fixed','fixed'],['bindings','binding'],['insulation','insulation']])
    for(const [k,r] of entries(bag(t[group]))){
-    if(group==='terminals'&&!own(r,'limits')){q.moduleTypes[id][group][k].limits=null;continue}
-    validateRows(m,r.limits,kind);q.moduleTypes[id][group][k].limits=null
+    if(group==='terminals'&&!own(r,'limits'))continue
+    validateRows(m,r.limits,kind)
    }
  }
- for(const [id,t] of entries(m.conductorTypes)){validateRows(m,t.limits,'conductor');q.conductorTypes[id].limits=null}
- for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);validateRows(m,t.limits,'cable',entries(t.cores).length);delete q.cableTypes[id].limits;q.cableTypes[id].currentLimits=null;q.cableTypes[id].insulationLimits=null}
+ for(const [id,t] of entries(m.conductorTypes)){validateRows(m,t.limits,'conductor')}
+ for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);validateRows(m,t.limits,'cable',entries(t.cores).length)}
  for(const [id,s] of entries(m.scenarios)){
   fields(s,['profile','topologyComplete','injectionsComplete','injectionsMa','voltages'],['cableVoltages','conditions','conductorVoltages']);
-  delete q.scenarios[id].conditions;delete q.scenarios[id].conductorVoltages
  }
- runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m)};
- const evaluate=prepareCable(q,runtime);
+ runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),ratingRows:true};
+ const evaluate=prepareCable(m,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
