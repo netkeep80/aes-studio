@@ -1,0 +1,38 @@
+'use strict';
+const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
+(async()=>{
+ const p=fixture(),root={entry:null,settings:{display:'synthetic'},library:{},projects:{P1:p,Peer:fixture()}},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
+ let head=g.head,calls=0;
+ const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const r=await db.preparePatch(store,head,ops);head=db.commit(store,r.stage);return {head}}};
+ let view=await gate.readView(api),old=db.snapshot(store);
+ await assert.rejects(gate.addNode(api,view,'P1','S','Pin'),/NODE_ID_OCCUPIED/);
+ await assert.rejects(gate.addNode(api,view,'P1','New','Missing'),/MODULE_TYPE_REFERENCE/);
+ await assert.rejects(gate.addNode(api,view,'P1','New','Box'),/INITIAL/);
+ await assert.rejects(gate.addNode(api,view,'P1','New','Changeover'),/INITIAL/);
+ await assert.rejects(gate.removeNode(api,view,'P1','H1'));
+ await assert.rejects(gate.removeNode(api,view,'P1','P'));
+ await assert.rejects(gate.removeNode(api,view,'P1','Q1'));
+ await assert.rejects(gate.removeNode(api,view,'P1',['X','H']),/NODE_REFERENCE/);
+ await assert.rejects(gate.removeConnection(api,view,'P1','Missing'),/CONNECTION_REFERENCE/);
+ assert.equal(calls,0);assert.deepEqual(db.snapshot(store),old);
+ console.log('S6C2-01 no guessed modes, no cascades, invalid identity refusal PASS');
+ const key='__proto__',expected=JSON.parse(JSON.stringify(root));
+ await gate.addNode(api,view,'P1',key,'Pin');expected.projects.P1.nodes=Object.fromEntries([...Object.entries(p.nodes),[key,{type:'Pin'}]]);
+ assert.deepEqual(db.readState(store,head),expected);
+ await assert.rejects(gate.removeConnection(api,view,'P1','E1'),/STALE_PROJECT_VIEW/);assert.equal(calls,1);
+ view=await gate.readView(api);
+ await gate.addConnection(api,view,'P1','New/edge',[['S','p'],[key,'p']]);expected.projects.P1.connections['New/edge']={ends:[['S','p'],[key,'p']]};
+ assert.deepEqual(db.readState(store,head),expected);
+ view=await gate.readView(api);old=db.snapshot(store);
+ await assert.rejects(gate.removeNode(api,view,'P1',key));assert.equal(calls,2);assert.deepEqual(db.snapshot(store),old);
+ console.log('S6C2-02 exact add, own key, stale and connected node refusal PASS');
+ await gate.removeConnection(api,view,'P1','New/edge');delete expected.projects.P1.connections['New/edge'];
+ assert.deepEqual(db.readState(store,head),expected);
+ view=await gate.readView(api);
+ await gate.removeNode(api,view,'P1',key);delete expected.projects.P1.nodes[key];
+ assert.deepEqual(db.readState(store,head),root);assert.equal(calls,4);assert.equal(db.storeInfo(store).count,5);
+ const historical=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(historical,g.head)).status,'complete');assert.deepEqual(db.readState(historical,g.head),root);
+ console.log('S6C2-03 exact deletion without cascades, historical root PASS');
+ console.log('S6-C2 native graph 3/3 PASS')
+})().catch(e=>{console.error(e);process.exitCode=1});

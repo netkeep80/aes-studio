@@ -44,7 +44,7 @@ export function electricalProjection(project){
 }
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C1 · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C2 · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -64,12 +64,20 @@ export async function main(db,mount){
  const connectionLabel=el('label',null,'Идентификатор новой связи '),connectionId=el('input','studio-connection-id');connectionLabel.htmlFor=connectionId.id;
  const graphAdd=el('button','studio-connection-add','Создать электрическую связь'),graphClear=el('button','studio-port-clear','Снять выбор портов'),graphSelection=el('p','studio-port-selection','Порты не выбраны');
  graphSelection.setAttribute('aria-live','polite');scheme.append(schemeTitle,schemeNote,diagramHost,graphSelection,connectionLabel,connectionId,graphAdd,graphClear);
+ const nodeTools=el('fieldset'),nodeLegend=el('legend',null,'Аппараты и связи');
+ const nodeTypeLabel=el('label',null,'Локальный тип '),nodeType=el('select','studio-node-type'),nodeIdLabel=el('label',null,'Ключ аппарата '),nodeId=el('input','studio-node-id');
+ nodeTypeLabel.htmlFor=nodeType.id;nodeIdLabel.htmlFor=nodeId.id;
+ const nodeAdd=el('button','studio-node-add','Добавить аппарат'),nodeRemove=el('button','studio-node-remove','Удалить выбранный аппарат'),nodeSelection=el('p','studio-node-selection','Аппарат не выбран');
+ const edgeLabel=el('label',null,'Электрическая связь '),edgeSelect=el('select','studio-edge-select'),edgeRemove=el('button','studio-edge-remove','Удалить выбранную связь');
+ edgeLabel.htmlFor=edgeSelect.id;nodeSelection.setAttribute('aria-live','polite');
+ nodeTools.append(nodeLegend,nodeTypeLabel,nodeType,nodeIdLabel,nodeId,nodeAdd,nodeSelection,nodeRemove,el('br'),edgeLabel,edgeSelect,edgeRemove,el('p',null,'Удаление не удаляет зависимости автоматически. Аппарат с обязательным начальным состоянием требует составной правки.'));
+ scheme.append(nodeTools);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
  status.setAttribute('role','status');details.append(summary,data);
  mount.replaceChildren(heading,note,label,select,el('br'),nameLabel,name,rename,discard,refresh,actions,scheme,transfer,status,details,editor);
- let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[];
+ let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
  const selected=()=>view&&id!==null&&own(view.projects,id)?view.projects[id]:null;
  const serialized=()=>selected()?JSON.stringify(selected(),null,2):'';
  const nameDirty=()=>!!selected()&&name.value!==selected().name;
@@ -80,6 +88,17 @@ export async function main(db,mount){
  const portKey=a=>JSON.stringify(a);
  function graphControls(){
   const blocked=busy||!selected()||dirty();
+  const p=selected();
+  nodeType.disabled=blocked||!nodeType.options.length;nodeId.disabled=blocked;
+  nodeAdd.disabled=blocked||!nodeId.value.length||!nodeType.options.length;
+  nodeRemove.disabled=blocked||chosenNode===null||!p||!own(p.nodes,chosenNode);
+  edgeSelect.disabled=blocked||!edgeSelect.options.length;edgeRemove.disabled=blocked||!edgeSelect.options.length;
+  nodeSelection.textContent=chosenNode===null?'Аппарат не выбран':'Выбран аппарат '+JSON.stringify(chosenNode);
+  for(const {group,rect,key} of nodeElements){
+   const active=key===chosenNode;group.setAttribute('aria-pressed',String(active));group.setAttribute('aria-disabled',String(blocked));group.setAttribute('tabindex',blocked?'-1':'0');
+   rect.setAttribute('fill',active?'#dcfce7':'#f8fafc');
+  }
+  for(const {line,key} of edgeElements)line.setAttribute('stroke',key===edgeSelect.value?'#15803d':'#2563eb');
   connectionId.disabled=blocked;graphAdd.disabled=blocked||chosen.length!==2||!connectionId.value.length;graphClear.disabled=blocked||!chosen.length;
   graphSelection.textContent=chosen.length?chosen.map(portKey).join(' → '):'Порты не выбраны';
   for(const {group,dot,key} of portElements){
@@ -95,19 +114,32 @@ export async function main(db,mount){
   graphControls()
  }
  function drawDiagram(){
-  chosen=[];portElements=[];connectionId.value='';diagram.replaceChildren();
+  chosen=[];portElements=[];nodeElements=[];edgeElements=[];chosenNode=null;connectionId.value='';nodeId.value='';diagram.replaceChildren();
+  const options=keys=>keys.sort().map(key=>{const o=el('option',null,key);o.value=key;return o});
+  nodeType.replaceChildren(...options(Object.keys(selected()?.moduleTypes||{})));
+  edgeSelect.replaceChildren(...options(Object.keys(selected()?.connections||{})));
   const p=selected(),layout=p?electricalProjection(p):{modules:[],edges:[],width:520,height:120};
   diagram.setAttribute('viewBox','0 0 '+layout.width+' '+layout.height);diagram.setAttribute('width',layout.width);diagram.setAttribute('height',layout.height);
   diagram.append(svg('rect',{width:layout.width,height:layout.height,fill:'#fff'}));
   for(const edge of layout.edges){
    const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':1.5});
-   line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line)
+   line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line);
+   edgeElements.push({line,key:edge.id});
+   const hit=svg('polyline',{points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:'transparent','stroke-width':12,'pointer-events':'stroke','aria-hidden':'true'});
+   hit.addEventListener('click',()=>{if(busy||dirty())return;edgeSelect.value=edge.id;graphControls()});diagram.append(hit)
   }
   for(const m of layout.modules){
    const g=svg('g',{'data-occurrence':portKey(m.address)});
-   g.append(svg('rect',{x:m.x,y:m.y,width:m.width,height:m.height,rx:4,fill:'#f8fafc',stroke:'#64748b'}));
+   const rect=svg('rect',{x:m.x,y:m.y,width:m.width,height:m.height,rx:4,fill:'#f8fafc',stroke:'#64748b'});g.append(rect);
    const label=portKey(m.address)+' · '+m.type+(m.label!==m.address.at(-1)?' · '+m.label:'');
-   const title=svg('text',{x:m.x+9,y:m.y+21,fill:'#1e293b','font-size':14,'font-weight':600},short(label));title.append(svg('title',{},label));g.append(title);
+   const title=svg('text',{x:m.x+9,y:m.y+21,fill:'#1e293b','font-size':14,'font-weight':600},short(label));title.append(svg('title',{},label));
+   if(m.address.length===1){
+    const key=m.address[0],header=svg('g',{role:'button','aria-label':'Аппарат '+JSON.stringify(key),'data-node':key,tabindex:0});
+    header.append(svg('rect',{x:m.x+2,y:m.y+2,width:m.width-4,height:32,fill:'transparent'}),title);
+    const pick=()=>{if(busy||dirty())return;chosenNode=chosenNode===key?null:key;graphControls()};
+    header.addEventListener('click',pick);header.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}});
+    nodeElements.push({group:header,rect,key});g.append(header)
+   }else g.append(title);
    for(const port of m.ports){
     const key=portKey(port.address),group=svg('g',{'data-port':key,role:'button','aria-label':key,tabindex:0});
     const label=JSON.stringify(port.address.at(-1))+(port.mapped?'':' · сопоставление не задано');
@@ -148,7 +180,8 @@ export async function main(db,mount){
   if(dirty()){select.value=id;status.textContent='Сохраните или явно отмените правку проекта';return}
   id=select.value;show();status.textContent='Ревизия: '+view.head
  };
- name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=controls;
+ name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=nodeId.oninput=controls;
+ nodeType.onchange=edgeSelect.onchange=controls;
  discard.onclick=()=>{show();status.textContent='Правка отменена'};
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
@@ -167,6 +200,19 @@ export async function main(db,mount){
   if(graphAdd.disabled)return;
   const key=connectionId.value,ends=chosen.map(a=>a.slice());
   return commit(()=>gate.addConnection(db,view,id,key,ends))
+ };
+ nodeAdd.onclick=()=>{
+  if(nodeAdd.disabled)return;
+  const key=nodeId.value,type=nodeType.value;
+  return commit(()=>gate.addNode(db,view,id,key,type))
+ };
+ nodeRemove.onclick=()=>{
+  if(nodeRemove.disabled)return;
+  const key=chosenNode;return commit(()=>gate.removeNode(db,view,id,key))
+ };
+ edgeRemove.onclick=()=>{
+  if(edgeRemove.disabled)return;
+  const key=edgeSelect.value;return commit(()=>gate.removeConnection(db,view,id,key))
  };
  rename.onclick=()=>{if(nameDirty()&&!rawDirty())return commit(()=>renameProject(db,view,id,name.value))};
  apply.onclick=()=>{if(rawDirty()&&!nameDirty())return commit(()=>gate.replaceText(db,view,id,raw.value))};
