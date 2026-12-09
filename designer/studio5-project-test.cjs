@@ -22,5 +22,21 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  const past=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(past,gen.head)).status,'complete');eq(db.readState(past,gen.head),root);
  await gate.removeProject(api,await view(),'P/2~x');await gate.removeProject(api,await view(),'__proto__');eq(state().projects,{});
  await gate.createProject(api,await view(),'P1','Новый');eq(state().projects.P1,gate.emptyProject('Новый'));eq(db.storeInfo(store).count,8);pass('MPRC-05 history and empty collection recovery');
- eq(n,5);console.log('MPR-C native project operations 5/5 PASS')
+ const source={moduleTypes:{Pin:clone(p.moduleTypes.Pin),PinBox:clone(p.moduleTypes.PinBox)},conductorTypes:clone(p.conductorTypes),cableTypes:clone(p.cableTypes),sources:clone(p.sources),profiles:clone(p.profiles)};
+ source.moduleTypes.Pin.sizeUm=source.moduleTypes.Pin.sizeUm.map(x=>x+1000);
+ gate.admitShared({},source);
+ const old=clone(p),incoming=gate.libraryInstanceCandidate(p,source,'moduleTypes','PinBox','New/~box');
+ const type=incoming.nodes['New/~box'].type;
+ assert.notEqual(type,'PinBox');assert.notEqual(incoming.moduleTypes[type].parts[Object.keys(incoming.moduleTypes[type].parts)[0]].type,'Pin');
+ eq(incoming.moduleTypes.Pin,p.moduleTypes.Pin);eq(incoming.moduleTypes.PinBox,p.moduleTypes.PinBox);eq(p,old);
+ const repeat=gate.libraryInstanceCandidate(incoming,source,'moduleTypes','PinBox','Repeat');eq(repeat.nodes.Repeat.type,type);eq(repeat.moduleTypes,incoming.moduleTypes);
+ const cable=gate.libraryInstanceCandidate(p,source,'cableTypes','DC2','NewCable',null,null);eq(cable.cables.NewCable,{type:'DC2',lengthM:null,assignments:{}});
+ assert.throws(()=>gate.libraryInstanceCandidate(p,source,'moduleTypes','Pin','P'),/INSTANCE_OCCUPIED/);
+ const blankView=await view(),libraryBefore=clone(state().library),beforeLibrary=db.snapshot(store);
+ const includePlan=gate.planLibraryInstance(blankView,'P1','moduleTypes','Pin','NewPin'),stage=await db.preparePatch(store,head,includePlan);db.cancel(stage.stage);eq(db.snapshot(store),beforeLibrary);
+ await gate.includeLibraryInstance(api,blankView,'P1','moduleTypes','Pin','NewPin');
+ eq(state().projects.P1.nodes.NewPin,{type:'Pin'});eq(state().library,libraryBefore);
+ await assert.rejects(gate.includeLibraryInstance(api,blankView,'P1','moduleTypes','Pin','Other'),/STALE_PROJECT_VIEW/);
+ pass('UI-R2 typed library closure, transitive collisions, reuse, atomic cancellation and stale guard');
+ eq(n,6);console.log('MPR-C native project operations 6/6 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

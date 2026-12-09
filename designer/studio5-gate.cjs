@@ -5,6 +5,7 @@ const {validatedPhysical,markingPalette,markingRoles,markingAllowed,automaticMar
 const {clone,dict,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
 const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs');
+const {planDefinitions}=require('../research/multiproject/definition-closure.cjs');
 const network=require('./studio5-network.cjs');
 const {addressKey,addressSegments}=require('../research/multiproject/identity.cjs');
 const pointer=id=>'/projects'+addressKey([id]);
@@ -663,9 +664,9 @@ function admitShared(settings,library){
 async function readView(api){
  const head=await api.getHead(),projects=await api.read('/projects');
  admitCollection(projects);
- admitShared(await api.read('/settings'),await api.read('/library'));
+ const library=await api.read('/library');admitShared(await api.read('/settings'),library);
  if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
- return {head,projects:clone(projects)}
+ return {head,projects:clone(projects),library:clone(library)}
 }
 function planReplacement(view,id,candidate){
  db.assertJson(view.projects);dict(view.projects);
@@ -689,6 +690,43 @@ async function replaceText(api,view,id,raw){
 function emptyProject(name){
  if(typeof name!=='string')fail('PROJECT_NAME');
  return {format:'AES/research-s5-c1b',name,profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},cableTypes:{},sources:{},initial:{}}
+}
+// The only dependency locations are fields of the current row-rated /5 format.
+const libraryKinds=['sources','profiles','conductorTypes','cableTypes','moduleTypes'];
+function libraryReferences(kind,v){
+ const out=[],add=(kind,o,field)=>out.push({kind,o,field}),rows=o=>{
+  for(const [,r] of dict(o.limits??{})){add('profiles',r,'profile');if(r.source!==null)add('sources',r,'source')}
+ };
+ if(kind==='conductorTypes'||kind==='cableTypes')rows(v);
+ if(kind==='cableTypes')for(const [,c] of dict(v.cores))add('conductorTypes',c,'type');
+ if(kind==='moduleTypes'){
+  for(const [,p] of dict(v.parts??{}))add('moduleTypes',p,'type');
+  for(const [,w] of dict(v.wires??{}))add('conductorTypes',w,'type');
+  for(const [,c] of dict(v.internalCables??{}))add('cableTypes',c,'type');
+  for(const g of ['terminals','fixed','bindings','insulation'])for(const [,r] of dict(v[g]??{}))rows(r);
+  for(const [,r] of dict(v.behavior?.contacts??{}))rows(r)
+ }
+ return out
+}
+function libraryInstanceCandidate(project,library,kind,root,key,initial=null,lengthM=null){
+ if(!['moduleTypes','cableTypes'].includes(kind))fail('LIBRARY_KIND');
+ const group=kind==='moduleTypes'?'nodes':'cables';
+ if(typeof key!=='string'||!key.length||own(project[group],key))fail('INSTANCE_OCCUPIED');
+ db.assertJson(library);db.assertJson(initial);
+ if(kind==='cableTypes'&&initial!==null||kind==='moduleTypes'&&lengthM!==null)fail('LIBRARY_INSTANCE_FIELDS');
+ const plan=planDefinitions(project,library,kind,root,{kinds:libraryKinds,blank:()=>emptyProject(''),validate:admitProject,refs:libraryReferences}),p=clone(project);
+ for(const k of libraryKinds)p[k]=Object.fromEntries([...dict(p[k]),...dict(plan.added[k])]);
+ p[group]=Object.fromEntries([...dict(p[group]),[key,kind==='moduleTypes'?{type:plan.root}:{type:plan.root,lengthM,assignments:{}}]]);
+ if(initial!==null)p.initial=Object.fromEntries([...dict(p.initial),[key,clone(initial)]]);
+ admitProject(p);return p
+}
+function planLibraryInstance(view,id,kind,root,key,initial=null,lengthM=null){
+ if(typeof id!=='string'||!own(view.projects,id))fail('PROJECT_REFERENCE');
+ const next=libraryInstanceCandidate(view.projects[id],view.library,kind,root,key,initial,lengthM);
+ return [{op:'test',path:'/library',value:clone(view.library)},...planReplacement(view,id,next)]
+}
+async function includeLibraryInstance(api,view,id,kind,root,key,initial=null,lengthM=null){
+ return submit(api,view.head,planLibraryInstance(view,id,kind,root,key,initial,lengthM))
 }
 function planAddition(view,id,candidate){
  admitCollection(view.projects);
@@ -777,7 +815,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,inventoryView,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,addressKey,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

@@ -171,17 +171,22 @@ export async function main(db,mount){
  detailPanel.replaceChildren();sheet(detailPanel,drawing(detailHost,detailSvg,'studio-detail-canvas'),detailInspect);detailPanel.append(detailList);hint(detailPanel,detailHelp);
  const globalHelp=globalView.children[1],globalBar=el('div');globalBar.className='studio-section-tools';globalBar.append(labelled('Представление',globalMode),globalMode,labelled('Масштаб',globalScale),globalScale);
  globalView.replaceChildren(globalTitle,globalBar,globalCoarse,detailPanel);hint(globalView,globalHelp);
+ const libraryPanel=el('section','studio-library-panel'),libraryKind=el('select','studio-library-kind'),libraryType=el('select','studio-library-type'),libraryKey=el('input','studio-library-key'),libraryInitial=el('textarea','studio-library-initial'),libraryLength=el('input','studio-library-length'),libraryAdd=el('button','studio-library-add','Включить в проект'),libraryDefinition=el('pre','studio-library-definition'),libraryInfo=el('p','studio-library-info'),libraryFields=el('fieldset');
+ libraryKind.append(option('moduleTypes','Аппараты'),option('cableTypes','Кабели'));libraryLength.type='number';libraryLength.min='0';libraryLength.step='any';libraryLength.placeholder='Неизвестна';libraryInitial.rows=5;libraryInitial.placeholder='Для поведенческих аппаратов: объект initial выбранного вхождения';
+ const libraryInitialLabel=labelled('Начальное состояние (JSON, если требуется)',libraryInitial),libraryLengthLabel=labelled('Заявленная длина, м',libraryLength);
+ libraryFields.append(el('legend',null,'Новый экземпляр'),labelled('Группа',libraryKind),libraryKind,labelled('Шаблон',libraryType),libraryType,labelled('Ключ экземпляра',libraryKey),libraryKey,libraryInitialLabel,libraryInitial,libraryLengthLabel,libraryLength,libraryAdd,libraryInfo);
+ libraryPanel.append(el('h2',null,'Библиотека оборудования'),libraryFields,el('h3',null,'Исходное определение'),libraryDefinition);
  const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status');
  inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryStatus,inventoryTable);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
- for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['project','Проекты'],['json','JSON проекта']]){
+ for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['project','Проекты'],['json','JSON проекта']]){
   const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
  }
  const projectPanel=el('section','studio-project-panel'),jsonPanel=el('section','studio-json-panel'),renameRow=el('fieldset','studio-rename-panel');
  renameRow.append(el('legend',null,'Название выбранного проекта'),nameLabel,name,rename);
  projectPanel.append(el('h2',null,'Управление проектом'),renameRow,actions,transfer);
  jsonPanel.append(el('h2',null,'Документ проекта'),details,editor);
- const panels={scheme,physical:physicalView,network:globalView,inventory:inventoryPanel,project:projectPanel,json:jsonPanel};
+ const panels={scheme,physical:physicalView,network:globalView,inventory:inventoryPanel,library:libraryPanel,project:projectPanel,json:jsonPanel};
  let workspace='scheme';
  for(const [key,panel] of Object.entries(panels)){panel.classList.add('studio-panel');panel.hidden=key!==workspace}
  brand.append(menuButton,heading,about);bar.append(refresh,discard);
@@ -207,6 +212,7 @@ export async function main(db,mount){
   if(workspace==='physical')refreshPhysical();
   if(workspace==='network')refreshGlobal();
   if(workspace==='inventory')refreshInventory();
+  if(workspace==='library')refreshLibrary();
   side.classList.remove('expanded');menuButton.setAttribute('aria-expanded','false');
   occurrenceNav.hidden=workspace!=='scheme';refreshBoardNav();controls();work.scrollTop=0;return true
  }
@@ -244,6 +250,35 @@ export async function main(db,mount){
    boardNav.append(button)
   }
  }
+ function libraryControls(){
+  const blocked=busy||!selected()||pending()||workspace!=='library',cable=libraryKind.value==='cableTypes';
+  libraryInitial.hidden=libraryInitialLabel.hidden=cable;libraryLength.hidden=libraryLengthLabel.hidden=!cable;
+  const length=libraryLength.value===''?null:Number(libraryLength.value);
+  libraryKind.disabled=blocked;libraryType.disabled=blocked||!libraryType.options.length;libraryKey.disabled=libraryInitial.disabled=libraryLength.disabled=blocked;
+  libraryAdd.disabled=blocked||!libraryType.value||!libraryKey.value||own(selected()?.[cable?'cables':'nodes']??{},libraryKey.value)||cable&&length!==null&&(!Number.isFinite(length)||length<0)
+ }
+ function libraryChoice(){
+  const group=view?.library?.[libraryKind.value]??{},value=own(group,libraryType.value)?group[libraryType.value]:null;
+  libraryDefinition.textContent=value?JSON.stringify(value,null,2):'Нет шаблонов в общей библиотеке.';
+  libraryControls()
+ }
+ function refreshLibrary(){
+  const previous=libraryType.value,group=view?.library?.[libraryKind.value]??{};
+  libraryType.replaceChildren(...Object.keys(group).sort().map(k=>option(k)));
+  if(own(group,previous))libraryType.value=previous;
+  libraryKey.value='';libraryInitial.value='';libraryLength.value='';
+  libraryInfo.textContent='Включаются необходимые определения. Конфликты ключей разрешаются без изменения существующих экземпляров; каталог не изменяется.';
+  libraryChoice()
+ }
+ libraryKind.onchange=refreshLibrary;libraryType.onchange=libraryChoice;libraryKey.oninput=libraryInitial.oninput=libraryLength.oninput=libraryControls;
+ libraryAdd.onclick=()=>{
+  if(libraryAdd.disabled)return;
+  try{
+   const kind=libraryKind.value,cable=kind==='cableTypes',initial=!cable&&libraryInitial.value.trim()?JSON.parse(libraryInitial.value):null;
+   const length=cable&&libraryLength.value!==''?Number(libraryLength.value):null;
+   return commit(()=>gate.includeLibraryInstance(db,view,id,kind,libraryType.value,libraryKey.value,initial,length))
+  }catch(e){libraryInfo.textContent=String(e.message||e)}
+ };
  function refreshInventory(){
   inventoryTable.replaceChildren();inventoryStatus.textContent='';
   const p=selected();if(!p){inventoryStatus.textContent='Выберите проект';return}
@@ -1138,10 +1173,10 @@ export async function main(db,mount){
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
-  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;for(const b of boardNav.children)b.disabled=busy||pending();graphControls();mountControls();structureControls();routeControls();markingControls();globalControls();wireCreationControls()
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;for(const b of boardNav.children)b.disabled=busy||pending();graphControls();mountControls();structureControls();routeControls();markingControls();globalControls();wireCreationControls();libraryControls()
  }
  function show(){
-  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();refreshGlobal();refreshBoardNav();if(workspace==='inventory')refreshInventory();controls()
+  const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();refreshGlobal();refreshBoardNav();if(workspace==='inventory')refreshInventory();if(workspace==='library')refreshLibrary();controls()
  }
  function render(){
   const keys=Object.keys(view.projects).sort();

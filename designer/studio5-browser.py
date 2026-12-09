@@ -1,5 +1,6 @@
 """S6-A: exercise the exact released host, its sandbox RPC and trusted confirmation."""
 import os
+import json
 import re
 import shutil
 import sys
@@ -38,7 +39,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             page.screenshot(path=str(directory/(name+".png")),animations="disabled")
     expect(frame.locator("#studio-nav-scheme")).to_have_attribute("aria-pressed","true")
     expect(frame.locator("#studio-scheme")).to_be_visible()
-    for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-project-panel","#studio-json-panel"):
+    for panel in ("#studio-physical","#studio-global","#studio-inventory-panel","#studio-library-panel","#studio-project-panel","#studio-json-panel"):
         expect(frame.locator(panel)).to_be_hidden()
     assert frame.locator("#studio-top").evaluate("e => getComputedStyle(e).position") in ("sticky","static")
     assert frame.locator("#studio-shell").evaluate("e => e.scrollWidth <= document.documentElement.clientWidth + 1")
@@ -172,6 +173,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-name")).to_have_value("Принятая правка")
     frame.locator("#studio-project").select_option("P/2~x")
     expect(frame.locator("#studio-name")).to_have_value("Контрольный проект")
+    frame.locator("#studio-project").select_option("P1")
+    frame.locator("#studio-nav-library").click()
+    expect(frame.locator("#studio-library-type")).to_have_value("Pin")
+    expect(frame.locator("#studio-library-definition")).to_contain_text('"terminals"')
+    document=frame.locator("#studio-document")
+    before_library=json.loads(document.text_content())
+    frame.locator("#studio-library-key").fill("Library/Pin")
+    frame.locator("#studio-library-add").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert page.locator("#head").input_value()==current and json.loads(document.text_content())==before_library
+    frame.locator("#studio-library-add").click()
+    page.locator("#tx-confirm").click()
+    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
+    before_library["nodes"]["Library/Pin"]={"type":"Pin"}
+    assert json.loads(document.text_content())==before_library
+    capture("07-library")
+    print("UI-R2 actual library template, cancellation and scoped inclusion PASS")
     assert not errors, errors
     print("S6-A browser /5: list, switch, dirty guard, cancel, commit, save, offline reopen, history PASS")
     browser.close()

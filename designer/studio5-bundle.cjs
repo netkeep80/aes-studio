@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..'),posix=path.posix;
 const ids=['designer/studio5-gate.cjs','designer/studio5-layout.cjs','designer/studio5-network.cjs','designer/ortho.js',...[
  'identity','physical-rating-witness','electrical-witness','spatial-witness','connection-limits-witness','internal-cable-witness',
  'mounting-witness','hybrid-witness','characteristics-witness','cable-witness',
- 'integrated-witness','characteristic-evidence','inventory-witness','hybrid-arithmetic','multipole-witness'
+ 'integrated-witness','characteristic-evidence','inventory-witness','hybrid-arithmetic','definition-closure','multipole-witness'
 ].map(n=>'research/multiproject/'+n+'.cjs')];
 const runtime='research/multiproject/subject-runtime.cjs';
 function bundle(platform,version){
