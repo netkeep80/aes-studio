@@ -43,7 +43,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm()
     initial=head()
     expect(doc).to_contain_text('"DB2"')
-    frame.locator("#studio-physical summary").click()
+    frame.locator("#studio-physical > summary").click()
     boards=frame.locator("#studio-board")
     graph=frame.locator("#studio-board-svg")
     mounts=frame.locator("#studio-mount-node")
@@ -113,7 +113,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch(saved)
     frame.locator("#studio-project").select_option("P1")
     assert head()==final and project()==expected
-    frame.locator("#studio-physical summary").click()
+    frame.locator("#studio-physical > summary").click()
     frame.locator("#studio-board").select_option("DB2")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
     assert not errors,errors

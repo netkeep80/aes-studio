@@ -36,7 +36,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm()
     expect(select).to_have_value("Structure")
     p=project()
-    frame.locator("#studio-physical summary").click()
+    frame.locator("#studio-physical > summary").click()
     frame.locator("#studio-structure summary").click()
     mode=frame.locator("#studio-structure-mode")
     kind=frame.locator("#studio-structure-kind")
@@ -108,7 +108,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-project").select_option("Structure")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical summary").click()
+    frame.locator("#studio-physical > summary").click()
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     assert not errors,errors
     print("S6C4DA-B03 project isolation, offline reopen PASS")

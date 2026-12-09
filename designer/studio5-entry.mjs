@@ -95,7 +95,7 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],mountNodes=[],mountDrag=null;
+ let boards=[],mountNodes=[],mountDrag=null,preferredBoard=null;
  const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
  function structureValues(){
   const p=selected(),kind=structureKind.value,group=structureGroup();
@@ -155,7 +155,7 @@ export async function main(db,mount){
   if(structureApply.disabled||busy||pending())return;
   const cmd=structureCommand();if(!cmd)return;
   return commit(()=>gate.changeStructure(db,view,id,cmd.group,cmd.mode,cmd.key,cmd.value),null,()=>{
-   if(cmd.group==='places'&&cmd.value.kind==='board')boardSelect.value=cmd.key;
+   if(cmd.group==='places'&&cmd.value.kind==='board')preferredBoard=cmd.key;
    structureInfo.textContent='Подтверждена операция: '+JSON.stringify(cmd.key)
   })
  };
@@ -258,7 +258,7 @@ export async function main(db,mount){
   if(!b.nodes.length)row('Нет аппаратов, размещённых непосредственно в этом щите.');
  }
  function refreshPhysical(){
-  const previous=boardSelect.value;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  const previous=preferredBoard??boardSelect.value;preferredBoard=null;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
   refreshStructure();
   if(!physicalView.open){resetMount(null);return}
   try{

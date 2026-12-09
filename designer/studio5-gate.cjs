@@ -94,8 +94,8 @@ function structureCandidate(project,group,mode,key,value){
   if(!Number.isSafeInteger(value.lengthUm)||value.lengthUm<=0||!vector(value.originUm,false))fail('STRUCTURE_VECTOR');
   if(exists&&bag[key].place!==value.place)fail('STRUCTURE_IDENTITY')
  }
- if(exists&&JSON.stringify(bag[key])===JSON.stringify(value))return p;
- ph[group]=Object.fromEntries([...dict(bag).filter(([k])=>k!==key),[key,clone(value)]]);
+ if(exists&&Object.keys(bag[key]).length===Object.keys(value).length&&Object.keys(value).every(k=>own(bag[key],k)&&JSON.stringify(bag[key][k])===JSON.stringify(value[k])))return p;
+ ph[group]=Object.fromEntries(exists?dict(bag).map(([k,v])=>[k,k===key?clone(value):v]):[...dict(bag),[key,clone(value)]]);
  admitProject(p);
  const before=validatedGeometry(engineeringProject(project)),after=validatedGeometry(engineeringProject(p));
  const prior=spatialFailures(before),next=spatialFailures(after);
