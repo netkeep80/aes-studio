@@ -18,7 +18,7 @@ export async function renameProject(db,view,id,name){
 export const {electricalProjection,electricalSegments,slideElectricalSegment}=gate;
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
- const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4c · испытательный носитель, не инженерное заключение');
+ const heading=el('h1',null,'AES Studio '+VERSION),note=el('p',null,'Целевой редактор /5 · S6-C4d-A · испытательный носитель, не инженерное заключение');
  const label=el('label',null,'Проект (имя и идентификатор) '),select=el('select','studio-project');label.htmlFor=select.id;
  const nameLabel=el('label',null,'Название проекта '),name=el('input','studio-name');nameLabel.htmlFor=name.id;
  const rename=el('button','studio-rename','Переименовать'),discard=el('button','studio-discard','Отменить правку'),refresh=el('button','studio-refresh','Обновить список');
@@ -64,7 +64,19 @@ export async function main(db,mount){
  mountLabel.htmlFor=mountSelect.id;railLabel.htmlFor=railSelect.id;offsetLabel.htmlFor=mountOffset.id;mountOffset.type='number';mountOffset.min='0';mountOffset.step='1';mountInfo.setAttribute('role','status');
  boardSvg.style.touchAction='none';
  mountTools.append(mountLegend,mountLabel,mountSelect,railLabel,railSelect,offsetLabel,mountOffset,mountApply,mountInfo,el('p',null,'Выберите аппарат на рейке или перетащите его вдоль X; это только выбор смещения. Запись — после явного применения и подтверждения. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
- physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,mountTools,boardList);
+ const structure=el('details','studio-structure'),structureTitle=el('summary',null,'Корпуса и монтажные рейки');
+ const structureForm=el('fieldset'),structureLegend=el('legend',null,'Несущая конструкция');
+ const structureMode=el('select','studio-structure-mode'),structureKind=el('select','studio-structure-kind'),structureExisting=el('select','studio-structure-existing'),structureKey=el('input','studio-structure-key'),structureParent=el('select','studio-structure-parent');
+ const structureOrigin=el('input','studio-structure-origin'),structureSize=el('input','studio-structure-size'),structureApply=el('button','studio-structure-apply','Применить конструкцию'),structureInfo=el('p','studio-structure-info');
+ const labelled=(text,n)=>{const label=el('label',null,text+' ');label.htmlFor=n.id;return label};
+ const option=(value,text=value)=>{const n=el('option',null,text);n.value=value;return n};
+ structureMode.append(option('create','Создать'),option('edit','Редактировать'));
+ for(const [k,t] of [['building','Здание'],['room','Помещение'],['board','Щит'],['rail','Рейка']])structureKind.append(option(k,t));
+ structureOrigin.placeholder='X, Y, Z';structureSize.placeholder='Ширина, высота, глубина / длина';
+ structureInfo.setAttribute('role','status');
+ structureForm.append(structureLegend,labelled('Операция',structureMode),structureMode,labelled('Вид',structureKind),structureKind,labelled('Существующий объект',structureExisting),structureExisting,el('br'),labelled('Ключ',structureKey),structureKey,labelled('Родитель',structureParent),structureParent,el('br'),labelled('Начало, мкм',structureOrigin),structureOrigin,labelled('Размеры / длина, мкм',structureSize),structureSize,structureApply,structureInfo);
+ structure.append(structureTitle,structureForm,el('p',null,'Три целых числа через запятую, для рейки — одна длина. Ключ и родитель при редактировании сохраняются. Новые известные нарушения геометрии отклоняются; UNKNOWN не является допуском.'));
+ physicalView.append(physicalTitle,boardLabel,boardSelect,boardInfo,boardSvg,mountTools,boardList,structure);
  const status=el('p','studio-status'),details=el('details'),summary=el('summary',null,'Документ выбранного проекта'),data=el('pre','studio-document');
  const editor=el('details'),editorTitle=el('summary',null,'Составная правка JSON'),raw=el('textarea','studio-edit-text'),apply=el('button','studio-apply-json','Проверить и применить JSON');
  raw.rows=16;raw.cols=72;raw.setAttribute('aria-label','JSON выбранного проекта');editor.append(editorTitle,raw,el('br'),apply);
@@ -83,7 +95,70 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
- let boards=[],mountNodes=[],mountDrag=null;
+ let boards=[],mountNodes=[],mountDrag=null,preferredBoard=null;
+ const structureGroup=()=>structureKind.value==='rail'?'rails':'places';
+ function structureValues(){
+  const p=selected(),kind=structureKind.value,group=structureGroup();
+  return Object.entries(p?.physical[group]??{}).filter(([,v])=>group==='rails'||v.kind===kind).sort(([a],[b])=>a<b?-1:a>b?1:0)
+ }
+ function structureParents(){
+  const kind=structureKind.value,expected={room:'building',board:'room',rail:'board'}[kind];
+  return Object.entries(selected()?.physical.places??{}).filter(([,p])=>p.kind===expected).map(([k])=>k).sort()
+ }
+ function readStructureVector(value,count,positive){
+  const parts=value.split(',').map(s=>s.trim());
+  if(parts.length!==count||parts.some(s=>!/^\d+$/.test(s)))return null;
+  const nums=parts.map(Number);return nums.every(n=>Number.isSafeInteger(n)&&(positive?n>0:n>=0))?nums:null
+ }
+ function structureCommand(){
+  const kind=structureKind.value,group=structureGroup(),mode=structureMode.value;
+  const key=mode==='edit'?structureExisting.value:structureKey.value;
+  const size=readStructureVector(structureSize.value,kind==='rail'?1:3,true),origin=kind==='building'?null:readStructureVector(structureOrigin.value,3,false),parent=structureParent.value;
+  if(!key||!size||kind!=='building'&&(!origin||!parent))return null;
+  const value=kind==='rail'?{place:parent,lengthUm:size[0],originUm:origin}:kind==='building'?{kind,sizeUm:size}:{kind,parent,originUm:origin,sizeUm:size};
+  return {group,mode,key,value}
+ }
+ function structureControls(){
+  const blocked=busy||!selected()||pending()||!physicalView.open;
+  const edit=structureMode.value==='edit',kind=structureKind.value;
+  structureMode.disabled=structureKind.disabled=blocked;
+  structureExisting.disabled=blocked||!edit||!structureValues().length;
+  structureKey.disabled=blocked||edit;
+  structureParent.disabled=blocked||edit||kind==='building';
+  structureOrigin.disabled=blocked||kind==='building';
+  structureSize.disabled=blocked;
+  structureApply.disabled=blocked||!structureCommand()
+ }
+ function loadStructureRecord(){
+  const value=structureValues().find(([k])=>k===structureExisting.value)?.[1];
+  if(structureMode.value==='edit'&&value){
+   structureKey.value=structureExisting.value;structureParent.value=value.parent??value.place??'';
+   structureOrigin.value=value.originUm?.join(', ')??'';
+   structureSize.value=structureGroup()==='rails'?String(value.lengthUm):value.sizeUm?.join(', ')??''
+  }else{
+   structureKey.value='';structureOrigin.value='';structureSize.value=''
+  }
+  structureControls()
+ }
+ function refreshStructure(){
+  const existing=structureExisting.value,parent=structureParent.value;
+  structureExisting.replaceChildren(option('','—'),...structureValues().map(([k])=>option(k)));
+  structureParent.replaceChildren(option('','—'),...structureParents().map(k=>option(k)));
+  if(structureValues().some(([k])=>k===existing))structureExisting.value=existing;
+  if(structureParents().includes(parent))structureParent.value=parent;
+  loadStructureRecord()
+ }
+ structureMode.onchange=structureKind.onchange=refreshStructure;
+ structureExisting.onchange=loadStructureRecord;
+ structureKey.oninput=structureParent.onchange=structureOrigin.oninput=structureSize.oninput=structureControls;
+ structureApply.onclick=()=>{
+  if(structureApply.disabled||busy||pending())return;
+  const cmd=structureCommand();if(!cmd)return;
+  return commit(()=>gate.changeStructure(db,view,id,cmd.group,cmd.mode,cmd.key,cmd.value),null,()=>{
+   if(cmd.group==='places'&&cmd.value.kind==='board')preferredBoard=cmd.key;
+   structureInfo.textContent='Подтверждена операция: '+JSON.stringify(cmd.key)
+  })
+ };
  const activeMount=()=>mountNodes.find(n=>JSON.stringify(n.placementKey)===mountSelect.value);
  function mountControls(){
   const blocked=busy||!selected()||pending()||!physicalView.open;
@@ -183,7 +258,8 @@ export async function main(db,mount){
   if(!b.nodes.length)row('Нет аппаратов, размещённых непосредственно в этом щите.');
  }
  function refreshPhysical(){
-  const previous=boardSelect.value;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  const previous=preferredBoard??boardSelect.value;preferredBoard=null;boards=[];boardSelect.replaceChildren();boardSvg.replaceChildren();boardList.replaceChildren();boardInfo.textContent='';
+  refreshStructure();
   if(!physicalView.open){resetMount(null);return}
   try{
    if(selected())boards=gate.physicalBoards(selected());
@@ -365,7 +441,7 @@ export async function main(db,mount){
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
-  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls()
+  importButton.disabled=busy||!view||pending()||!staged||!importId.value.length;cancelImport.disabled=busy||!staged;graphControls();mountControls();structureControls()
  }
  function show(){
   const p=selected();name.value=p?.name??'';data.textContent=serialized();raw.value=serialized();drawDiagram();refreshPhysical();controls()
@@ -393,7 +469,7 @@ export async function main(db,mount){
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
   if(busy)return;
-  busy=true;controls();
+  busy=true;status.textContent='Выполняется операция…';controls();
   try{
    const result=await operation();
    const next=await readProjects(db);

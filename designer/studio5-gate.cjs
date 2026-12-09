@@ -61,6 +61,57 @@ async function moveRailPlacement(api,view,id,boardId,placementKey,targetRail,sta
  }
  return replaceProject(api,view,id,next)
 }
+// Edit the existing S4 carrier, never a parallel CAD document.
+// Known new geometric violations are refused; unrelated old FAILs stay visible.
+function spatialFailures(g){
+ const failures=new Set();
+ for(const group of ['places','rails','nodes','routes'])for(const x of Object.values(g[group]))
+  if(x.bounds==='FAIL')failures.add(JSON.stringify(['bounds',x.address]));
+ for(const [k,v] of Object.entries(g.collisions)){
+  const pair=JSON.parse(k);
+  if(v==='FAIL'&&pair.every(a=>a[0]!=='rail'))failures.add(JSON.stringify(['collision',pair]))
+ }
+ return failures
+}
+function structureCandidate(project,group,mode,key,value){
+ admitProject(project);
+ if(!['places','rails'].includes(group)||!['create','edit'].includes(mode))fail('STRUCTURE_COMMAND');
+ if(typeof key!=='string'||!key.length)fail('STRUCTURE_KEY');
+ const p=clone(project),ph=p.physical,bag=ph[group],exists=own(bag,key);
+ if(mode==='create'&&exists)fail('STRUCTURE_KEY_OCCUPIED');
+ if(mode==='edit'&&!exists)fail('STRUCTURE_REFERENCE');
+ db.assertJson(value);
+ const vector=(v,positive)=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isSafeInteger(n)&&(positive?n>0:n>=0));
+ if(group==='places'){
+  const kind=value?.kind;
+  if(!['building','room','board'].includes(kind))fail('PLACE_KIND');
+  const required=kind==='building'?['kind','sizeUm']:['kind','parent','originUm','sizeUm'];
+  if(dict(value).length!==required.length||required.some(k=>!own(value,k)))fail('STRUCTURE_SHAPE');
+  if(!vector(value.sizeUm,true)||kind!=='building'&&!vector(value.originUm,false))fail('STRUCTURE_VECTOR');
+  if(exists&&(bag[key].kind!==kind||bag[key].parent!==value.parent))fail('STRUCTURE_IDENTITY')
+ }else{
+  if(dict(value).length!==3||!['place','lengthUm','originUm'].every(k=>own(value,k)))fail('STRUCTURE_SHAPE');
+  if(!Number.isSafeInteger(value.lengthUm)||value.lengthUm<=0||!vector(value.originUm,false))fail('STRUCTURE_VECTOR');
+  if(exists&&bag[key].place!==value.place)fail('STRUCTURE_IDENTITY')
+ }
+ if(exists&&Object.keys(bag[key]).length===Object.keys(value).length&&Object.keys(value).every(k=>own(bag[key],k)&&JSON.stringify(bag[key][k])===JSON.stringify(value[k])))return p;
+ ph[group]=Object.fromEntries(exists?dict(bag).map(([k,v])=>[k,k===key?clone(value):v]):[...dict(bag),[key,clone(value)]]);
+ admitProject(p);
+ const before=validatedGeometry(engineeringProject(project)),after=validatedGeometry(engineeringProject(p));
+ const prior=spatialFailures(before),next=spatialFailures(after);
+ const frame=after[group][key];
+ if(frame.bounds==='FAIL')fail('STRUCTURE_BOUNDS');
+ for(const k of next)if(!prior.has(k))fail('STRUCTURE_GEOMETRY '+k);
+ return p
+}
+async function changeStructure(api,view,id,group,mode,key,value){
+ const old=selectedProject(view,id),next=structureCandidate(old,group,mode,key,value);
+ if(JSON.stringify(old)===JSON.stringify(next)){
+  if(await api.getHead()!==view.head)fail('STALE_PROJECT_VIEW');
+  return {head:view.head}
+ }
+ return replaceProject(api,view,id,next)
+}
 async function saveLayout(api,view,id,value){
  const p=selectedProject(view,id);
  db.assertJson(value);
@@ -201,4 +252,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,railMoveCandidate,moveRailPlacement,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
