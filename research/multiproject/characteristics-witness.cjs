@@ -44,7 +44,7 @@ function admitCharacteristics(m,runtime){
  for(const [id,t] of entries(m.conductorTypes)){if(!documented)validateRows(m,t.limits,'conductor')}
  for(const [id,t] of entries(m.cableTypes)){fields(t,['cores','limits']);if(!documented)validateRows(m,t.limits,'cable',entries(t.cores).length)}
  runtime={...runtime,occurrences:runtime.occurrences??occurrenceTypes(m),ratingRows:true};
- const cable=admitCable(m,runtime);
+ const admittedCable=admitCable(m,runtime);
  const targets=new Map(),subjects=new Map(),conductorSubjects=new Set();
  function target(a,kind){const k=key(a);if(targets.has(k))fail('TARGET_COLLISION');targets.set(k,kind);return k}
  function subject(a,rows,qs,condition,origin){const k=key(a);if(subjects.has(k))fail('SUBJECT_COLLISION');subjects.set(k,{rows:documented?{}:rows,qs,condition,origin});if(subjects.size>65536)fail('PROFILE_LIMIT')}
@@ -89,7 +89,7 @@ function admitCharacteristics(m,runtime){
   }
   data.set(id,{s,conditions,voltages})
  }
- return {cable,subjects,data}
+ return {cable:admittedCable,subjects,data}
 }
 module.exports={admitCharacteristics,validateRows,supportsQuantity};
 // NATIVE_RESEARCH_ONLY
