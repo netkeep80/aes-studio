@@ -55,7 +55,7 @@ function wireBoardView(p,g,board){
  for(const id of Object.keys(p.conductors).sort()){
   const w=p.conductors[id],route=own(stored,id)?stored[id]:null;
   if(own(w,'core'))continue;
-  if(route?.frame===board)routes.push({id,pointsMm:clone(route.pointsMm),...g.routes[JSON.stringify(['external',id])]});
+  if(route?.frame===board)routes.push({id,pointsMm:clone(route.pointsMm),...g.routes[JSON.stringify(['external',id])],obstacles:wireObstacleVerdict(g,board,route.pointsMm)});
   if((!route||route.frame===board)&&w.ends.every(a=>terminalInBoard(g,a,board)))
    wireChoices.push({id,ends:clone(w.ends),pointsMm:route?clone(route.pointsMm):null})
  }
@@ -74,20 +74,115 @@ function routePolyline(points){
  if(!Array.isArray(points)||points.length<2||points.some(v=>!Array.isArray(v)||v.length!==3||v.some(x=>!Number.isSafeInteger(x)||x<0)))fail('ROUTE_POINTS');
  for(let i=1;i<points.length;i++)if(points[i].filter((x,j)=>x!==points[i-1][j]).length!==1)fail('ROUTE_ORTHOGONAL')
 }
+// Exact open-volume intersection. Touching a face is permitted in this
+// zero-clearance research profile, including at a terminal of the apparatus.
+function wireObstacles(g,board){
+ const boxes=[];let unknown=0;
+ for(const n of Object.values(g.nodes)){
+  if(JSON.stringify(n.parent)!==JSON.stringify(['place',board]))continue;
+  if(n.originUm===null||n.sizeUm===null){unknown++;continue}
+  const lo=n.originUm.map(BigInt),hi=n.sizeUm.map((x,i)=>lo[i]+BigInt(x));
+  boxes.push({lo,hi})
+ }
+ return {boxes,unknown}
+}
+const mmUm=p=>p.map(x=>BigInt(x)*1000n);
+function segmentBlocked(a,b,boxes){
+ const axis=a.findIndex((x,i)=>x!==b[i]);
+ if(axis<0)return boxes.some(({lo,hi})=>a.every((v,i)=>lo[i]<v&&v<hi[i]));
+ const min=a[axis]<b[axis]?a[axis]:b[axis],max=a[axis]>b[axis]?a[axis]:b[axis];
+ return boxes.some(({lo,hi})=>a.every((v,i)=>i===axis?min<hi[i]&&max>lo[i]:lo[i]<v&&v<hi[i]))
+}
+function obstacleVerdict(points,obstacles){
+ let uncertain=obstacles.unknown>0;
+ for(let i=1;i<points.length;i++){
+  const a=mmUm(points[i-1]),b=mmUm(points[i]);
+  if(a.filter((x,j)=>x!==b[j]).length>1){uncertain=true;continue}
+  if(segmentBlocked(a,b,obstacles.boxes))return 'FAIL'
+ }
+ return uncertain?'UNKNOWN':'PASS'
+}
+function wireObstacleVerdict(g,board,points){return obstacleVerdict(points,wireObstacles(g,board))}
+function requireWireClear(g,board,points){if(wireObstacleVerdict(g,board,points)==='FAIL')fail('ROUTE_OBSTACLE')}
+// Search a bounded Cartesian graph, not the full millimetre lattice. Each
+// edge is checked in exact micrometres; weights and sums are BigInt.
+function searchWirePath(ends,sizeUm,obstacles,limit=30000){
+ if(sizeUm===null)fail('ROUTE_COORDINATES_UNKNOWN');
+ const size=sizeUm.map(BigInt),floor=x=>x>=0n?x/1000n:(x-999n)/1000n;
+ const axes=size.map((s,i)=>{
+  const max=floor(s),v=new Set([0n,max,...ends.map(p=>BigInt(p[i]))]);
+  for(const {lo,hi} of obstacles.boxes)for(const x of [lo[i],hi[i]]){v.add(floor(x));v.add(-floor(-x))}
+  return [...v].filter(x=>x>=0n&&x<=max).sort((a,b)=>a<b?-1:a>b?1:0).map(Number)
+ });
+ if(ends.some(p=>p.some((x,i)=>!axes[i].includes(x))))fail('ROUTE_NO_PATH');
+ const dims=axes.map(a=>a.length),count=dims.reduce((a,b)=>a*b,1);
+ if(count>limit||count*Math.max(1,obstacles.boxes.length)>2000000)fail('ROUTE_SEARCH_LIMIT');
+ const index=q=>(q[0]*dims[1]+q[1])*dims[2]+q[2],indices=id=>[Math.floor(id/(dims[1]*dims[2])),Math.floor(id/dims[2])%dims[1],id%dims[2]];
+ const point=q=>q.map((v,i)=>axes[i][v]),from=index(ends[0].map((v,i)=>axes[i].indexOf(v))),to=index(ends[1].map((v,i)=>axes[i].indexOf(v)));
+ if(from===to||ends.some(p=>segmentBlocked(mmUm(p),mmUm(p),obstacles.boxes)))fail('ROUTE_NO_PATH');
+ const dist=new Map([[from,0n]]),prev=new Map(),heap=[];
+ const less=(a,b)=>a.d<b.d||a.d===b.d&&a.id<b.id;
+ function push(v){let i=heap.length;heap.push(v);while(i){const p=(i-1)>>1;if(!less(v,heap[p]))break;heap[i]=heap[p];i=p}heap[i]=v}
+ function pop(){const v=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&less(heap[j+1],heap[j]))j++;if(!less(heap[j],last))break;heap[i]=heap[j];i=j}heap[i]=last}return v}
+ push({id:from,d:0n});
+ while(heap.length){
+  const cur=pop();if(cur.d!==dist.get(cur.id))continue;if(cur.id===to)break;
+  const q=indices(cur.id),a=point(q);
+  for(let axis=0;axis<3;axis++)for(const step of [-1,1]){
+   const k=q[axis]+step;if(k<0||k>=dims[axis])continue;
+   const next=q.slice();next[axis]=k;const id=index(next),b=point(next);
+   if(segmentBlocked(mmUm(a),mmUm(b),obstacles.boxes))continue;
+   const d=cur.d+BigInt(Math.abs(b[axis]-a[axis]));
+   if(!dist.has(id)||d<dist.get(id)){dist.set(id,d);prev.set(id,cur.id);push({id,d})}
+  }
+ }
+ if(!dist.has(to))fail('ROUTE_NO_PATH');
+ const path=[];for(let i=to;;i=prev.get(i)){path.push(point(indices(i)));if(i===from)break}path.reverse();
+ const out=[];
+ for(const p of path){
+  if(out.length>=2){const a=out.at(-2),b=out.at(-1),axis=a.findIndex((x,i)=>x!==b[i]);
+   if(axis>=0&&p.every((x,i)=>i===axis||x===b[i])&&(b[axis]-a[axis])*(p[axis]-b[axis])>0){out[out.length-1]=p;continue}}
+  out.push(p)
+ }
+ return out
+}
+function wireSegments(points){
+ routePolyline(points);
+ const segments=[];
+ for(let i=1;i<points.length-2;i++){
+  const a=points[i],b=points[i+1],axis=a.findIndex((v,j)=>v!==b[j]);
+  if(axis>1)continue;
+  const shift=1-axis;
+  if(points[i-1].every((v,j)=>j===shift||v===a[j])&&points[i+2].every((v,j)=>j===shift||v===b[j]))
+   segments.push({index:i,axis,shift})
+ }
+ return segments
+}
+function slideWireSegment(points,index,delta){
+ const s=wireSegments(points).find(x=>x.index===index);
+ if(!s||!Number.isSafeInteger(delta))fail('ROUTE_SEGMENT');
+ const result=clone(points);
+ for(const i of [index,index+1]){
+  const n=BigInt(result[i][s.shift])+BigInt(delta);
+  if(n<0n||n>BigInt(Number.MAX_SAFE_INTEGER))fail('ROUTE_SEGMENT');
+  result[i][s.shift]=Number(n)
+ }
+ routePolyline(result);return result
+}
 function wireRouteCandidate(project,board,id,points){
- const {routes}=wireContext(project,board,id);
+ const {g,routes}=wireContext(project,board,id);
  db.assertJson(points);routePolyline(points);
  const p=clone(project),value={frame:board,pointsMm:clone(points)};
  if(own(routes,id)&&JSON.stringify(routes[id].pointsMm)===JSON.stringify(points)){
   const verdict=validatedGeometry(engineeringProject(project)).routes[JSON.stringify(['external',id])];
   if(verdict.bounds!=='PASS'||verdict.endpoints!=='PASS')fail('ROUTE_DIAGNOSTIC '+verdict.bounds+'/'+verdict.endpoints);
-  return p
+  requireWireClear(g,board,points);return p
  }
  p.physical.conductorRoutes=Object.fromEntries(own(routes,id)?dict(routes).map(([k,v])=>[k,k===id?value:clone(v)]):[...dict(routes).map(([k,v])=>[k,clone(v)]),[id,value]]);
  admitProject(p);
  const d=validatedGeometry(engineeringProject(p)).routes[JSON.stringify(['external',id])];
  if(d.bounds!=='PASS'||d.endpoints!=='PASS')fail('ROUTE_DIAGNOSTIC '+d.bounds+'/'+d.endpoints);
- return p
+ requireWireClear(g,board,points);return p
 }
 function autoWireRoute(project,board,id){
  const {g,w}=wireContext(project,board,id),origin=g.places[board].worldUm;
@@ -103,8 +198,10 @@ function autoWireRoute(project,board,id){
  });
  const points=[ends[0].slice()],q=ends[0].slice();
  for(let i=0;i<3;i++)if(q[i]!==ends[1][i]){q[i]=ends[1][i];points.push(q.slice())}
- wireRouteCandidate(project,board,id,points);
- return points
+ const obstacles=wireObstacles(g,board);
+ const candidate=obstacleVerdict(points,obstacles)==='FAIL'?searchWirePath(ends,g.places[board].sizeUm,obstacles):points;
+ wireRouteCandidate(project,board,id,candidate);
+ return candidate
 }
 async function changeWireRoute(api,view,id,board,wire,points){
  const old=selectedProject(view,id),next=wireRouteCandidate(old,board,wire,points);
@@ -382,4 +479,4 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,engineeringProject,physicalBoards,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,railMoveCandidate,moveRailPlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
