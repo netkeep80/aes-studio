@@ -92,7 +92,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  });
  test('S5C1B-05 AC cable metadata and no DC cross-application',()=>{
   const p=mut(ac,q=>{q.cableTypes.C={cores:{p:{type:'Cu4'},spare:{type:'Cu4'}},limits:{I:limit(9,'ac',{installation:'tray',maxLoadedCores:2}),U:limit(50,'ac',{},'voltageToEarth'),V:limit(100,'ac',{},'voltageBetweenCores')}};
-   q.cables.C={type:'C',lengthM:12};delete q.conductors.S.type;q.conductors.S.core=['C','p'];
+   q.cables.C={type:'C',lengthM:12,assignments:{p:{ends:q.conductors.S.ends}}};delete q.conductors.S;
    q.scenarios.AC.conditions={'/cable/C':{installation:'tray'}};
    q.scenarios.AC.cableVoltages={C:{toEarth:{p:{kind:'exact',maxAbsV:55,basis:'AC_RMS'}},betweenCores:{'/p/spare':{kind:'upperBound',maxAbsV:90,basis:'AC_RMS'}}}}
   });

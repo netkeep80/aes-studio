@@ -90,9 +90,9 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const p=decorate(three());for(const x of Object.values(p.conductors))x.lengthM=1;
   const q=request([['S','A'],['S','N']],[['L','A'],['L','N']],[['external','A']],[['external','N']],10);
   const x=one(p,'T',q,model('three',[2,1]));eq(x.drop.differenceV,[r(8),r(1)]);eq(x.drop.differenceEvidence.square,r(57));assert.equal(x.drop.phasorBudget,'PASS');
-  const c=mut(d,p=>{p.cableTypes.C={cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}};p.cables.C={type:'C',lengthM:20};for(const [id,core] of [['P','p'],['N','n']]){delete p.conductors[id].type;delete p.conductors[id].lengthM;p.conductors[id].core=['C',core]}});
+  const c=mut(d,p=>{p.cableTypes.C={cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}};p.cables.C={type:'C',lengthM:20,assignments:{}};for(const [id,core] of [['P','p'],['N','n']]){p.cables.C.assignments[core]={ends:p.conductors[id].ends};delete p.conductors[id]}});
   const cq=mut(req,q=>{q.outgoing=[['core','C','p']];q.returning=[['core','C','n']];q.budgetV=4});const y=one(c,'D',cq,m);
-  eq(y.drop.differenceV,[r(4),r(0)]);assert.equal(y.paths.returning[0].lengthM,20);eq(y.paths.outgoing[0].relation,['external','P'])
+  eq(y.drop.differenceV,[r(4),r(0)]);assert.equal(y.paths.returning[0].lengthM,20);eq(y.paths.outgoing[0].relation,['core','C','p'])
  });
  test('S5C2B1-06 strict impedance hypotheses',()=>{
   bad(()=>one(d,'D',req,model('dc-test',[-1,0])),/NEGATIVE_RESISTANCE/);

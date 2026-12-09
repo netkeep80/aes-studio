@@ -32,17 +32,17 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('S2-01',()=>{assert.equal(run(blank(),null),true);assert.equal(run(p).relations.E1.verdict,'UNKNOWN');assert.deepEqual(run(p).relations.E1.wires,[]);assert.deepEqual(root().projects,{P2:F})});
  const created=await commit([{op:'add',path:ptr,value:p}]);
  test('S2-02',()=>{assert.deepEqual(value(),p);assert.deepEqual(root().projects.P2,F);assert.deepEqual(root().library,library)});
- const w={core:['C1','p'],ends:[['K1','t'],['H1','t']]},c={type:'DC2',lengthM:12};
+ const w={ends:[['K1','t'],['H1','t']]},c={type:'DC2',lengthM:12,assignments:{p:w}};
  const physical={places:{B:{kind:'building'}},rails:{},placements:{},cableRoutes:{C1:{frame:'B',pointsMm:[[0,0,0],[3000,0,0],[3000,4000,0]]}}};
  const scenario={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/K1/t':16000,'/H1/t':-16000},voltages:{},conditions:{'/cable/C1':{ambientC:30,installation:'tray',groupedCables:1}}};
- const wired=await commit([{op:'add',path:ptr+'/cables/C1',value:c},{op:'add',path:ptr+'/conductors/W1',value:w},{op:'replace',path:ptr+'/physical',value:physical},{op:'replace',path:ptr+'/scenarios/M1',value:scenario}]);
- test('S2-03',()=>{const r=run(value());assert.deepEqual(r.relations.E1.wires,[['external','W1']]);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.reverse[ref('external','W1')],['E1']);assert.equal(r.checks[ref('core','C1','p')].current.value,16);assert.equal(r.checks[ref('core','C1','n')].current.verdict,'UNKNOWN');assert.equal(r.lengths.C1,7);assert.equal(value().cables.C1.lengthM,12)});
+ const wired=await commit([{op:'add',path:ptr+'/cables/C1',value:c},{op:'replace',path:ptr+'/physical',value:physical},{op:'replace',path:ptr+'/scenarios/M1',value:scenario}]);
+ test('S2-03',()=>{const r=run(value());assert.deepEqual(r.relations.E1.wires,[['core','C1','p']]);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.reverse[ref('core','C1','p')],['E1']);assert.equal(r.checks[ref('core','C1','p')].current.value,16);assert.equal(r.checks[ref('core','C1','n')].current.verdict,'UNKNOWN');assert.equal(r.lengths.C1,7);assert.equal(value().cables.C1.lengthM,12)});
  await commit([{op:'replace',path:ptr+'/nodes/K1/label',value:'Новое имя'},{op:'add',path:ptr+'/nodes/K2',value:{type:'T'}}]);
- test('S2-04',()=>{assert.equal(db.readState(s,h,ptr+'/nodes/K1').label,'Новое имя');assert.deepEqual(value().connections.E1,p.connections.E1);assert.deepEqual(value().conductors.W1,w);assert.deepEqual(run(value()).relations.E1.wires,[['external','W1']])});
+ test('S2-04',()=>{assert.equal(db.readState(s,h,ptr+'/nodes/K1').label,'Новое имя');assert.deepEqual(value().connections.E1,p.connections.E1);assert.deepEqual(value().cables.C1.assignments.p,w);assert.deepEqual(run(value()).relations.E1.wires,[['core','C1','p']])});
  await commit([{op:'replace',path:ptr+'/physical/cableRoutes/C1/pointsMm',value:[[0,0,0],[1000,0,0]]}]);
- test('S2-05',()=>{const r=run(value());assert.equal(r.lengths.C1,1);assert.equal(value().cables.C1.lengthM,12);assert.deepEqual(value().connections,p.connections);assert.deepEqual(value().conductors.W1,w);assert.equal(r.checks[ref('core','C1','p')].current.value,16)});
- await reject([{op:'add',path:ptr+'/conductors/W2',value:w}],/CORE_COLLISION/);
- test('S2-06',()=>{assert.equal(Object.hasOwn(value().conductors,'W2'),false);const x=clone(value());x.conductors.W2={core:['C1','n'],ends:clone(w.ends)};assert.equal(run(x,null),true);assert.deepEqual(run(x).relations.E1.wires,[['external','W1'],['external','W2']])});
+ test('S2-05',()=>{const r=run(value());assert.equal(r.lengths.C1,1);assert.equal(value().cables.C1.lengthM,12);assert.deepEqual(value().connections,p.connections);assert.deepEqual(value().cables.C1.assignments.p,w);assert.equal(r.checks[ref('core','C1','p')].current.value,16)});
+ await reject([{op:'add',path:ptr+'/conductors/W2',value:{core:['C1','p'],ends:w.ends}}],/SHAPE/);
+ test('S2-06',()=>{assert.equal(Object.hasOwn(value().cables.C1.assignments,'n'),false);const x=clone(value());x.cables.C1.assignments.n={ends:clone(w.ends)};assert.equal(run(x,null),true);assert.deepEqual(run(x).relations.E1.wires,[['core','C1','n'],['core','C1','p']])});
  await reject([{op:'replace',path:ptr+'/nodes/K1/label',value:'Не сохранять'},{op:'add',path:ptr+'/connections/Bad',value:{ends:[['K1','p'],['Missing','p']]}}],/SCOPE/);
  await reject([{op:'remove',path:ptr+'/nodes/K1'}],/SCOPE/);
  test('S2-07',()=>{assert.equal(value().nodes.K1.label,'Новое имя');assert.equal(Object.hasOwn(value().connections,'Bad'),false);assert.equal(run(value()).relations.E1.verdict,'PASS')});
@@ -65,7 +65,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  await reject([{op:'add',path:ptr+'/scenarios/Second',value:second}],/CONDITION_TARGET/);
  test('S2-12',()=>{assert.deepEqual(value(),original)});
  // Intermediate dangling references allowed inside a compound command, final state must be valid.
- await commit([{op:'remove',path:ptr+'/nodes/K1'},{op:'remove',path:ptr+'/connections/E1'},{op:'remove',path:ptr+'/conductors/W1'},{op:'remove',path:ptr+'/scenarios/M1/injectionsMa/~1K1~1t'},{op:'replace',path:ptr+'/scenarios/M1/injectionsComplete',value:false}]);
+ await commit([{op:'remove',path:ptr+'/nodes/K1'},{op:'remove',path:ptr+'/connections/E1'},{op:'remove',path:ptr+'/cables/C1/assignments/p'},{op:'remove',path:ptr+'/scenarios/M1/injectionsMa/~1K1~1t'},{op:'replace',path:ptr+'/scenarios/M1/injectionsComplete',value:false}]);
  test('S2-13',()=>{assert.equal(run(value(),null),true);assert.deepEqual(value().connections,{});assert.deepEqual(value().conductors,{});assert.deepEqual(root().projects.P3.nodes.K1.label,'Копия')});
  const currentBeforeDelete=root(),del=[{op:'test',path:'',value:currentBeforeDelete},{op:'remove',path:ptr}],oldSnap=db.snapshot(s),oldRev=db.revision(s),cancel=await db.preparePatch(s,h,del,{timestamp:stamp});db.cancel(cancel.stage);
  test('S2-14',()=>{assert.deepEqual(db.snapshot(s),oldSnap);assert.equal(db.revision(s),oldRev);assert.deepEqual(root(),currentBeforeDelete)});
@@ -73,7 +73,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  assert.equal((await db.openDatabase(replay,created)).status,'complete');
  test('S2-15',()=>{assert.deepEqual(db.readState(replay,created,ptr),p);assert.equal(run(db.readState(replay,created,ptr)).relations.E1.verdict,'UNKNOWN')});
  assert.equal((await db.openDatabase(replay,wired)).status,'complete');
- test('S2-16',()=>{const v=db.readState(replay,wired,ptr);assert.equal(run(v).relations.E1.verdict,'PASS');assert.deepEqual(v.conductors.W1,w)});
+ test('S2-16',()=>{const v=db.readState(replay,wired,ptr);assert.equal(run(v).relations.E1.verdict,'PASS');assert.deepEqual(v.cables.C1.assignments.p,w)});
  assert.equal((await db.openDatabase(replay,last)).status,'complete');
  test('S2-17',()=>{const x=db.readState(replay,last,'');assert.equal(Object.hasOwn(x.projects,'P1'),false);assert.deepEqual(x.projects.P2,F);assert.deepEqual(x.projects.P3,currentBeforeDelete.projects.P3);assert.deepEqual(x.library,library);assert.deepEqual(x.settings,settings)});
  // R2 reproductions E01–E04. Expected arithmetic is independent of the analyzer.
@@ -98,7 +98,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   }
   for(const [ma,want] of [[999,'PASS'],[1000,'PASS'],[1001,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],1)),'w').verdict,want);
   for(const [ma,max,want] of [[300,.3,'FAIL'],[100,.1,'PASS'],[0,0,'PASS'],[1,0,'FAIL']])assert.equal(edge(run(graph(['a','b'],[['w','a','b']],[ma,-ma],max)),'w').verdict,want);
-  const x=graph(['a','b'],[['w','a','b']],[n,-n],limit);x.cableTypes={DC2:clone(F.cableTypes.DC2)};x.cableTypes.DC2.limits.I1.max=limit;x.cables={C:{type:'DC2',lengthM:null}};delete x.conductors.w.type;x.conductors.w.core=['C','p'];x.scenarios.M1.conditions={'/cable/C':{ambientC:30,installation:'tray',groupedCables:1}};
+  const x=graph(['a','b'],[['w','a','b']],[n,-n],limit);x.cableTypes={DC2:clone(F.cableTypes.DC2)};x.cableTypes.DC2.limits.I1.max=limit;x.cables={C:{type:'DC2',lengthM:null,assignments:{p:{ends:x.conductors.w.ends}}}};delete x.conductors.w;x.scenarios.M1.conditions={'/cable/C':{ambientC:30,installation:'tray',groupedCables:1}};
   const r=run(db.parseJson(key(x)));for(const k of ['core','cableCore']){const c=r.checks[ref(k,'C','p')].current;assert.equal(c.valueMa,String(n));assert.equal(c.verdict,'FAIL')}
  });
  const perms=a=>a.length===0?[[]]:a.flatMap((v,i)=>perms(a.filter((_,j)=>i!==j)).map(p=>[v,...p]));

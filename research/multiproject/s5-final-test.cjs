@@ -75,21 +75,21 @@ let count=0;function test(id,fn){fn();count++;console.log(id+' PASS')}
  test('S5FINAL-02 nested inventory and distinct cable/core rating subjects',()=>{
   const q=decorate(clone(F)),choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]),w=census(q,'M2',choices)[0],inv=w.inventory;
   eq(inv.totals.nodes.count,28);eq(inv.totals.cables.count,5);eq(inv.totals.cores.count,12);eq(inv.totals.wires.count,5);
-  eq(inv.cables[key(['cable','C0'])].cores.p.relation,['external','WP0']);assert.equal(inv.wires[key(['external','WP0'])],undefined);
+  eq(inv.cables[key(['cable','C0'])].cores.p.relation,['core','C0','p']);assert.equal(inv.wires[key(['external','WP0'])],undefined);
   eq(current(w,['core','C0','p']).evidence.square,r(1024));eq(current(w,['core','C0','p']).verdict,'PASS');eq(current(w,['cableCore','C0','p']).verdict,'FAIL');
   eq(current(w,['internalCore','X','H','C','p']).evidence.square,r(1024));eq(current(w,['internalCableCore','X','H','C','p']).verdict,'FAIL');
   eq(current(w,['internalCore','X','H','C','s']).evidence.square,null);eq(inv.cables[key(['internalCable','X','H','C'])].cores.s.assignment,'FREE')
  });
  const cable=mut(p,q=>{
-  q.cableTypes.C={cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}};q.cables.C={type:'C',lengthM:1};
-  for(const [id,k] of [['S','p'],['SN','n']]){delete q.conductors[id].type;delete q.conductors[id].lengthM;q.conductors[id].core=['C',k];delete q.scenarios.D.conductorVoltages['/external/'+id]}
+  q.cableTypes.C={cores:{p:{type:'Cu4'},n:{type:'Cu4'}},limits:{}};q.cables.C={type:'C',lengthM:1,assignments:{}};
+  for(const [id,k] of [['S','p'],['SN','n']]){q.cables.C.assignments[k]={ends:q.conductors[id].ends};delete q.conductors[id];delete q.scenarios.D.conductorVoltages['/external/'+id]}
   q.physical.cableRoutes.C={frame:'B',pointsMm:[[0,0,0],[1000,0,0]]}
  });
  const cq=mut(request,q=>{q.paths.A[0]=['core','C','p'];q.paths.N[0]=['core','C','n']});
  test('S5FINAL-03 one cable length two electrical contributions',()=>{
   const w=census(cable)[0],x=w.inventory;eq(x.totals.cables.totalLengthM,r(1));eq(x.totals.wires.totalLengthM,r(2));eq(x.totals.cores,{count:2,assigned:2,incomplete:0,free:0});
   eq(one(cable,cq).drop.differenceV,[r(15,4),r(0)]);eq(fault(cable,cq).prospectiveFault.minSquare,r(6400));
-  const path=one(cable,cq).paths;eq(path.outgoing[0].relation,['external','S']);eq(path.returning[0].relation,['external','SN']);eq(path.outgoing[0].lengthM,1);eq(path.returning[0].lengthM,1);
+  const path=one(cable,cq).paths;eq(path.outgoing[0].relation,['core','C','p']);eq(path.returning[0].relation,['core','C','n']);eq(path.outgoing[0].lengthM,1);eq(path.returning[0].lengthM,1);
   const geom=mut(cable,q=>q.physical.cableRoutes.C.pointsMm=[[0,0,0],[7000,0,0]]);
   eq(census(geom)[0].inventory,x);eq(one(geom,cq),one(cable,cq));eq(fault(geom,cq),fault(cable,cq))
  });

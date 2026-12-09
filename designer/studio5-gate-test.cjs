@@ -18,9 +18,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const z=mut(p,q=>q.scenarios['@structural']=clone(q.scenarios.M1)),saved=key(z);eq(admitProject(z),true);eq(key(z),saved)
  });
  test('S6B-03 full structural links, unused types and cable ownership',()=>{
-  assert.throws(()=>admitProject(mut(p,q=>q.conductors.WP0.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
+  assert.throws(()=>admitProject(mut(p,q=>q.cables.C0.assignments.p.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Unused={ports:{},terminals:{},parts:{x:{type:'Unused'}}})),/TYPE_CYCLE/);
-  assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate=clone(q.conductors.WP0))),/CORE_COLLISION/);
+  assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate={core:['C0','p'],ends:clone(q.cables.C0.assignments.p.ends)})),/SHAPE/);
   assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes['/internalCable/X/H/absent']=q.physical.internalRoutes['/internalCable/X/H/C'])),/REFERENCE|ROUTE_TARGET/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Cross.fixed.F0.limits.L1.profile='Missing')),/REFERENCE/)
  });
@@ -58,7 +58,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    ...Object.keys(p.physical).map(k=>['physical',k]),
    ['moduleTypes','Box','parts'],['moduleTypes','Box','bindings'],['moduleTypes','Box','ports'],['moduleTypes','Box','terminals'],
    ['moduleTypes','Relay','behavior','contacts'],['moduleTypes','Relay','behavior','modes'],['moduleTypes','Relay','behavior','transitions'],
-   ['cableTypes','DC2','cores'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
+   ['cableTypes','DC2','cores'],['cables','C0','assignments'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
    ...['conditions','cableVoltages','internalCableVoltages','injectionsMa','voltages'].map(k=>['scenarios','M1',k]),
    ...['cableVoltages','internalCableVoltages'].flatMap(g=>Object.entries(p.scenarios.M1[g]).flatMap(([k,v])=>Object.keys(v).map(f=>['scenarios','M1',g,k,f])))
   ];
@@ -115,7 +115,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  const peer=mut(p,q=>q.cables.C0.lengthM=7),root={entry:null,settings:{display:'synthetic'},library:{},projects:Object.fromEntries([['P/1~x',p],['__proto__',peer]])},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
  let head=g.head,calls=0;
  const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
- const view=await readView(api),oldSnapshot=db.snapshot(store),oldRev=db.revision(store),bad=mut(p,q=>{q.name='Не сохранять';q.conductors.WP0.ends[0]=['Missing','x']});
+ const view=await readView(api),oldSnapshot=db.snapshot(store),oldRev=db.revision(store),bad=mut(p,q=>{q.name='Не сохранять';q.cables.C0.assignments.p.ends[0]=['Missing','x']});
  await assert.rejects(replaceProject(api,view,'P/1~x',bad),/REFERENCE|SCOPE/);
  test('S6B-06 invalid detached replacement rejected before any transaction',()=>{
   eq(calls,0);eq(head,g.head);eq(db.revision(store),oldRev);eq(db.snapshot(store),oldSnapshot);eq(db.readState(store,head),root)

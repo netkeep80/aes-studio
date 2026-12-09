@@ -25,7 +25,7 @@ function withinCurrent(ma,max){
 function inspect(m,mode='M1',portSets=false,onEvidence=null){
  fields(m,['format','name','profiles','moduleTypes','conductorTypes','nodes','connections','separate','cables','conductors','physical','scenarios']);
  if(m.format!=='AES/research-b2c-1')fail('FORMAT');text(m.name);
- const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map(), used=new Set();
+ const types=m.moduleTypes, scopes=new Map(), adj=new Map(), edges=new Map(), insulation=new Map(), terminalLimits=new Map(), incompleteWires=new Map();
  const limit=(v,field)=>{if(v===null)return;fields(v,['profile',field]);get(m.profiles,v.profile);if(v[field]!==null)nonnegative(v[field])};
  for(const [,p] of dict(m.profiles)){fields(p,['currentKind','description','source']);if(p.currentKind!=='DC'||p.source!=='synthetic')fail('PROFILE');text(p.description)}
  for(const [,c] of dict(m.conductorTypes)){fields(c,['material','sectionMm2','limits']);text(c.material);positive(c.sectionMm2);limit(c.limits,'maxCurrentA')}
@@ -67,11 +67,16 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
   for(const [id,r] of dict(bag(t.wires)))add(['internal',...p,id],...r.ends.map(x=>[...p,...x]),get(m.conductorTypes,r.type).limits,true);
   for(const [id,r] of dict(bag(t.insulation))){const [a,b]=r.ends.map(x=>terminal([...p,x]));insulation.set(key(['insulation',...p,id]),{a,b,limits:r.limits})}
  }
- for(const [,c] of dict(m.cables)){fields(c,['cores','lengthM']);if(c.lengthM!==null)nonnegative(c.lengthM);if(!dict(c.cores).length)fail('EMPTY_CORES');for(const [,r] of dict(c.cores)){fields(r,['type']);get(m.conductorTypes,r.type)}}
- for(const [id,w] of dict(m.conductors)){fields(w,['ends'],['type','core','lengthM']);if(own(w,'type')===own(w,'core'))fail('CONDUCTOR_TYPE');if(own(w,'core')&&own(w,'lengthM'))fail('CORE_LENGTH');if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);
-  let t;if(own(w,'core')){const [c,k]=pair(w.core);t=get(get(m.cables,c).cores,k).type;const ref=key(w.core);if(used.has(ref))fail('CORE_COLLISION');used.add(ref)}else t=w.type;
-  const limits=get(m.conductorTypes,t).limits,[a,b]=pair(w.ends);if(a!==null)terminal(a);if(b!==null)terminal(b);if(a===null||b===null){complete=false;incompleteWires.set(key(['external',id]),limits)}else add(['external',id],a,b,limits,true);
+ function wire(address,ends,type){
+  const limits=get(m.conductorTypes,type).limits,[a,b]=pair(ends);if(a!==null)terminal(a);if(b!==null)terminal(b);
+  if(a===null||b===null){complete=false;incompleteWires.set(key(address),limits)}else add(address,a,b,limits,true)
  }
+ for(const [id,c] of dict(m.cables)){
+  fields(c,['cores','lengthM','assignments']);if(c.lengthM!==null)nonnegative(c.lengthM);
+  if(!dict(c.cores).length)fail('EMPTY_CORES');for(const [,r] of dict(c.cores)){fields(r,['type']);get(m.conductorTypes,r.type)}
+  for(const [k,v] of dict(c.assignments)){fields(v,['ends']);wire(['core',id,k],v.ends,get(c.cores,k).type)}
+ }
+ for(const [id,w] of dict(m.conductors)){fields(w,['ends','type'],['lengthM']);if(own(w,'lengthM')&&w.lengthM!==null)nonnegative(w.lengthM);wire(['external',id],w.ends,w.type)}
  const ph=fields(m.physical,['places','rails','placements','cableRoutes'],['conductorRoutes']),parents={building:null,room:'building',board:'room'},rails=new Map(),lengths=Object.create(null),conductorLengths=Object.create(null);
  for(const [,p] of dict(ph.places)){fields(p,['kind'],['parent']);const parent=get(parents,p.kind);if(parent===null){if(own(p,'parent'))fail('PLACE_PARENT')}else if(get(ph.places,p.parent).kind!==parent)fail('PLACE_PARENT')}
  for(const [id,r] of dict(ph.rails)){fields(r,['place','lengthUm']);if(get(ph.places,r.place).kind!=='board')fail('RAIL_PLACE');positive(int(r.lengthUm));rails.set(id,[])}
@@ -83,7 +88,7 @@ function inspect(m,mode='M1',portSets=false,onEvidence=null){
  function routeLength(r){fields(r,['frame','pointsMm']);if(get(ph.places,r.frame).kind!=='building')fail('FRAME');const p=r.pointsMm;if(!Array.isArray(p)||p.length<2)fail('ROUTE');let mm=0;
   p.forEach((v,i)=>{if(!Array.isArray(v)||v.length!==3)fail('COORD');v.forEach(int);if(i)mm+=Math.hypot(...v.map((x,j)=>x-p[i-1][j]))});return num(mm)/1000}
  for(const [id,r] of dict(ph.cableRoutes)){get(m.cables,id);lengths[id]=routeLength(r)}
- for(const [id,r] of dict(bag(ph.conductorRoutes))){if(own(get(m.conductors,id),'core'))fail('CORE_ROUTE');conductorLengths[id]=routeLength(r)}
+ for(const [id,r] of dict(bag(ph.conductorRoutes))){get(m.conductors,id);conductorLengths[id]=routeLength(r)}
  function intent(v){fields(v,['ends']);const [a,b]=pair(v.ends);ep(a,b);return [port(a),port(b)]}
  const intents=Object.fromEntries(dict(m.connections).map(([k,v])=>[k,intent(v)])), separate=Object.fromEntries(dict(m.separate).map(([k,v])=>[k,intent(v)]));
  const modes=new Map();
@@ -140,17 +145,17 @@ const mutate=fn=>{const m=clone(F);fn(m);return m}, e=(...p)=>key(p), bad=(fn,rx
 let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 module.exports={inspect,withinCurrent};
  if(require.main===module)(async()=>{
- test('C1-01',()=>{const r=inspect(F);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.relations.E1.wires,[['external','WP0'],['external','WP1']]);assert.equal(r.separation.PN,'PASS');assert.deepEqual(r.reverse[e('external','WP0')],['E1','E2'])});
- test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('external','WP0')].value,32);assert.equal(r.checked,'FAIL')});
+ test('C1-01',()=>{const r=inspect(F);assert.equal(r.relations.E1.verdict,'PASS');assert.deepEqual(r.relations.E1.wires,[['core','C0','p'],['core','C1','p']]);assert.equal(r.separation.PN,'PASS');assert.deepEqual(r.reverse[e('core','C0','p')],['E1','E2'])});
+ test('C1-02',()=>{const r=inspect(F);for(const k of ['M','N']){assert.deepEqual(r.current[e('fixed','P',k,'F0')],{value:32,max:25,verdict:'FAIL'});for(const f of ['F1','F2'])assert.deepEqual(r.current[e('fixed','P',k,f)],{value:16,max:16,verdict:'PASS'})}assert.equal(r.current[e('core','C0','p')].value,32);assert.equal(r.checked,'FAIL')});
  test('C1-03',()=>{const r=inspect(mutate(m=>m.connections.Duplicate=clone(m.connections.E1)));assert.deepEqual(r.current,inspect(F).current)});
  test('C1-04',()=>{bad(()=>inspect(mutate(m=>m.scenarios.M1.injectionsMa['/S/BAT+']={terminal:['S','BAT+'],value:16000})),/INTEGER/);bad(()=>inspect(mutate(m=>m.scenarios.M1.injectionsMa['S'] = 1)),/IDENTITY_ADDRESS/);const r=inspect(mutate(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0}));assert.deepEqual(r.current[e('fixed','P','M','F0')],{value:16,max:25,verdict:'PASS'});assert.equal(r.checked,'PASS')});
  test('C1-05',()=>{const r=inspect(mutate(m=>{m.scenarios.M1.voltages[pairKey(['P','M','a'],['P','M','PE'])]=65;m.moduleTypes.Cross.fixed.F0.limits=null}));assert.deepEqual(r.voltage[e('insulation','P','M','D1')],{value:-65,max:60,verdict:'FAIL'});assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.checked,'FAIL')});
  test('C1-06',()=>{const r=inspect(mutate(m=>m.scenarios.M1.profile=null));assert.equal(r.checked,'UNKNOWN');assert.equal(r.current[e('fixed','P','M','F0')].value,32)});
  test('C1-07',()=>{const r=inspect(mutate(m=>m.scenarios.M1.injectionsMa['/H2/p']=null));assert.equal(r.current[e('fixed','P','M','F0')].verdict,'UNKNOWN');assert.equal(r.relations.E1.verdict,'PASS')});
  test('C1-08',()=>{const r=inspect(mutate(m=>m.scenarios.M1.injectionsMa['/S/BAT+']=31000));assert.ok(r.balances.includes('FAIL'));assert.equal(r.current[e('fixed','P','M','F0')].value,null)});
- test('C1-09',()=>{const r=inspect(mutate(m=>m.conductors.Parallel={type:'Cu4',ends:[['S','BAT+'],['P','pIn']]}));assert.equal(r.relations.E1.verdict,'PASS');assert.equal(r.current[e('fixed','P','M','F0')].verdict,'FAIL');assert.equal(r.current[e('external','WP0')].verdict,'UNKNOWN');assert.equal(r.current[e('external','Parallel')].verdict,'UNKNOWN');assert.ok(r.relations.E1.wires.some(x=>key(x)===e('external','Parallel')))});
- test('C1-10',()=>{const r=inspect(mutate(m=>m.conductors.WP2.ends[1]=null));assert.equal(r.relations.E2.verdict,'UNKNOWN');assert.equal(r.current[e('external','WP0')].verdict,'UNKNOWN');assert.deepEqual(r.current[e('external','WP2')],{value:null,max:40,verdict:'UNKNOWN'});assert.deepEqual(r.reverse[e('external','WP2')],[]);assert.equal(r.separation.PN,'UNKNOWN')});
- test('C1-11',()=>{bad(()=>inspect(mutate(m=>m.conductors.WN0.core=['C0','p'])),/CORE_COLLISION/);bad(()=>inspect(mutate(m=>m.conductors.WN0.core=['C0','absent'])),/REFERENCE absent/);bad(()=>inspect(mutate(m=>m.conductors.WN0.type='Cu4')),/CONDUCTOR_TYPE/)});
+ test('C1-09',()=>{const r=inspect(mutate(m=>m.conductors.Parallel={type:'Cu4',ends:[['S','BAT+'],['P','pIn']]}));assert.equal(r.relations.E1.verdict,'PASS');assert.equal(r.current[e('fixed','P','M','F0')].verdict,'FAIL');assert.equal(r.current[e('core','C0','p')].verdict,'UNKNOWN');assert.equal(r.current[e('external','Parallel')].verdict,'UNKNOWN');assert.ok(r.relations.E1.wires.some(x=>key(x)===e('external','Parallel')))});
+ test('C1-10',()=>{const r=inspect(mutate(m=>m.cables.C2.assignments.p.ends[1]=null));assert.equal(r.relations.E2.verdict,'UNKNOWN');assert.equal(r.current[e('core','C0','p')].verdict,'UNKNOWN');assert.deepEqual(r.current[e('core','C2','p')],{value:null,max:40,verdict:'UNKNOWN'});assert.deepEqual(r.reverse[e('core','C2','p')],[]);assert.equal(r.separation.PN,'UNKNOWN')});
+ test('C1-11',()=>{bad(()=>inspect(mutate(m=>m.conductors.WN0={core:['C0','p'],ends:m.cables.C0.assignments.p.ends})),/SHAPE/);bad(()=>inspect(mutate(m=>m.cables.C0.assignments.absent=clone(m.cables.C0.assignments.n))),/REFERENCE absent/);bad(()=>inspect(mutate(m=>m.cables.C0.assignments.n.type='Cu4')),/SHAPE/)});
  test('C1-12',()=>{bad(()=>inspect(mutate(m=>m.moduleTypes.Cross.parts={X:{type:'Cabinet'}})),/TYPE_CYCLE/);bad(()=>inspect(mutate(m=>m.moduleTypes.Cabinet.bindings.pIn.target=['M','missing'])),/REFERENCE missing/);bad(()=>inspect(mutate(m=>m.connections.E1.ends[0]=['P','absent','p'])),/SCOPE/)});
  test('C1-13',()=>{const r=inspect(F),a=mutate(m=>m.physical.cableRoutes.C0.pointsMm=[[0,0,0],[1000,0,0]]);assert.equal(r.lengths.C0,7);assert.equal(inspect(a).lengths.C0,1);assert.equal(a.cables.C0.lengthM,12);assert.deepEqual(inspect(a).current,r.current);assert.deepEqual(inspect(a).relations,r.relations)});
  test('C1-14',()=>{bad(()=>inspect(mutate(m=>m.physical.placements['/P/N'].startUm=34999)),/RAIL_COLLISION/);bad(()=>inspect(mutate(m=>m.physical.placements['/P/N'].startUm=100000)),/RAIL_BOUNDS/);bad(()=>inspect(mutate(m=>m.physical.placements['/P/missing']=m.physical.placements['/P/N'])),/SCOPE/)});

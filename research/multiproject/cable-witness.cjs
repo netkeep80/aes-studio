@@ -27,7 +27,7 @@ function validate(m,portSets=false){
  }
  const q=clone(m);delete q.cableTypes;q.format='AES/research-b2c-1';
  const types=new Map();let pairCount=0;
- for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);types.set(id,t);const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');q.cables[id]={lengthM:c.lengthM,cores:clone(t.cores)}}
+ for(const [id,c] of dict(m.cables)){fields(c,['type','lengthM','assignments']);optional(c.lengthM,nn);const t=get(m.cableTypes,c.type);types.set(id,t);const n=Object.keys(t.cores).length;pairCount+=n*(n+1)/2;if(pairCount>32768)fail('PROFILE_LIMIT');q.cables[id]={lengthM:c.lengthM,cores:clone(t.cores),assignments:clone(c.assignments)}}
  function evidence(v,extra=[]){fields(v,['kind','maxAbsV',...extra]);if(!['exact','upperBound'].includes(v.kind))fail('EVIDENCE_KIND');optional(v.maxAbsV,nn)}
  const data=new Map();
  for(const [id,s] of dict(m.scenarios)){
@@ -45,14 +45,13 @@ function validate(m,portSets=false){
 }
 function report(m,mode='M1',portSets=false,onEvidence=null){
  const {q,types,data}=validate(m,portSets);if(mode===null)return true;
- const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets,onEvidence),assigned=new Map();
- for(const [id,w] of dict(m.conductors))if(own(w,'core'))assigned.set(key(w.core),key(['external',id]));
+ const d=data.get(mode);if(!d)fail('SCENARIO');const {s,conditions,values}=d,r=inspect(q,mode,portSets,onEvidence);
  function check(v,max,kind='exact',ma=null){
   const verdict=v===null||max===null?'UNKNOWN':(ma===null?v<=max:withinCurrent(ma,max))?'PASS':kind==='exact'?'FAIL':'UNKNOWN';return {value:v,max,kind,verdict}
  }
  const cables=Object.create(null),all=[];
  for(const [id,t] of types){
-  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[assigned.get(key([id,k]))]?.value??null),mA=keys.map(k=>r.currentMa[assigned.get(key([id,k]))]??null);
+  const keys=Object.keys(t.cores).sort(), currents=keys.map(k=>r.current[key(['core',id,k])]?.value??null),mA=keys.map(k=>r.currentMa[key(['core',id,k])]??null);
   const loadedMin=currents.filter(x=>x!==null&&x>0).length,loadedMax=loadedMin+currents.filter(x=>x===null).length;
   const l=t.currentLimits,env=conditions.get(id)||{},w=l?.when;
   const known=l!==null&&l.profile===s.profile&&w&&env.ambientC!=null&&env.installation!=null&&env.groupedCables!=null;
@@ -86,13 +85,13 @@ if(require.main===module)(async()=>{
  test('C3-09',()=>{const r=report(mut(m=>{m.cableTypes.DC2.cores.PE={type:'Cu4'};m.cableTypes.DC2.currentLimits.when.maxLoadedCores=2}));assert.equal(r.cables.C0.loadedMax,3);assert.equal(r.cables.C0.applicable,false);assert.equal(r.cables.C0.current.PE.verdict,'UNKNOWN');assert.equal(r.cables.C0.toEarth.PE.verdict,'UNKNOWN');assert.equal(Object.keys(r.cables.C0.betweenCores).length,3)});
  test('C3-10',()=>{const r=report(mut(m=>m.scenarios.M1.profile=null));assert.equal(r.cables.C0.current.p.verdict,'UNKNOWN');assert.equal(r.cables.C0.toEarth.p.verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
  test('C3-11',()=>{const r=report(mut(m=>{m.cableTypes.DC2.insulationLimits=null;m.cableTypes.DC2.currentLimits=null}));assert.equal(r.cables.C0.current.p.verdict,'UNKNOWN');assert.equal(r.cables.C0.toEarth.p.verdict,'UNKNOWN');assert.equal(r.base.current[e('fixed','P','M','F0')].verdict,'FAIL')});
- test('C3-12',()=>{bad(()=>report(mut(m=>m.cables.C0.type='missing'),null),/REFERENCE missing/);bad(()=>report(mut(m=>m.cables.C0.cores={}),null),/SHAPE/);bad(()=>report(mut(m=>m.cableTypes.DC2.cores.p.type='missing'),null),/REFERENCE missing/);bad(()=>report(mut(m=>m.conductors.WP0.core=['C0','missing']),null),/REFERENCE missing/)});
+ test('C3-12',()=>{bad(()=>report(mut(m=>m.cables.C0.type='missing'),null),/REFERENCE missing/);bad(()=>report(mut(m=>m.cables.C0.cores={}),null),/SHAPE/);bad(()=>report(mut(m=>m.cableTypes.DC2.cores.p.type='missing'),null),/REFERENCE missing/);bad(()=>report(mut(m=>m.cables.C0.assignments.missing=clone(m.cables.C0.assignments.p)),null),/REFERENCE missing/)});
  test('C3-13',()=>{bad(()=>report(mut(m=>m.scenarios.M1.cableVoltages.C0.betweenCores['/p/n']={kind:'exact',maxAbsV:1}),null),/PAIR_ORDER/);bad(()=>report(mut(m=>m.scenarios.M1.cableVoltages.C0.betweenCores['/n/p'].ends=['n','p']),null),/SHAPE/);bad(()=>report(mut(m=>m.scenarios.M1.cableVoltages.C0.toEarth.unknown={kind:'exact',maxAbsV:1}),null),/REFERENCE unknown/);bad(()=>report(mut(m=>m.scenarios.M1.cableVoltages.C0.toEarth.p.maxAbsV=-1),null),/NONNEGATIVE/)});
  test('C3-14',()=>{bad(()=>report(mut(m=>m.cableTypes.DC2.currentLimits.when.ambientC=[40,0]),null),/AMBIENT_RANGE/);bad(()=>report(mut(m=>m.scenarios.M1.cableConditions.C0.groupedCables=0),null),/POSITIVE_INTEGER/);bad(()=>report(mut(m=>m.scenarios.M1.cableConditions.missing={}),null),/REFERENCE missing/)});
  test('C3-15',()=>{const r=report(mut(m=>m.physical.cableRoutes.C0.pointsMm=[[0,0,0],[1000,0,0]])),old=report(F);assert.equal(r.base.lengths.C0,1);assert.deepEqual(r.cables,old.cables);assert.deepEqual(r.base.relations,old.base.relations)});
- test('C3-16',()=>{const x=mut(m=>{m.scenarios={};m.conductors.WP0.ends[1]=null});assert.equal(report(x,null),true);bad(()=>report(x),/SCENARIO/);bad(()=>report(mut(m=>m.scenarios.Other={...clone(m.scenarios.M1),cableConditions:{missing:{}}}),null),/REFERENCE missing/)});
+ test('C3-16',()=>{const x=mut(m=>{m.scenarios={};m.cables.C0.assignments.p.ends[1]=null});assert.equal(report(x,null),true);bad(()=>report(x),/SCENARIO/);bad(()=>report(mut(m=>m.scenarios.Other={...clone(m.scenarios.M1),cableConditions:{missing:{}}}),null),/REFERENCE missing/)});
  test('C3-17',()=>{const r=report(mut(m=>{m.scenarios.M1.cableVoltages.C0.betweenCores=Object.fromEntries(Object.entries(m.scenarios.M1.cableVoltages.C0.betweenCores).reverse());m.cableTypes.DC2.cores=Object.fromEntries(Object.entries(m.cableTypes.DC2.cores).reverse());m.cables=Object.fromEntries(Object.entries(m.cables).reverse())}));assert.deepEqual(r,report(F))});
- test('C3-18',()=>{const m=mut(m=>{m.cableTypes.DC2.cores=JSON.parse('{"__proto__":{"type":"Cu4"},"n":{"type":"Cu4"}}');for(const w of Object.values(m.conductors))if(w.core[1]==='p')w.core[1]='__proto__';for(const v of Object.values(m.scenarios.M1.cableVoltages)){v.toEarth=JSON.parse('{"__proto__":{"kind":"exact","maxAbsV":48},"n":{"kind":"exact","maxAbsV":0}}');v.betweenCores['/__proto__/n']=v.betweenCores['/n/p'];delete v.betweenCores['/n/p']}});const r=report(m);assert.equal(r.cables.C0.current['__proto__'].value,32);assert.equal(r.cables.C0.toEarth['__proto__'].verdict,'PASS')});
+ test('C3-18',()=>{const m=mut(m=>{m.cableTypes.DC2.cores=JSON.parse('{"__proto__":{"type":"Cu4"},"n":{"type":"Cu4"}}');for(const c of Object.values(m.cables)){Object.defineProperty(c.assignments,'__proto__',{value:c.assignments.p,enumerable:true,writable:true,configurable:true});delete c.assignments.p}for(const v of Object.values(m.scenarios.M1.cableVoltages)){v.toEarth=JSON.parse('{"__proto__":{"kind":"exact","maxAbsV":48},"n":{"kind":"exact","maxAbsV":0}}');v.betweenCores['/__proto__/n']=v.betweenCores['/n/p'];delete v.betweenCores['/n/p']}});const r=report(m);assert.equal(r.cables.C0.current['__proto__'].value,32);assert.equal(r.cables.C0.toEarth['__proto__'].verdict,'PASS')});
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]},stamp='2026-01-01T00:00:00.000Z';
  function admit(raw){const v=db.parseJson(raw);fields(v,['projects']);const es=dict(v.projects);if(es.length!==1)fail('ONE_PROJECT');report(es[0][1],null);return es[0]}
  const old=mut(m=>{m.name='Иной проект';m.cableTypes.DC2.currentLimits.maxCurrentA=40});
@@ -108,7 +107,7 @@ if(require.main===module)(async()=>{
  test('C3-22',()=>{assert.deepEqual(db.snapshot(t),after);assert.equal(db.revision(t),newRev)});
  test('C3-23',()=>{const inline=clone(F);for(const c of Object.values(inline.cables)){const v=clone(inline.cableTypes[c.type]);delete c.type;Object.assign(c,v)}delete inline.cableTypes;const a=Buffer.byteLength(key(inline)),b=Buffer.byteLength(key(F));assert.ok(b<a);console.log('C3 SIZE inline='+a+' typed='+b+' saved='+(a-b))});
  test('C3-24',()=>{const r=report(mut(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0;m.cableTypes.DC2.currentLimits.when.maxLoadedCores=1}));assert.equal(r.cables.C2.loadedMin,0);assert.equal(r.cables.C2.loadedMax,0);assert.equal(r.cables.C2.applicable,true);assert.equal(r.cables.C2.current.p.value,0);assert.equal(r.cables.C2.current.p.verdict,'PASS');assert.equal(r.cables.C0.applicable,false)});
- test('C3-25',()=>{bad(()=>report(mut(m=>{m.cableTypes.Large={cores:Object.fromEntries(Array.from({length:64},(_,i)=>['k'+i,{type:'Cu4'}])),currentLimits:null,insulationLimits:null};for(let i=0;i<16;i++)m.cables['Extra'+i]={type:'Large',lengthM:null}}),null),/PROFILE_LIMIT/)});
+ test('C3-25',()=>{bad(()=>report(mut(m=>{m.cableTypes.Large={cores:Object.fromEntries(Array.from({length:64},(_,i)=>['k'+i,{type:'Cu4'}])),currentLimits:null,insulationLimits:null};for(let i=0;i<16;i++)m.cables['Extra'+i]={type:'Large',lengthM:null,assignments:{}}}),null),/PROFILE_LIMIT/)});
  test('C3-26',()=>{const r=report(mut(m=>{m.scenarios.M1.cableConditions.C0.ambientC=40;m.scenarios.M1.cableVoltages.C0.toEarth.p.maxAbsV=60}));assert.equal(r.cables.C0.applicable,true);assert.equal(r.cables.C0.toEarth.p.verdict,'PASS');assert.equal(r.cables.C0.current.p.verdict,'FAIL')});
  assert.equal(n,26);console.log('B2c.3 26/26 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

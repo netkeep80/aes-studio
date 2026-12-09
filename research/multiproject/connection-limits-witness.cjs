@@ -43,10 +43,8 @@ function report(p,scenario,choices=new Map(),onEvidence=null){
   for(const [k,n] of entries(t.parts))walk([...path,k],n.type)
  }
  for(const [k,n] of dict(p.nodes))walk([k],n.type);
- for(const [k,w] of dict(p.conductors)){
-  const type=own(w,'type')?w.type:get(get(p.cableTypes,get(p.cables,w.core[0]).type).cores,w.core[1]).type;
-  add(['external',k],null,w.ends,type)
- }
+ for(const [k,w] of dict(p.conductors))add(['external',k],null,w.ends,w.type);
+ for(const [id,c] of dict(p.cables))for(const [k,w] of dict(c.assignments))add(['core',id,k],null,w.ends,get(get(p.cableTypes,c.type).cores,k).type);
  for(const c of Object.values(base.internalCables))for(const [k,v] of dict(c.cores))if(v.ends!==null)add(v.address,c.owner,v.ends,get(get(p.cableTypes,c.type).cores,k).type);
  const typeGroups=Object.fromEntries(dict(p.moduleTypes).flatMap(([id,t])=>entries(t.contactGroups).map(([k,g])=>[key([id,k]),Object.fromEntries(dict(t.behavior.modes).map(([q,m])=>[q,groupStatus(g,m.closedContacts||{})]))])));
  const groups=Object.fromEntries([...types].flatMap(([path,t])=>entries(t.contactGroups).map(([k,g])=>{

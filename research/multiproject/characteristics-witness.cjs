@@ -93,7 +93,7 @@ function validate(m){
   for(const [k,p] of entries(bag(t.parts)))expand([...path,k],p.type)
  }
  for(const [id,node] of entries(m.nodes))expand([id],node.type);
- for(const [id,w] of entries(m.conductors))if(own(w,'type'))direct(['external',id],'conductor',get(m.conductorTypes,w.type).limits,{kind:'external',id});
+ for(const [id,w] of entries(m.conductors))direct(['external',id],'conductor',get(m.conductorTypes,w.type).limits,{kind:'external',id});
  for(const [id,c] of entries(m.cables)){
   const t=get(m.cableTypes,c.type),condition=target(['cable',id],'cable'),ks=Object.keys(t.cores).sort();
   for(const k of ks){
@@ -126,14 +126,13 @@ function run(m,mode='M1',onEvidence=null){
  const d=data.get(mode);if(!d)fail('SCENARIO');
  const r=report(q,mode,true,onEvidence),base=r.base,checks=Object.create(null),verdicts=[];let count=0;
  const exact=(value,ma)=>({kind:'exact',value:value==null?null:Math.abs(value),ma});
- const coreWires=new Map(Object.entries(m.conductors).filter(([,w])=>own(w,'core')).map(([id,w])=>[key(w.core),key(['external',id])]));
  for(const [k,x] of subjects){
   const o=x.origin,env={...(d.conditions[addressKey(JSON.parse(x.condition))]||{})},result={};
   if(o.kind==='core'||o.kind==='pair'){env.loadedMin=r.cables[o.id].loadedMin;env.loadedMax=r.cables[o.id].loadedMax}
   for(const quantity of x.qs){
    let evidence;
    if(o.kind==='core'){
-    const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[coreWires.get(key([o.id,o.k]))]??null}:{})}
+    const a=quantity==='current'?r.cables[o.id].current[o.k]:r.cables[o.id].toEarth[o.k];evidence={value:a.value,kind:a.kind,...(quantity==='current'?{ma:base.currentMa[key(['core',o.id,o.k])]??null}:{})}
    }else if(o.kind==='pair'){const a=r.cables[o.id].betweenCores[pairKey(o.a,o.b)];evidence={value:a.value,kind:a.kind}}
    else if(quantity==='voltageToEarth'){const v=d.voltages[addressKey(JSON.parse(k))];if(v)evidence={kind:v.kind,value:v.maxAbsV}}
    else if(o.kind==='terminal')evidence=exact(base.terminalCurrent[key([...o.path,o.k])].value,base.terminalCurrentMa[key([...o.path,o.k])]);
@@ -162,7 +161,7 @@ function include(local,source,kind,root){return planDefinitions(local,source,kin
 function apply(m,p,id){
  const x=clone(m);if(own(x.cables,id))fail('INSTANCE_OCCUPIED');
  for(const k of kinds)for(const [id,v] of entries(p.added[k])){if(own(x[k],id))fail('LOCAL_OCCUPIED');put(x[k],id,clone(v))}
- put(x.cables,id,{type:p.root,lengthM:null});run(x,null);return x
+ put(x.cables,id,{type:p.root,lengthM:null,assignments:{}});run(x,null);return x
 }
 const e=(...p)=>key(p),mut=(f,m=F)=>{const x=clone(m);f(x);return x},bad=(fn,re)=>assert.throws(fn,re);
 const C=(r,a,q='current')=>r.checks[key(a)][q], V=(r,a,q='current')=>C(r,a,q).verdict;

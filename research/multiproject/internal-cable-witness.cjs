@@ -35,7 +35,7 @@ function project(p){
   for(const k of sorted(Object.keys(bag(t.internalCables)))){
    const c=t.internalCables[k],ct=get(p.cableTypes,c.type),address=['internalCable',...owner,k],ci=fresh(q.cables,'@'+key(address));
    const lk=addressKey(address),lengthM=own(lengths,lk)?lengths[lk].lengthM:c.lengthM;
-   put(q.cables,ci,{type:c.type,lengthM});cableIds.set(key(address),ci);addresses.set(key(['cable',ci]),address);
+   const assignments={};put(q.cables,ci,{type:c.type,lengthM,assignments});cableIds.set(key(address),ci);addresses.set(key(['cable',ci]),address);
    const cores={};
    for(const core of sorted(Object.keys(ct.cores))){
     const ca=['internalCore',...owner,k,core];addresses.set(key(['core',ci,core]),ca);addresses.set(key(['cableCore',ci,core]),['internalCableCore',...owner,k,core]);
@@ -43,7 +43,7 @@ function project(p){
     const ends=v===null?null:v.ends.map(e=>e===null?null:[...owner,...e]);
     put(cores,core,{address:ca,ends});
     if(v!==null){
-     const wi=fresh(q.conductors,'@'+key(ca));put(q.conductors,wi,{core:[ci,core],ends});addresses.set(key(['external',wi]),ca)
+     put(assignments,core,{ends})
     }
    }
    const ks=sorted(Object.keys(ct.cores));for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)addresses.set(key(['cablePair',ci,ks[i],ks[j]]),['internalCablePair',...owner,k,ks[i],ks[j]]);

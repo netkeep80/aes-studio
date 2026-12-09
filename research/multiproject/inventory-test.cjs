@@ -10,7 +10,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.equal(r.totals.cables.count,5);assert.equal(r.totals.wires.count,5);
   assert.deepEqual(r.totals.nodes,{count:28,roots:10,assemblies:11,leaves:17});
   assert.equal(r.byType.nodes.Pin.count,8);assert.equal(r.byType.cables.DC2.count,3);assert.equal(r.byType.cables.DC3.count,2);assert.equal(r.byType.wires.Cu4.count,5);
-  assert.equal(c(r,'cable','C0').cores.p.relation[1],'WP0');assert.equal(c(r,'internalCable','X','H','C').cores.s.assignment,'FREE');
+  assert.deepEqual(c(r,'cable','C0').cores.p.relation,['core','C0','p']);assert.equal(c(r,'internalCable','X','H','C').cores.s.assignment,'FREE');
   assert.equal(w(r,'external','WP0'),undefined);assert.equal(r.procurementComplete,false)
  });
  test('S5A-02 exact known sums and unknown completeness',()=>{
@@ -22,7 +22,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  });
  test('S5A-03 assignment does not multiply procurement length',()=>{
   const a=run(mut(x=>x.moduleTypes.Harness.internalCables.C.assignments.s={ends:[['L','K','p'],null]}));assert.deepEqual(a.totals.cores,{count:12,assigned:10,incomplete:2,free:0});assert.deepEqual(a.totals.cables,r.totals.cables);
-  const b=run(mut(x=>delete x.conductors.WP2));assert.equal(c(b,'cable','C2').cores.p.assignment,'FREE');assert.equal(b.totals.cores.free,3);assert.deepEqual(b.totals.cables,r.totals.cables);
+  const b=run(mut(x=>delete x.cables.C2.assignments.p));assert.equal(c(b,'cable','C2').cores.p.assignment,'FREE');assert.equal(b.totals.cores.free,3);assert.deepEqual(b.totals.cables,r.totals.cables);
   const d=run(mut(x=>{x.connections.Duplicate=clone(x.connections.E1);x.connections.Unwired={ends:[['Q1','a'],['Q2','a']]}}));assert.deepEqual(d,r)
  });
  test('S5A-04 independent physical length geometry and observations',()=>{

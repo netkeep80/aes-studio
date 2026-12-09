@@ -1021,114 +1021,96 @@
   "cables": {
     "C0": {
       "lengthM": 12,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "S",
+              "BAT+"
+            ],
+            [
+              "P",
+              "pIn"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "S",
+              "BAT-"
+            ],
+            [
+              "P",
+              "nIn"
+            ]
+          ]
+        }
+      }
     },
     "C1": {
       "lengthM": 12,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "P",
+              "p1"
+            ],
+            [
+              "H1",
+              "p"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "P",
+              "n1"
+            ],
+            [
+              "H1",
+              "n"
+            ]
+          ]
+        }
+      }
     },
     "C2": {
       "lengthM": null,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "P",
+              "p2"
+            ],
+            [
+              "H2",
+              "p"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "P",
+              "n2"
+            ],
+            [
+              "H2",
+              "n"
+            ]
+          ]
+        }
+      }
     }
   },
   "conductors": {
-    "WP0": {
-      "core": [
-        "C0",
-        "p"
-      ],
-      "ends": [
-        [
-          "S",
-          "BAT+"
-        ],
-        [
-          "P",
-          "pIn"
-        ]
-      ]
-    },
-    "WN0": {
-      "core": [
-        "C0",
-        "n"
-      ],
-      "ends": [
-        [
-          "S",
-          "BAT-"
-        ],
-        [
-          "P",
-          "nIn"
-        ]
-      ]
-    },
-    "WP1": {
-      "core": [
-        "C1",
-        "p"
-      ],
-      "ends": [
-        [
-          "P",
-          "p1"
-        ],
-        [
-          "H1",
-          "p"
-        ]
-      ]
-    },
-    "WN1": {
-      "core": [
-        "C1",
-        "n"
-      ],
-      "ends": [
-        [
-          "P",
-          "n1"
-        ],
-        [
-          "H1",
-          "n"
-        ]
-      ]
-    },
-    "WP2": {
-      "core": [
-        "C2",
-        "p"
-      ],
-      "ends": [
-        [
-          "P",
-          "p2"
-        ],
-        [
-          "H2",
-          "p"
-        ]
-      ]
-    },
-    "WN2": {
-      "core": [
-        "C2",
-        "n"
-      ],
-      "ends": [
-        [
-          "P",
-          "n2"
-        ],
-        [
-          "H2",
-          "n"
-        ]
-      ]
-    },
     "W": {
       "type": "Cu4",
       "ends": [
@@ -1354,7 +1336,7 @@
       }
     },
     "observations": {
-      "W": {
+      "/external/W": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1370,7 +1352,7 @@
           ]
         ]
       },
-      "WP0": {
+      "/core/C0/p": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1381,7 +1363,7 @@
           null
         ]
       },
-      "WP1": {
+      "/core/C1/p": {
         "source": "SYN",
         "present": false
       }

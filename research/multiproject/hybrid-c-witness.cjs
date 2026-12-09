@@ -116,7 +116,7 @@ if(require.main===module)(async()=>{
   assert.deepEqual(evaluate(rev(z),'M2',choices(['open','closed'],['closed'])),evaluate(z,'M2',choices(['closed','open'],['closed'])));assert.equal(key(z),before)
  });
  test('C1-08 switched shared feeder',()=>{
-  const x=mut(x=>{x.conductors.WP0.ends[1]=['A','L'];x.conductors.Wfeed={type:'Cu4',ends:[['A','R'],['P','pIn']]};delete x.conductors.W});
+  const x=mut(x=>{x.cables.C0.assignments.p.ends[1]=['A','L'];x.conductors.Wfeed={type:'Cu4',ends:[['A','R'],['P','pIn']]};delete x.conductors.W});
   const c=evaluate(x,'M1',choices(['closed'],['open']));
   assert.equal(c.balance,'PASS');assert.equal(c.relations.E1.verdict,'PASS');assert.equal(c.relations.E2.verdict,'PASS');
   for(const k of [CA,F0,key(['cableCore','C0','p'])]){assert.equal(c.checks[k].current.valueMa,'32000');assert.equal(c.checks[k].current.verdict,'FAIL')}

@@ -34,7 +34,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     # A bad reference in the same edit as a valid rename must stop before RPC.
     bad=json.loads(original)
     bad["name"]="Не сохранять"
-    bad["conductors"]["WP0"]["ends"][0]=["Missing","x"]
+    bad["cables"]["C0"]["assignments"]["p"]["ends"][0]=["Missing","x"]
     raw.fill(json.dumps(bad,ensure_ascii=False))
     apply.click()
     expect(status).to_contain_text(re.compile("REFERENCE|SCOPE"))
@@ -133,7 +133,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/name
         path.write_text(re.sub(r'(<script id="db-store" type="application/json">)[\s\S]*?(</script>)',lambda m:m.group(1)+data+m.group(2),html,count=1),encoding="utf-8")
         return path,info["head"]
-    invalid,invalid_head=variant("invalid.html",[{"op":"replace","path":"/projects/P~12~0x/conductors/WP0/ends/0","value":["Missing","x"]}])
+    invalid,invalid_head=variant("invalid.html",[{"op":"replace","path":"/projects/P~12~0x/cables/C0/assignments/p/ends/0","value":["Missing","x"]}])
     page.goto(invalid.as_uri())
     page.wait_for_function("document.getElementById('head').value.length===64")
     assert page.locator("#head").input_value()==invalid_head

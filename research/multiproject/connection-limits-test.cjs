@@ -20,7 +20,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const b=mut(x=>x.moduleTypes.Changeover.contactGroups.pole.maxClosed=null);assert.equal(run(b).groups[group('Q1')].verdict,'UNKNOWN');
  });
  test('S4C-03 distinct physical end counting',()=>{
-  const a=r.attachments;assert.equal(a[battery].minEnds,1);assert.equal(a[battery].maxEnds,1);assert.equal(a[battery].verdict,'PASS');assert.deepEqual(a[battery].known,[['external','WP0']]);
+  const a=r.attachments;assert.equal(a[battery].minEnds,1);assert.equal(a[battery].maxEnds,1);assert.equal(a[battery].verdict,'PASS');assert.deepEqual(a[battery].known,[['core','C0','p']]);
   assert.equal(a[xp].minEnds,1);assert.deepEqual(a[xp].known,[['internalCore','X','H','C','p']]);assert.equal(a[xp].verdict,'PASS');
   assert.equal(a[xn].minEnds,2);assert.equal(a[xn].count,'FAIL');assert.equal(a[xn].section,'PASS');assert.equal(a[xn].material,'PASS');assert.equal(a[yn].count,'FAIL');assert.ok(a[xn].known.some(v=>key(v)===key(['internal','X','H','L','W'])));
   assert.equal(r.base.network.checks[key(['internalCableCore','X','H','C','p'])].current.verdict,'FAIL');

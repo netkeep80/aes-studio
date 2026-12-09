@@ -119,7 +119,6 @@ function wireBoardView(p,g,board,common=false){
  const stored=p.physical.conductorRoutes??{},routes=[],wireChoices=[];
  for(const id of Object.keys(p.conductors).sort()){
   const w=p.conductors[id],route=own(stored,id)?stored[id]:null;
-  if(own(w,'core'))continue;
   if(route?.frame===board)routes.push({id,pointsMm:clone(route.pointsMm),...g.routes[JSON.stringify(['external',id])],obstacles:wireObstacleVerdict(g,board,route.pointsMm)});
   if((!route||route.frame===board)&&w.ends.every(a=>common?terminalInPlace(g,a,board):terminalInBoard(g,a,board)))
    wireChoices.push({id,ends:clone(w.ends),pointsMm:route?clone(route.pointsMm):null})
@@ -135,7 +134,7 @@ function wireBoardView(p,g,board,common=false){
 function wireContext(p,board,id){
  admitProject(p);
  if(typeof board!=='string'||!own(p.physical.places,board)||p.physical.places[board].kind!=='board')fail('ROUTE_BOARD');
- if(typeof id!=='string'||!own(p.conductors,id)||own(p.conductors[id],'core'))fail('ROUTE_WIRE');
+ if(typeof id!=='string'||!own(p.conductors,id))fail('ROUTE_WIRE');
  const g=validatedGeometry(engineeringProject(p)),w=p.conductors[id],routes=p.physical.conductorRoutes??{};
  if(own(routes,id)&&routes[id].frame!==board)fail('ROUTE_OTHER_FRAME');
  if(!w.ends.every(a=>terminalInBoard(g,a,board)))fail('ROUTE_TERMINAL_BOARD');
@@ -371,7 +370,7 @@ function commonContext(p,place,id,kind){
  if(typeof place!=='string'||!own(p.physical.places,place)||!['room','building'].includes(p.physical.places[place].kind))fail('ROUTE_PLACE');
  if(!['wire','cable'].includes(kind))fail('ROUTE_TARGET');
  const cable=kind==='cable',group=cable?p.cables:p.conductors;
- if(typeof id!=='string'||!own(group,id)||!cable&&own(group[id],'core'))fail(cable?'ROUTE_CABLE':'ROUTE_WIRE');
+ if(typeof id!=='string'||!own(group,id))fail(cable?'ROUTE_CABLE':'ROUTE_WIRE');
  const g=validatedGeometry(engineeringProject(p)),routes=cable?p.physical.cableRoutes:p.physical.conductorRoutes??{},w=group[id];
  if(own(routes,id)&&routes[id].frame!==place)fail('ROUTE_OTHER_FRAME');
  if(!cable&&!w.ends.every(a=>terminalInPlace(g,a,place)))fail('ROUTE_TERMINAL_PLACE');

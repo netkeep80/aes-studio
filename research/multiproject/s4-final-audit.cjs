@@ -30,7 +30,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
  test('F03 internal observation orthogonality and presence',()=>{
   assert.equal(w(r).observed,'PASS');assert.equal(w(r,yw).observed,'UNKNOWN');assert.equal(cable(r,cx).cores.p.observed,'PASS');assert.equal(cable(r,cy).cores.p.observed,'FAIL');assert.equal(cable(r,cy).cores.p.observedPresence,false);
   assert.equal(cable(r,cx).cores.s.assignment,'FREE');assert.equal(cable(r,cx).cores.s.observed,'NOT_APPLICABLE');assert.equal(cable(r,cx).cores.s.observedPresence,true);assert.equal(cable(r,cy).cores.s.observedPresence,null);
-  assert.equal(physical(r).external.W.observed,'PASS');
+  assert.equal(physical(r).external['/external/W'].observed,'PASS');
   const a=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].ends[0]=['X','H','R','K','n']));assert.equal(w(a).observed,'FAIL');assert.deepEqual(net(a),net(r));
   const b=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].ends[0]=null));assert.equal(w(b).observed,'UNKNOWN');
   const c=run(mut(x=>x.physical.internalObservations['/internal/X/H/L/W'].source=null));assert.equal(w(c).observed,'UNKNOWN');assert.equal(w(c).observedPresence,null);

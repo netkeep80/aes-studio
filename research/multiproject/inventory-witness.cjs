@@ -8,7 +8,7 @@ function inventory(p,scenario,choices=new Map()){
  return deriveInventory(p,geometry(p,scenario,choices).base.base)
 }
 function deriveInventory(p,physical){
- const cables=new Map(),wires=new Map(),nodes=new Map(),assigned=new Map();
+ const cables=new Map(),wires=new Map(),nodes=new Map();
  function put(m,a,v){const k=key(a);if(m.has(k))fail('INVENTORY_DUPLICATE');m.set(k,{address:a,...v})}
  function walk(a,type){
   const t=get(p.moduleTypes,type);
@@ -19,15 +19,11 @@ function deriveInventory(p,physical){
  function core(address,type,ends,relation){
   return {address,type,assignment:ends===null?'FREE':ends.some(e=>e===null)?'INCOMPLETE':'ASSIGNED',ends,relation};
  }
- for(const [id,w] of sorted(p.conductors)){
-  if(own(w,'core')){
-   const k=key(w.core);if(assigned.has(k))fail('INVENTORY_DUPLICATE');assigned.set(k,{id,w})
-  }else put(wires,['external',id],{type:w.type,lengthM:w.lengthM??null,ends:w.ends})
- }
+ for(const [id,w] of sorted(p.conductors))put(wires,['external',id],{type:w.type,lengthM:w.lengthM??null,ends:w.ends})
  for(const [id,c] of sorted(p.cables)){
   const ct=get(p.cableTypes,c.type),cores=Object.fromEntries(sorted(ct.cores).map(([k,t])=>{
-   const a=assigned.get(key([id,k]));
-   return [k,core(['core',id,k],t.type,a?a.w.ends:null,a?['external',a.id]:null)]
+   const address=['core',id,k],a=own(c.assignments,k)?c.assignments[k]:null;
+   return [k,core(address,t.type,a?a.ends:null,a?address:null)]
   }));
   put(cables,['cable',id],{type:c.type,lengthM:c.lengthM,cores})
  }

@@ -151,7 +151,7 @@ function geometry(p,scenario,choices=new Map(),onEvidence=null){
   shape(x,['frame','pointsMm']);const f=place(x.frame),c=get(p.cables,id);route(['cable',id],f,x.pointsMm,c.lengthM);qp.cableRoutes[id].frame=f.building
  }
  for(const [id,x] of entries(ph.conductorRoutes)){
-  shape(x,['frame','pointsMm']);const f=place(x.frame),w=get(p.conductors,id);if(own(w,'core'))fail('CORE_ROUTE');route(['external',id],f,x.pointsMm,w.lengthM,w.ends);qp.conductorRoutes[id].frame=f.building
+  shape(x,['frame','pointsMm']);const f=place(x.frame),w=get(p.conductors,id);route(['external',id],f,x.pointsMm,w.lengthM,w.ends);qp.conductorRoutes[id].frame=f.building
  }
  for(const [id,x] of entries(ph.internalRoutes)){
   shape(x,['pointsMm']);const a=addressSegments(id);

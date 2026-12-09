@@ -16,7 +16,7 @@ function replace(p,c){
   for(const end of ends||[])if(end!==null)touched.add(key(end))
  };
  for(const [id,type] of dict(c.wires)){
-  const w=get(q.conductors,id);if(own(w,'core')||!own(w,'type'))fail('ALTERNATIVE_WIRE');
+  const w=get(q.conductors,id);
   get(p.conductorTypes,w.type);w.type=type;add(['external',id],type,w.ends)
  }
  for(const [id,type] of dict(c.cables)){
@@ -24,7 +24,7 @@ function replace(p,c){
   if(key(sorted(old.cores))!==key(sorted(next.cores)))fail('ALTERNATIVE_CORE_SET');
   cable.type=type;
   for(const core of sorted(next.cores)){
-   const relation=Object.values(q.conductors).find(w=>own(w,'core')&&key(w.core)===key([id,core]));
+   const relation=own(cable.assignments,core)?cable.assignments[core]:null;
    get(p.conductorTypes,get(old.cores,core).type);
    add(['core',id,core],get(next.cores,core).type,relation?.ends??null);
    subjects.push(['cableCore',id,core])
