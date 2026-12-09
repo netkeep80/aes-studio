@@ -704,7 +704,9 @@ function libraryReferences(kind,v){
   for(const [,w] of dict(v.wires??{}))add('conductorTypes',w,'type');
   for(const [,c] of dict(v.internalCables??{}))add('cableTypes',c,'type');
   for(const g of ['terminals','fixed','bindings','insulation'])for(const [,r] of dict(v[g]??{}))rows(r);
-  for(const [,r] of dict(v.behavior?.contacts??{}))rows(r)
+  for(const [,r] of dict(v.behavior?.contacts??{}))rows(r);
+  for(const [,t] of dict(v.terminals))if(t.attachment?.source!=null)add('sources',t.attachment,'source');
+  for(const [,g] of dict(v.contactGroups??{}))if(g.source!==null)add('sources',g,'source')
  }
  return out
 }
