@@ -639,10 +639,11 @@ export async function main(db,mount){
   }
   function members(parent,path,title,choices,template,render){
    const box=el('fieldset');box.append(el('legend',null,title));parent.append(box);
-   const group=lookup(path)??{};
+   const current=lookup(path);if(current===null){const b=el('button',null,'Задать состав');b.onclick=()=>change(path,{});box.append(b);return}
+   const group=current??{};
    for(const [key,value] of Object.entries(group)){
-    const row=el('div'),remove=el('button',null,'Удалить');remove.setAttribute('data-library-remove',JSON.stringify([...path,key]));remove.onclick=()=>change([...path,key],null,'remove');
-    row.append(el('span',null,key),remove);box.append(row);render?.(box,[...path,key],value)
+    const row=el(render?'fieldset':'div'),remove=el('button',null,'Удалить');remove.setAttribute('data-library-remove',JSON.stringify([...path,key]));remove.onclick=()=>change([...path,key],null,'remove');
+    row.append(el(render?'legend':'span',null,key),remove);box.append(row);render?.(row,[...path,key],value)
    }
    const key=el(choices?'select':'input');key.setAttribute('data-library-new-key',JSON.stringify(path));key.setAttribute('aria-label','Новый ключ: '+title);
    if(choices)key.append(option('','—'),...choices.filter(k=>!own(group,k)).map(k=>option(k)));
@@ -665,7 +666,7 @@ export async function main(db,mount){
     try{
      if(number&&n.validity.badInput)throw Error('Неверное число');
      const value=number?(n.value===''?null:n.valueAsNumber):options&&n.value===''?null:n.value;
-     change(path,value,'edit',false)
+     change(path,value,'edit',options!==null&&path.at(-1)==='type')
     }catch(e){status.textContent=String(e.message||e);refreshLibraryForm();controls()}
    };
    const row=el('label',null,label);row.append(n);parent.append(row)
@@ -677,8 +678,8 @@ export async function main(db,mount){
    ['X','Y','Z'].forEach((a,i)=>field(parent,[...path,i],title+' '+a+' · мкм',true))
   };
   const options=group=>Object.keys(view?.library?.[group]??{}).sort();
-  const ratings=(path,title,quantities)=>{
-   const box=section(title);
+  const ratings=(path,title,quantities,parent=libraryForm)=>{
+   const box=el('details');box.append(el('summary',null,title));parent.append(box);
    members(box,path,'Строки характеристик',null,()=>{
     const profile=options('profiles')[0]??'',mode=view?.library?.profiles?.[profile]?.currentKind;
     return {quantity:quantities[0],unit:quantities[0]==='current'?'A':'V',max:null,profile,source:null,when:{},basis:mode==='DC'?'DC_ABS':'AC_RMS'}
@@ -702,7 +703,18 @@ export async function main(db,mount){
   };
   if(kind==='moduleTypes'){
    const box=section('Габариты и клеммы');vector(box,['sizeUm'],'Размер');addProperty(box,['widthUm'],'Задать монтажную ширину',null);field(box,['widthUm'],'Монтажная ширина, мкм',true);
-   members(box,['terminals'],'Клеммы',null,()=>({}),(parent,p,t)=>{vector(parent,[...p,'pointUm'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Клемма '+p.at(-1)+' · пределы',['current'])});
+   members(box,['terminals'],'Клеммы',null,()=>({}),(parent,p,t)=>{
+    vector(parent,[...p,'pointUm'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Пределы клеммы '+p.at(-1),['current'],parent);
+    const a=el('details');a.append(el('summary',null,'Присоединение'));parent.append(a);const path=[...p,'attachment'];
+    if(t.attachment===undefined)addProperty(a,path,'Задать ограничения присоединения',{source:null});
+    else if(t.attachment===null){const b=el('button',null,'Задать ограничения присоединения');b.onclick=()=>change(path,{source:null});a.append(b)}
+    else{
+     field(a,[...path,'source'],'Источник',false,options('sources').filter(k=>view.library.sources[k].kind==='synthetic'));
+     addProperty(a,[...path,'maxEnds'],'Задать число концов',null);field(a,[...path,'maxEnds'],'Максимум концов',true);
+     addProperty(a,[...path,'sectionMm2'],'Задать диапазон сечений',[null,null]);for(const i of [0,1])field(a,[...path,'sectionMm2',i],'Сечение '+(i?'max':'min')+', мм²',true);
+     members(a,[...path,'materials'],'Материалы',null,()=>true)
+    }
+   });
    const terminals=Object.keys(def.terminals??{});
    members(box,['ports'],'Порты',null,()=>({}),(parent,p)=>members(parent,p,'Клеммы порта '+p.at(-1),terminals,()=>true));
    members(box,['parts'],'Внутренние аппараты',null,()=>({type:''}),(parent,p)=>field(parent,[...p,'type'],'Тип '+p.at(-1),false,options('moduleTypes')));
@@ -715,24 +727,96 @@ export async function main(db,mount){
    };
    for(const [group,title] of [['fixed','Проводящие участки'],['insulation','Изоляция']])members(box,[group],title,null,()=>({ends:['',''],limits:{}}),(parent,p)=>{
     for(const i of [0,1])field(parent,[...p,'ends',i],p.at(-1)+' · конец '+(i+1),false,terminals);
-    ratings([...p,'limits'],title+' '+p.at(-1),[group==='fixed'?'current':'workingVoltage'])
+    ratings([...p,'limits'],title+' '+p.at(-1),[group==='fixed'?'current':'workingVoltage'],parent)
    });
    members(box,['bindings'],'Связи с внутренними клеммами',terminals,()=>({target:['',''],limits:{}}),(parent,p)=>{
-    childField(parent,[...p,'target'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Связь '+p.at(-1),['current'])
+    childField(parent,[...p,'target'],'Клемма '+p.at(-1));ratings([...p,'limits'],'Связь '+p.at(-1),['current'],parent)
    });
    members(box,['wires'],'Внутренние провода',null,()=>({ends:[['',''],['','']],type:''}),(parent,p)=>{
     field(parent,[...p,'type'],'Тип '+p.at(-1),false,options('conductorTypes'));for(const i of [0,1])childField(parent,[...p,'ends',i],p.at(-1)+' · конец '+(i+1))
    });
-   for(const key of Object.keys(def.behavior?.contacts??{}))ratings(['behavior','contacts',key,'limits'],'Контакт '+key,['current'])
+   const advanced=el('details');advanced.append(el('summary',null,'Внутренние кабели, монтаж, величины и режимы'));libraryForm.append(advanced);
+   const descendants=[];
+   function visit(t,path,active){
+    if(descendants.length>=512)return;
+    for(const k of Object.keys(t.terminals??{})){if(descendants.length>=512)break;descendants.push([...path,k])}
+    for(const [k,v] of Object.entries(t.parts??{})){
+     if(active.has(v.type))continue;const next=view?.library?.moduleTypes?.[v.type];if(next)visit(next,[...path,k],new Set([...active,v.type]))
+    }
+   }
+   visit(def,[],new Set([libraryEditKey.value]));
+   const relativeField=(parent,path,title,choices,nullable=false)=>{
+    const n=el('select');n.append(option('',nullable?'Не назначен':'—'),...choices.map(a=>option(gate.addressKey(a),addressText(a))));
+    const v=lookup(path);if(Array.isArray(v)&&v.every(k=>typeof k==='string'&&k.length))n.value=gate.addressKey(v);
+    n.setAttribute('data-library-field',JSON.stringify(path));n.setAttribute('aria-label',title);n.onchange=()=>{if(n.value||nullable)change(path,n.value?gate.addressSegments(n.value):null,'edit',false)};
+    const row=el('label',null,title);row.append(n);parent.append(row)
+   };
+   members(advanced,['internalCables'],'Внутренние кабели',null,()=>({type:'',lengthM:null,assignments:{}}),(parent,p,c)=>{
+    field(parent,[...p,'type'],'Тип кабеля',false,options('cableTypes'));field(parent,[...p,'lengthM'],'Длина типа, м',true);
+    members(parent,[...p,'assignments'],'Назначения жил',Object.keys(view?.library?.cableTypes?.[c.type]?.cores??{}),()=>({ends:[null,null]}),(row,a)=>{
+     for(const i of [0,1])relativeField(row,[...a,'ends',i],'Конец '+(i+1),descendants.filter(v=>v.length>1),true)
+    })
+   });
+   members(advanced,['mountAccess'],'Доступные снаружи клеммы',descendants.map(gate.addressKey),()=>true);
+   members(advanced,['innerMountAccess'],'Доступные изнутри клеммы',terminals,()=>true);
+   members(advanced,['powerBoundaries'],'Границы мощности',null,()=>({terminals:{}}),(parent,p,v)=>{
+    members(parent,[...p,'terminals'],'Клеммы границы',terminals,()=>true);
+    addProperty(parent,[...p,'phaseOrder'],'Задать порядок фаз A/B/C',['','','']);
+    for(let i=0;i<3;i++)field(parent,[...p,'phaseOrder',i],'Фаза '+['A','B','C'][i],false,Object.keys(v.terminals??{}))
+   });
+   const units=['1','V','A','s','K','degC','1/s','W','J/K'];
+   const quantityTemplate={voltage:()=>({domain:'real',unit:'V',across:['','']}),current:()=>({domain:'real',unit:'A',through:'',positive:'into'}),state:()=>({domain:'real',unit:'1',role:'state'})};
+   members(advanced,['quantities'],'Физические величины',null,quantityTemplate.voltage,(parent,p,v)=>{
+    const n=el('select');n.append(option('voltage','Напряжение'),option('current','Ток'),option('state','Переменная состояния'));n.value=v.role==='state'?'state':v.unit==='A'?'current':'voltage';
+    n.setAttribute('aria-label','Вид величины');n.onchange=()=>change(p,quantityTemplate[n.value]());parent.append(n);
+    if(v.role==='state')field(parent,[...p,'unit'],'Единица',false,units);
+    else if(v.unit==='A'){field(parent,[...p,'through'],'Клемма',false,terminals);field(parent,[...p,'positive'],'Знак',false,['into','out'])}
+    else for(const i of [0,1])field(parent,[...p,'across',i],'Клемма '+(i+1),false,terminals);
+    if(v.role!=='state'){addProperty(parent,[...p,'acCoordinate'],'Задать AC-координату','real');field(parent,[...p,'acCoordinate'],'AC-координата',false,['real','imag','a','b'])}
+   });
+   const behavior=el('details');behavior.append(el('summary',null,'Дискретные режимы и законы'));advanced.append(behavior);
+   if(!def.behavior)addProperty(behavior,['behavior'],'Добавить поведение',{parameters:{},inputs:{},modes:{},transitions:{}});
+   else{
+    const b=def.behavior,states=Object.keys(def.quantities??{}).filter(k=>def.quantities[k].role==='state'),symbols=['t',...Object.keys(def.quantities??{}),...Object.keys(b.parameters),...Object.keys(b.inputs)];
+    const literal=()=>['num',null,'1'],relation=()=>['eq',literal(),literal()];
+    function expression(parent,path,kind='value',depth=0){
+     if(depth>32){parent.append(el('p',null,'Слишком глубокое выражение для экранного редактора'));return}
+     const v=lookup(path);if(!Array.isArray(v)){parent.append(el('p',null,'Неверное выражение'));return}
+     const box=el('fieldset'),op=el('select'),choices=kind==='eq'?['eq']:kind==='relation'?['eq','ge','le','gt']:['ref','num','d','add','sub','mul','div'];
+     box.append(el('legend',null,kind==='value'?'Выражение':'Отношение'));op.append(...choices.map(k=>option(k,({eq:'=',ge:'≥',le:'≤',gt:'>',ref:'Ссылка',num:'Константа',d:'Производная',add:'+',sub:'−',mul:'×',div:'÷'})[k])));op.value=v[0];op.setAttribute('aria-label','Оператор выражения');op.setAttribute('data-library-expression',JSON.stringify(path));box.append(op);parent.append(box);
+     op.onchange=()=>{const k=op.value;change(path,k==='ref'||k==='d'?[k,'']:k==='num'?literal():[k,literal(),literal()])};
+     if(v[0]==='num'){field(box,[...path,1],'Значение',true);field(box,[...path,2],'Единица',false,units)}
+     else if(v[0]==='ref'||v[0]==='d')field(box,[...path,1],'Величина',false,v[0]==='d'?states:symbols);
+     else{expression(box,[...path,1],'value',depth+1);expression(box,[...path,2],'value',depth+1)}
+    }
+    members(behavior,['behavior','parameters'],'Параметры',null,()=>({unit:'1',value:null}),(parent,p)=>{field(parent,[...p,'unit'],'Единица',false,units);field(parent,[...p,'value'],'Значение',true)});
+    members(behavior,['behavior','inputs'],'Входы',null,()=>({unit:'1'}),(parent,p)=>field(parent,[...p,'unit'],'Единица',false,units));
+    members(behavior,['behavior','contacts'],'Контакты',null,()=>({ends:['',''],limits:{}}),(parent,p)=>{
+     for(const i of [0,1])field(parent,[...p,'ends',i],'Клемма '+(i+1),false,terminals);ratings([...p,'limits'],'Пределы контакта',['current'],parent)
+    });
+    members(behavior,['behavior','modes'],'Режимы',null,()=>({equations:{},constraints:{},closedContacts:{}}),(parent,p)=>{
+     members(parent,[...p,'closedContacts'],'Замкнутые контакты',Object.keys(b.contacts??{}),()=>true);
+     members(parent,[...p,'equations'],'Уравнения',null,relation,(row,path)=>expression(row,path,'eq'));
+     members(parent,[...p,'constraints'],'Ограничения',null,relation,(row,path)=>expression(row,path,'relation'))
+    });
+    members(behavior,['behavior','transitions'],'Переходы',null,()=>({from:'',to:'',guard:relation()}),(parent,p)=>{
+     field(parent,[...p,'from'],'Из режима',false,Object.keys(b.modes));field(parent,[...p,'to'],'В режим',false,Object.keys(b.modes));
+     expression(parent,[...p,'guard'],'relation');members(parent,[...p,'reset'],'Сброс переменных',states,literal,(row,path)=>expression(row,path))
+    });
+    members(behavior,['contactGroups'],'Группы контактов',null,()=>({members:{},maxClosed:null,source:null}),(parent,p)=>{
+     members(parent,[...p,'members'],'Контакты группы',Object.keys(b.contacts??{}),()=>true);
+     field(parent,[...p,'maxClosed'],'Максимум замкнутых',true);field(parent,[...p,'source'],'Источник',false,options('sources').filter(k=>view.library.sources[k].kind==='synthetic'))
+    })
+   }
   }else if(kind==='conductorTypes'){
    const box=section('Проводник');field(box,['material'],'Материал');field(box,['sectionMm2'],'Сечение, мм²',true);ratings(['limits'],'Допустимые характеристики',['current','voltageToEarth'])
   }else if(kind==='cableTypes'){
    const box=section('Жилы');members(box,['cores'],'Состав кабеля',null,()=>({type:''}),(parent,p)=>field(parent,[...p,'type'],'Жила '+p.at(-1),false,options('conductorTypes')));
    ratings(['limits'],'Допустимые характеристики кабеля',['current','voltageToEarth','voltageBetweenCores'])
   }else if(kind==='profiles'){
-   const box=section('Расчётный профиль');field(box,['description'],'Описание');field(box,['frequencyHz'],'Частота, Гц',true)
+   const box=section('Расчётный профиль'),mode=el('select');mode.append(...['DC','AC1','AC3'].map(k=>option(k)));mode.value=def.currentKind;mode.onchange=()=>{try{let raw=gate.editDefinitionField(libraryEditText.value,['currentKind'],mode.value);if(mode.value==='DC'&&own(def,'frequencyHz'))raw=gate.editDefinitionField(raw,['frequencyHz'],null,'remove');else if(mode.value!=='DC'&&!own(def,'frequencyHz'))raw=gate.editDefinitionField(raw,['frequencyHz'],null,'add');libraryEditText.value=raw;libraryEditDirty=true;refreshLibraryForm();controls()}catch(e){status.textContent=String(e.message||e)}};box.append(labelled('Род тока',mode),mode);field(box,['description'],'Описание');field(box,['frequencyHz'],'Частота, Гц',true)
   }else if(kind==='sources'){
-   const box=section('Происхождение характеристик');for(const [k,l] of [['reference','Документ / ссылка'],['revision','Редакция'],['locator','Место в документе'],['sha256','SHA-256']])field(box,[k],l)
+   const box=section('Происхождение характеристик'),source=el('select');source.append(option('synthetic','Синтетический'),option('document','Документ'));source.value=def.kind;source.onchange=()=>{try{let raw=gate.editDefinitionField(libraryEditText.value,['kind'],source.value);for(const k of ['revision','locator','sha256'])if(source.value==='document'&&!own(def,k))raw=gate.editDefinitionField(raw,[k],'','add');else if(source.value==='synthetic'&&own(def,k))raw=gate.editDefinitionField(raw,[k],null,'remove');libraryEditText.value=raw;libraryEditDirty=true;refreshLibraryForm();controls()}catch(e){status.textContent=String(e.message||e)}};box.append(labelled('Вид источника',source),source);for(const [k,l] of [['reference','Документ / ссылка'],['revision','Редакция'],['locator','Место в документе'],['sha256','SHA-256']])field(box,[k],l)
   }
  }
  libraryFormRefresh.onclick=()=>{refreshLibraryForm();libraryEditControls()};
