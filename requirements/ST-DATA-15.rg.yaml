@@ -174,3 +174,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-mount-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/S6-C4d-A.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-structure-test.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/studio5-structure-browser.py"
