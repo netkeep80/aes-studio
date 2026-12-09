@@ -44,10 +44,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         p["nodes"][id_]={"type":"Pin"};ph["placements"]["/"+id_] ={"place":place,"originUm":origin}
     for id_,ends in [("WR",[["T1","p"],["T2","p"]]),("WB",[["T1","n"],["T3","p"]])]:
         p["conductors"][id_]={"type":"Cu4","ends":ends,"lengthM":12};p["connections"][id_]={"ends":ends}
-    before=head();frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    before=head();frame.locator("#studio-view").select_option("json");frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False));frame.locator("#studio-apply-json").click();confirm(before)
     assert project()==p
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     scope=frame.locator("#studio-physical-scope");place=frame.locator("#studio-route-place")
     scope.select_option("common");place.select_option("R");frame.locator("#studio-wire-routes > summary").click()
     kind=frame.locator("#studio-route-kind");wire=frame.locator("#studio-wire-route");points=frame.locator("#studio-wire-points")
@@ -92,7 +92,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(saved)
     frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click();frame.locator("#studio-physical-scope").select_option("common");frame.locator("#studio-route-place").select_option("R")
+    frame.locator("#studio-view").select_option("physical");frame.locator("#studio-physical-scope").select_option("common");frame.locator("#studio-route-place").select_option("R")
     expect(frame.locator('[data-board-cable="C1"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC3-B03 no-op, frame switch, isolation and offline reopen PASS")

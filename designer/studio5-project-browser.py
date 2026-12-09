@@ -32,6 +32,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         page.locator("#tx-confirm").click()
         expect(status).to_contain_text("Сохранено")
+    frame.locator("#studio-view").select_option("project")
     new_id.fill("P1")
     new_name.fill("Нельзя заменить")
     create.click()
@@ -52,6 +53,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm()
     expect(select).to_have_value("Copy/2~x")
     assert json.loads(frame.locator("#studio-document").text_content())==original
+    frame.locator("#studio-view").select_option("json")
     frame.get_by_text("Составная правка JSON",exact=True).click()
     edited=json.loads(frame.locator("#studio-document").text_content())
     edited["cables"]["C0"]["lengthM"]=9
@@ -64,6 +66,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("Copy/2~x")
     assert json.loads(frame.locator("#studio-document").text_content())==edited
     print("MPRC-BROWSER-02 copy, dirty guard, isolated edit PASS")
+    frame.locator("#studio-view").select_option("project")
     select.select_option("P1")
     before=page.locator("#head").input_value()
     remove.click()
@@ -101,6 +104,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch()
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(4,timeout=20000)
+    frame.locator("#studio-view").select_option("project")
     status=frame.locator("#studio-status")
     remove=frame.locator("#studio-remove")
     for key in ["P/2~x","__proto__","New/1~x","Copy/2~x"]:

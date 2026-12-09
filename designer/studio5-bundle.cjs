@@ -61,6 +61,8 @@ function bundle(platform,version){
  'const cache=new Map();function load(id){if(cache.has(id))return cache.get(id).exports;if(!Object.hasOwn(factories,id))throw Error("UNLINKED_SUBJECT_MODULE "+id);const m={exports:{}};cache.set(id,m);const require=name=>{if(!Object.hasOwn(links[id],name))throw Error("UNAVAILABLE_SUBJECT_DEPENDENCY "+name);return load(links[id][name])};factories[id](m,m.exports,require);return m.exports}return Object.freeze(load("designer/studio5-gate.cjs"))})();\n';
  const entry=fs.readFileSync(path.join(__dirname,'studio5-entry.mjs'),'utf8'),importLine="import gate from './studio5-gate.cjs';";
  assert.equal(entry.split(importLine).length,2);
- return prelude+entry.replace(importLine,'').replace('/*{{VERSION}}*/',version)
+ const style=fs.readFileSync(path.join(__dirname,'studio5-style.css'),'utf8'),styleToken="'/*{{STYLE}}*/'";
+ assert.equal(entry.split(styleToken).length,2);
+ return prelude+entry.replace(importLine,'').replace('/*{{VERSION}}*/',version).replace(styleToken,()=>JSON.stringify(style))
 }
 module.exports={bundle};

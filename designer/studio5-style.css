@@ -1,0 +1,41 @@
+/* AES Studio /5: one scoped workspace; engineering drawing coordinates stay untouched. */
+:root{color-scheme:light;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f1f5f6;color:#172d36;scroll-padding-top:145px}
+*{box-sizing:border-box}
+body{margin:0;min-width:0}
+#studio-shell{min-width:0}
+#studio-shell [hidden]{display:none!important}
+#studio-top{position:sticky;top:0;z-index:3;background:#18323a;color:#f5fafb;padding:10px 16px 8px;box-shadow:0 2px 6px #19313a24}
+#studio-brand,#studio-bar,#studio-navigation{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#studio-brand h1{font-size:20px;letter-spacing:-.02em;margin:0;font-weight:650}
+#studio-brand p{margin:0;color:#c6d9df;font-size:12px;flex:1}
+#studio-bar{margin-top:8px}
+#studio-navigation{flex:0 1 auto}
+#studio-bar>label,#studio-navigation>label{font-size:12px;color:#d9e8eb}
+#studio-project{flex:1 1 200px;min-width:0;max-width:100%}
+#studio-view{max-width:100%;font-weight:600}
+#studio-status{margin:7px 0 0;font:12px/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;min-height:1.4em}
+#studio-workspace{padding:14px;min-width:0;scroll-margin-top:12px}
+.studio-panel{min-width:0;background:#fff;border:1px solid #cbd9de;border-radius:10px;padding:14px}
+#studio-shell h2{font-size:19px;line-height:1.25;margin:0 0 12px;color:#19323a}
+#studio-shell fieldset{min-width:0;border:1px solid #d5e0e4;border-radius:8px;padding:10px 12px;margin:10px 0}
+#studio-shell legend{font-weight:650;color:#234a55;padding:0 5px}
+#studio-shell details{border:1px solid #d5e0e4;border-radius:7px;margin:10px 0;padding:8px 10px}
+#studio-shell summary{font-weight:600;cursor:pointer;color:#234a55;padding:4px 0}
+#studio-shell button,#studio-shell input,#studio-shell select,#studio-shell textarea{font:inherit;border:1px solid #aebfc6;border-radius:5px;padding:6px 9px;background:#fff;color:#172d36;max-width:100%;vertical-align:middle}
+#studio-shell button{cursor:pointer;background:#e8f0f3;font-weight:550;margin:3px 4px 3px 0}
+#studio-shell button:not(:disabled):hover{background:#d7e8ee;border-color:#789da9}
+#studio-shell button:disabled,#studio-shell select:disabled,#studio-shell input:disabled,#studio-shell textarea:disabled{opacity:.52;cursor:default}
+#studio-shell :focus-visible{outline:2px solid #287890;outline-offset:2px}
+#studio-shell textarea{width:100%;font-family:ui-monospace,Consolas,monospace;resize:vertical}
+#studio-shell label{display:inline-block;margin:4px 5px 4px 0}
+#studio-shell p{overflow-wrap:anywhere}
+#studio-shell ul{padding-left:22px;overflow-wrap:anywhere}
+#studio-shell input[type=color]{width:44px;height:34px;padding:3px}
+#studio-shell #studio-create,#studio-shell #studio-rename,#studio-shell #studio-apply-json,#studio-shell #studio-layout-save,#studio-shell #studio-detail-save{background:#235d70;color:#fff;border-color:#235d70}
+#studio-diagram-host,#studio-global-host,#studio-detail-host{min-width:0;max-width:100%;min-height:140px;max-height:clamp(240px,65vh,760px);overflow:auto;background:#fff;border:1px solid #cbd9de;border-radius:6px}
+#studio-shell svg{display:block;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#studio-board-svg{border:1px solid #cbd9de;border-radius:6px;background:#fff}
+#studio-document{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;background:#f4f7f8;padding:12px;font:12px/1.5 ui-monospace,Consolas,monospace}
+#studio-about-dialog{max-width:min(460px,90vw);border:1px solid #aebfc6;border-radius:9px;padding:20px}
+@media(max-width:720px){#studio-top{padding:8px 10px}#studio-workspace{padding:8px}.studio-panel{padding:10px}#studio-brand p{flex-basis:100%}#studio-navigation{flex:1 1 100%}#studio-navigation select{flex:1 1 auto;min-width:0}}
+@media(max-height:360px){#studio-top{position:static}:root{scroll-padding-top:0}}

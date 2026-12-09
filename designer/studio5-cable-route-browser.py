@@ -34,12 +34,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p=project()
     p["nodes"]["O"]={"type":"Pin"};p["physical"]["placements"]["/O"]={"place":"DB","originUm":[240000,140000,10000]}
     before=head()
-    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    frame.locator("#studio-view").select_option("json");frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
     confirm(before)
     assert project()==p,(project(),p)
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     frame.locator("#studio-wire-routes > summary").click()
     kind=frame.locator("#studio-route-kind")
     wire=frame.locator("#studio-wire-route")
@@ -107,7 +107,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch(saved);frame.locator("#studio-project").select_option("P1")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     expect(frame.locator('[data-board-cable="C1"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC1-B03 no-op, kind switch, isolation and offline reopen PASS")

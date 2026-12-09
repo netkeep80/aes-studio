@@ -38,12 +38,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p["conductors"]["WRoute"]={"type":"Cu4","ends":[["T1","p"],["T2","n"]],"lengthM":0.5}
     p["connections"]["Trace"]={"ends":[["T1","p"],["T2","n"]]}
     before=head()
-    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    frame.locator("#studio-view").select_option("json");frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
     confirm(before)
     assert project()==p,(project(),p)
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     frame.locator("#studio-wire-routes > summary").click()
     wire=frame.locator("#studio-wire-route")
     points=frame.locator("#studio-wire-points")
@@ -102,7 +102,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-project").select_option("P1")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     expect(frame.locator('[data-board-wire="WRoute"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EA-B03 no-op, project isolation, offline reopen PASS")

@@ -26,7 +26,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P/2~x");doc=frame.locator("#studio-document")
     def project():return json.loads(doc.text_content())
     peer=project();select.select_option("P1");p=project();before=head()
-    frame.locator("#studio-global > summary").click()
+    frame.locator("#studio-view").select_option("network")
     frame.locator("#studio-global-mode").select_option("detail")
     layout=frame.locator("#studio-detail-layout");layout.select_option("free")
     svg=frame.locator("#studio-detail-svg");card=svg.locator('[data-detail-card=\'["A","K"]\']')
@@ -75,7 +75,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as download:page.locator("#save").click()
     download.value.save_as(saved);frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-global > summary").click();frame.locator("#studio-global-mode").select_option("detail");frame.locator("#studio-detail-layout").select_option("free")
+    frame.locator("#studio-view").select_option("network");frame.locator("#studio-global-mode").select_option("detail");frame.locator("#studio-detail-layout").select_option("free")
     svg=frame.locator("#studio-detail-svg");expect(svg.locator('[data-detail-card=\'["A","K"]\']')).to_have_attribute("x",str(newx))
     frame.locator("#studio-detail-bus-tools > summary").click();frame.locator("#studio-detail-bus").select_option("BUS-1")
     expect(svg.locator('[data-bus-selected="true"]')).to_have_count(2)

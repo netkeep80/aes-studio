@@ -37,13 +37,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p["physical"]["places"]["DB2"]={"kind":"board","parent":"R","originUm":[800000,100000,1000000],"sizeUm":[250000,200000,150000]}
     p["physical"]["rails"]["R2"]={"place":"DB2","lengthUm":140000,"originUm":[20000,20000,10000]}
     p["physical"]["placements"]["/P/N"].update(rail="R2",startUm=0)
-    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    frame.locator("#studio-view").select_option("json");frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
     confirm()
     initial=head()
     expect(doc).to_contain_text('"DB2"')
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     boards=frame.locator("#studio-board")
     graph=frame.locator("#studio-board-svg")
     mounts=frame.locator("#studio-mount-node")
@@ -113,7 +113,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch(saved)
     frame.locator("#studio-project").select_option("P1")
     assert head()==final and project()==expected
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     frame.locator("#studio-board").select_option("DB2")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
     assert not errors,errors

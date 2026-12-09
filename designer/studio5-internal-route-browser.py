@@ -51,7 +51,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     peer=project()
     select.select_option("P1")
     p=project()
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     scope=frame.locator("#studio-physical-scope")
     owner=frame.locator("#studio-route-owner")
     scope.select_option("owner");owner.select_option('["X","H","L"]')
@@ -110,7 +110,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(saved)
     frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     frame.locator("#studio-physical-scope").select_option("owner")
     frame.locator("#studio-route-owner").select_option('["X","H"]')
     expect(frame.locator('[data-board-cable="C"]')).to_have_count(1)

@@ -26,7 +26,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P/2~x");doc=frame.locator("#studio-document")
     def project():return json.loads(doc.text_content())
     peer=project();select.select_option("P1");p=project()
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-view").select_option("physical")
     frame.locator("#studio-physical-scope").select_option("owner");frame.locator("#studio-route-owner").select_option('["X","H","L"]')
     frame.locator("#studio-markings > summary").click()
     target=frame.locator("#studio-mark-target");role=frame.locator("#studio-mark-role");color=frame.locator("#studio-mark-color");auto=frame.locator("#studio-mark-auto");apply=frame.locator("#studio-mark-apply");remove=frame.locator("#studio-mark-remove");status=frame.locator("#studio-status")
@@ -70,7 +70,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as download:page.locator("#save").click()
     download.value.save_as(saved);frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click();frame.locator("#studio-markings > summary").click()
+    frame.locator("#studio-view").select_option("physical");frame.locator("#studio-markings > summary").click()
     frame.locator("#studio-mark-target").select_option(free);expect(frame.locator("#studio-mark-color")).to_have_value("white")
     assert not errors,errors
     print("S6C4F-B03 project isolation and offline reopen PASS")

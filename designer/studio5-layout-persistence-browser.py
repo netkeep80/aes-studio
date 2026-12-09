@@ -151,6 +151,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     expect(layout_save).to_be_disabled()
     # Real file export, not a synthetic reserialization.
+    frame.locator("#studio-view").select_option("project")
     frame.locator("#studio-export").click()
     expect(page.locator("#json-export-preview")).to_be_visible()
     with page.expect_download() as download:
@@ -159,6 +160,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(status).to_contain_text("Скачивание инициировано")
     assert json.loads(portable.read_bytes())=={"projects":{"P1":candidate}}
     assert read_root(save("after-export.html"),current)==exact
+    frame.locator("#studio-view").select_option("scheme")
     reset.click();layout_save.click();confirm(status)
     final=page.locator("#head").input_value()
     reset_file=save("reset.html")
@@ -173,12 +175,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch();select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(1,timeout=20000)
     status=frame.locator("#studio-status")
+    frame.locator("#studio-view").select_option("project")
     frame.locator("#studio-import-file").set_input_files(portable)
     expect(frame.locator("#studio-import-info")).to_contain_text("Идентификатор занят")
     frame.locator("#studio-import-id").fill("Imported/2~x")
     frame.locator("#studio-import").click()
     confirm(status)
     expect(select).to_have_value("Imported/2~x")
+    frame.locator("#studio-view").select_option("scheme")
     graph=frame.locator("#studio-diagram")
     assert geometry()==drafted and edge_ink("E1")==("#123abc","manual")
     imported_head=page.locator("#head").input_value()
