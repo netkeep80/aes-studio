@@ -55,6 +55,42 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         for kind,count in (("breaker",4),("changeover",1),("timer",1),("contactor",1),("rcd",1),("terminal",4)):
             expect(app.locator(f'#studio-board-svg [data-facade="{kind}"]')).to_have_count(count)
         head = product.locator("#head").input_value()
+        original_doc=app.locator("#studio-document").text_content()
+        for w,h in ((1600,780),(1280,720)):
+            product.set_viewport_size({"width":w,"height":h})
+            for mode in ("wiring","placement"):
+                app.locator(f'[data-board-view-mode="{mode}"]').click()
+                qd=app.locator('[data-board-node=\'["node","QD1"]\'] > rect').first
+                qd.scroll_into_view_if_needed();box=qd.bounding_box()
+                x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+                product.mouse.move(x,y);product.mouse.down();product.mouse.move(x,y+1);product.mouse.up()
+                expect(app.locator("#studio-device-name")).to_have_text("QD1")
+                expect(app.locator("#studio-mount-discard")).to_be_disabled()
+                expect(app.locator("#studio-mount-apply")).to_be_disabled()
+                expect(app.locator("#studio-discard")).to_be_disabled()
+                app.locator("#studio-nav-network").click()
+                expect(app.locator("#studio-nav-network")).to_have_attribute("aria-pressed","true")
+                app.locator("#studio-nav-physical").click()
+                assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==original_doc
+        product.set_viewport_size({"width":1600,"height":900})
+        app.locator('[data-board-view-mode="placement"]').click()
+        qd=app.locator('[data-board-node=\'["node","QD1"]\'] > rect').first
+        qd.scroll_into_view_if_needed();box=qd.bounding_box()
+        x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+        product.mouse.move(x,y);product.mouse.down();product.mouse.move(x,y+8);product.mouse.up()
+        expect(app.locator("#studio-mount-discard")).to_be_disabled()
+        old=int(app.locator("#studio-mount-offset").input_value())
+        app.locator("#studio-mount-offset").fill(str(old+1000))
+        expect(app.locator("#studio-discard")).to_be_enabled()
+        app.locator("#studio-nav-network").click()
+        expect(app.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
+        expect(app.locator("#studio-status")).to_contain_text("Отменить монтаж")
+        app.locator("#studio-discard").click()
+        expect(app.locator("#studio-mount-discard")).to_be_disabled()
+        expect(app.locator("#studio-mount-offset")).to_have_value(str(old))
+        assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==original_doc
+        app.locator('[data-board-view-mode="wiring"]').click()
+        print("GUI76 R4 QD1 actual one-pixel click at two viewports, vertical no-op and header discard PASS")
         app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
         expect(app.locator("#studio-mount-info")).to_contain_text("QF1")
         expect(app.locator("#studio-device-name")).to_have_text("QF1")
@@ -159,6 +195,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         product.set_viewport_size({"width":1600,"height":900})
         app.locator("#studio-nav-physical").click()
         app.locator("#studio-board").select_option("Главный щит")
+        app.locator('[data-board-view-mode="placement"]').click()
         graph=app.locator("#studio-board-svg")
         device=graph.locator('[data-board-node=\'["node","QF1"]\'] > rect').first
         rail=graph.locator('[data-rail-target=\'["rail","Главный щит / 2"]\']')

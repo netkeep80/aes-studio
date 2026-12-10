@@ -68,6 +68,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P1")
     p=project()
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     frame.locator("#studio-structure > summary").click()
     def create_structure(kind_,key_,parent_,origin_,size_):
         frame.locator("#studio-structure-mode").select_option("create")

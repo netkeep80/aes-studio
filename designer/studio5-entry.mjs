@@ -188,7 +188,7 @@ export async function main(db,mount){
  const physicalActions=el('div');physicalActions.className='insbuttons';
  const jumpTo=(n)=>{if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'nearest'});const field=n.querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled)');field?.focus({preventScroll:true})};
  const boardProperties=withIcon(el('button',null,'Щит'),'settings'),boardAdd=withIcon(el('button',null,'Устройство'),'plus');
- boardProperties.onclick=()=>jumpTo(structure);boardAdd.onclick=()=>{if(!mountMode.disabled&&!mountDirty){mountMode.value='create';mountChoice()}jumpTo(mountTools)};
+ boardProperties.onclick=()=>jumpTo(structure);boardAdd.onclick=()=>{if(!busy&&!pending()){boardViewMode='placement';updateBoardView();controls()}if(!mountMode.disabled&&!mountDirty){mountMode.value='create';mountChoice()}jumpTo(mountTools)};
  boardAdd.className='primary';physicalActions.append(boardProperties,boardAdd);
  const physicalBar=el('div');physicalBar.className='studio-section-tools';
  const wiringRatio=.32;
@@ -200,13 +200,15 @@ export async function main(db,mount){
   const compact=physicalScope.value==='board'&&boardViewMode==='wiring';
   boardSvg.dataset.boardView=compact?'wiring':'placement';
   boardSvg.setAttribute('preserveAspectRatio',compact?'none':'xMidYMid meet');
+  for(const g of boardSvg.querySelectorAll('[data-board-node]'))g.style.cursor=compact?'pointer':g.dataset.placementCursor??'pointer';
+  for(const hit of boardSvg.querySelectorAll('[data-rail-target]'))hit.style.pointerEvents=compact?'none':'stroke';
   boardTabs.hidden=focusWires.hidden=physicalScope.value!=='board';
   for(const [mode,b] of boardTabsByMode)b.setAttribute('aria-pressed',String(mode===boardViewMode));
  }
  for(const [mode,title] of [['wiring','Проводка'],['placement','Масштабная компоновка']]){
   const b=el('button',null,title);b.setAttribute('data-board-view-mode',mode);
   b.title=mode==='wiring'?'Условная проекция: вертикальный масштаб сжат, точные клеммы и трассы сохраняются':'Пропорциональная проекция XY';
-  b.onclick=()=>{if(mountDrag||routeDrag)return;boardViewMode=mode;updateBoardView()};
+  b.onclick=()=>{if(busy||mountDrag||routeDrag||pending())return;boardViewMode=mode;updateBoardView();controls()};
   boardTabsByMode.set(mode,b);boardTabs.append(b)
  }
  const focusWires=el('button','studio-focus-wires','Акцент связей');
@@ -313,7 +315,7 @@ export async function main(db,mount){
  const otherPending=()=>dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty||calcDirty;
  const pending=()=>otherPending()||mountDirty;
  function activateNetwork(mode){
-  if(busy||pending()){status.textContent='Сохраните или явно отмените правку перед сменой раздела';return false}
+  if(busy||pending()){status.textContent=mountDirty?'Сохраните монтаж или нажмите «Отменить монтаж» в шапке':'Сохраните или явно отмените правку перед сменой раздела';return false}
   const changed=globalMode.value!==mode;globalMode.value=mode;
   if(workspace==='network'){if(changed)refreshGlobal();controls();work.scrollTop=0;return true}
   return activateWorkspace('network')
@@ -321,7 +323,7 @@ export async function main(db,mount){
  function activateWorkspace(next){
   if(!own(panels,next))return false;
   if(next===workspace)return true
-  if(busy||pending()){status.textContent='Сохраните или явно отмените правку перед сменой раздела';return false}
+  if(busy||pending()){status.textContent=mountDirty?'Сохраните монтаж или нажмите «Отменить монтаж» в шапке':'Сохраните или явно отмените правку перед сменой раздела';return false}
   panels[workspace].hidden=true;workspace=next;panels[workspace].hidden=false;
   if(workspace==='physical')refreshPhysical();
   if(workspace==='network')refreshGlobal();
@@ -1134,7 +1136,7 @@ export async function main(db,mount){
   return {mode:create?'create':'edit',key,target}
  }
  function mountControls(){
-  const blocked=busy||!selected()||otherPending()||!(workspace==='physical')||!boards.length||physicalScope.value!=='board';
+  const blocked=busy||!selected()||otherPending()||!(workspace==='physical')||!boards.length||physicalScope.value!=='board'||boardViewMode!=='placement';
   const create=mountMode.value==='create',free=mountKind.value==='free',n=create?newMount():activeMount();
   mountExistingRow.hidden=create;mountNewRow.hidden=!create;mountRailRow.hidden=free;mountFreeRow.hidden=!free;mountRemove.hidden=create;
   mountMode.disabled=blocked||mountDirty;mountSelect.disabled=blocked||mountDirty||create||!mountNodes.length;
@@ -1142,7 +1144,7 @@ export async function main(db,mount){
   mountKind.disabled=blocked||!n;
   railSelect.disabled=mountOffset.disabled=blocked||!n||free;
   mountBoard.disabled=mountOrigin.disabled=blocked||!n||!free;
-  mountApply.disabled=blocked||!mountCommand();mountRemove.disabled=blocked||mountDirty||create||!activeMount();mountDiscard.disabled=busy||!mountDirty
+  mountApply.disabled=blocked||!mountDirty||!mountCommand();mountRemove.disabled=blocked||mountDirty||create||!activeMount();mountDiscard.disabled=busy||!mountDirty
  }
  function paintDevice(n){
   deviceInspect.replaceChildren();deviceInspect.hidden=physicalScope.value!=='board';
@@ -1160,7 +1162,7 @@ export async function main(db,mount){
   for(const [k,v] of [['Размеры, мм',n.sizeUm?.map(x=>Number(x)/1000).join(' × ')??'неизвестны'],['Рейка',n.rail?.[1]??'Свободное размещение'],['Смещение, мм',n.rail?String(Number(n.startUm)/1000):'—'],['Клеммы',String(Object.keys(def.terminals).length)],['Физические связи',String(links.length)]]){
    props.append(el('dt',null,k),el('dd',null,v))
   }
-  const actions=el('div');actions.className='insbuttons';const properties=withIcon(el('button',null,'Свойства'),'edit'),connect=withIcon(el('button',null,'Соединить'),'link');properties.onclick=()=>jumpTo(mountTools);connect.onclick=()=>jumpTo(wireCreate);actions.append(properties,connect);
+  const actions=el('div');actions.className='insbuttons';const properties=withIcon(el('button',null,'Свойства'),'edit'),connect=withIcon(el('button',null,'Соединить'),'link');properties.onclick=()=>{if(!busy&&!pending()){boardViewMode='placement';updateBoardView();controls()}jumpTo(mountTools)};connect.onclick=()=>jumpTo(wireCreate);actions.append(properties,connect);
   const related=el('h4',null,'Смежные клеммы');related.className='eyebrow';
   deviceInspect.append(props,actions,related);
   const list=el('ul','studio-device-links');
@@ -1174,6 +1176,17 @@ export async function main(db,mount){
   deviceInspect.append(list);if(!links.length)deviceInspect.append(el('p',null,'Физические проводники не заданы.'));
   const terminalList=el('details');terminalList.append(el('summary',null,'Клеммы аппарата'));const names=el('ul');
   for(const k of Object.keys(def.terminals).sort())names.append(el('li',null,k));terminalList.append(names);deviceInspect.append(terminalList)
+ }
+ function placementChanged(){
+  const n=activeMount(),cmd=mountCommand();
+  if(!cmd||cmd.mode==='create'||!n)return true;
+  const target=cmd.target;
+  return n.rail?target.rail!==n.rail[1]||target.startUm!==Number(n.startUm):
+   target.place!==boardSelect.value||!target.originUm||!n.originUm||target.originUm.some((v,i)=>v!==Number(n.originUm[i]))
+ }
+ function selectMounted(n){
+  if(busy||pending())return false;
+  mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();return true
  }
  function mountChoice(){
   const create=mountMode.value==='create',n=create?newMount():activeMount();
@@ -1211,10 +1224,12 @@ export async function main(db,mount){
  }
  function startMountDrag(e,n,scale,box){
   if(e.button!==0||busy||pending()||!(workspace==='physical')||mountDrag||routeDrag)return;
+  if(!selectMounted(n))return;
+  if(boardViewMode!=='placement')return;
   e.preventDefault();e.stopPropagation();
-  mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
-  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,rail:n.rail?.[1]??null,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
+  ghost.setAttribute('visibility','hidden');
+  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,client:[e.clientX,e.clientY],start:mountScreen(e),origin:n.rail?Number(n.startUm):n.originUm.map(Number),free:!n.rail,rail:n.rail?.[1]??null,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
   try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelMountDrag();mountInfo.textContent='Перемещение недоступно: '+String(err.message||err)}
  }
  // Rail targeting is presentation hit-testing, not a second mounting model.
@@ -1232,7 +1247,10 @@ export async function main(db,mount){
  }
  boardSvg.addEventListener('pointermove',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e),rail=railDrop(d,x,y),target=boardDrop(e,d);
+  const d=mountDrag;
+  if(!d.moved&&Math.hypot(e.clientX-d.client[0],e.clientY-d.client[1])<4)return;
+  d.moved=true;
+  const [x,y]=mountScreen(e),rail=railDrop(d,x,y),target=boardDrop(e,d);
   if(d.target!==target){d.target?.removeAttribute('data-mount-drop');d.target=target;target?.setAttribute('data-mount-drop','true')}
   d.ghost.setAttribute('visibility',target?'hidden':'visible');
   d.ghost.setAttribute('x',d.x+x-d.start[0]);
@@ -1243,13 +1261,13 @@ export async function main(db,mount){
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
   const d=mountDrag,target=boardDrop(e,d),hit=document.elementFromPoint(e.clientX,e.clientY),[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
   const snap=v=>Math.round(v/1000)*1000;
-  if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
+  if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board||boardViewMode!=='placement')return;
+  if(Math.hypot(e.clientX-d.client[0],e.clientY-d.client[1])<4){controls();return}
   if(target){
    mountDirty=true;mountKind.value='free';mountBoard.value=target.getAttribute('data-studio-board-nav');mountOrigin.value='';railSelect.value='';mountOffset.value='';
    mountInfo.textContent='Выбран целевой щит '+mountBoard.value+'. Задайте позицию XYZ или рейку; запись не выполнена.';controls();return
   }
   if(!boardSvg.contains(hit)||x===d.start[0]&&y===d.start[1]){controls();return}
-  mountDirty=true;
   if(rail){
    mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(snap((d.x+x-d.start[0]-rail.start)/d.scale));
    mountInfo.textContent='Выбрана рейка '+rail.id+'; запись не выполнена.'
@@ -1259,6 +1277,8 @@ export async function main(db,mount){
   }else{
    const offset=d.origin+snap(dx);mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.'
   }
+  mountDirty=placementChanged();
+  if(!mountDirty)mountChoice();
   controls()
  });
  for(const event of ['pointercancel','lostpointercapture'])boardSvg.addEventListener(event,e=>{if(mountDrag?.pointerId===e.pointerId)cancelMountDrag()});
@@ -1266,7 +1286,7 @@ export async function main(db,mount){
   mountSelect.value=mountNewNode.value='';mountChoice()
  };
  mountSelect.onchange=mountNewNode.onchange=mountChoice;
- mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=true;controls()};
+ mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=placementChanged();controls()};
  mountDiscard.onclick=()=>{if(mountDiscard.disabled)return;mountDirty=false;mountChoice();controls()};
  mountApply.onclick=()=>{
   if(mountApply.disabled||busy||otherPending())return;
@@ -1642,7 +1662,7 @@ export async function main(db,mount){
    const surface=svg('rect',{'data-board-surface':'true',x:20,y:20,width:w*scale,height:h*scale,rx:9,fill:'url(#caseMetal)',stroke:'#8c9a90','stroke-width':1.5});
    boardSvg.append(surface);
    if(local)surface.addEventListener('click',e=>{
-    if(busy||otherPending()||mountMode.value!=='create'||!newMount())return;
+    if(boardViewMode!=='placement'||busy||otherPending()||mountMode.value!=='create'||!newMount())return;
     const [x,y]=mountScreen(e),previous=readStructureVector(mountOrigin.value,3,false),depth=previous?String(previous[2]):'';
     mountKind.value='free';mountBoard.value=b.id;mountOrigin.value=[Math.round((x-20)/scale/1000)*1000,Math.round((y-20)/scale/1000)*1000,depth].join(', ');
     mountDirty=true;mountInfo.textContent='Выбрана позиция XY. '+(depth===''?'Укажите глубину Z явно. ':'')+'Запись не выполнена.';controls()
@@ -1675,11 +1695,11 @@ export async function main(db,mount){
    }
     if(local){
      const hit=svg('line',{'data-rail-target':id,x1,x2,y1:y,y2:y,stroke:'transparent','stroke-width':14,'pointer-events':'stroke'});
-     hit.style.cursor='crosshair';hit.append(svg('title',{},'Выбрать позицию на рейке '+x.address[1]));
+     hit.style.cursor='crosshair';hit.style.pointerEvents=boardViewMode==='placement'?'stroke':'none';hit.append(svg('title',{},'Выбрать позицию на рейке '+x.address[1]));
      hit.addEventListener('click',e=>{
-      if(busy||otherPending()||!(mountMode.value==='create'?newMount():activeMount()))return;
+      if(boardViewMode!=='placement'||busy||otherPending()||!(mountMode.value==='create'?newMount():activeMount()))return;
       const [px]=mountScreen(e);mountKind.value='rail';railSelect.value=x.address[1];mountOffset.value=String(Math.round((px-x1)/scale/1000)*1000);
-      mountDirty=true;mountInfo.textContent='Выбрана позиция на рейке '+x.address[1]+'; запись не выполнена.';controls()
+      mountDirty=placementChanged();if(mountDirty)mountInfo.textContent='Выбрана позиция на рейке '+x.address[1]+'; запись не выполнена.';else mountChoice();controls()
      });boardSvg.append(hit)
     }
    }
@@ -1697,9 +1717,9 @@ export async function main(db,mount){
     deviceFace(g,box,kind,label,x.type);
     boardSvg.append(g);
     if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){
-     g.style.cursor=x.rail?'ew-resize':'move';g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Выбрать '+label);
+     g.dataset.placementCursor=x.rail?'ew-resize':'move';g.style.cursor=boardViewMode==='placement'?g.dataset.placementCursor:'pointer';g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Выбрать '+label);
      g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box));
-     g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(busy||pending())return;mountMode.value='edit';mountSelect.value=mountAddress(x);mountChoice()}})
+     g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectMounted(x)}})
     }
    }
   }
@@ -2150,7 +2170,7 @@ export async function main(db,mount){
  };
  function controls(){
   const p=selected();for(const [key,b] of navButtons){b.disabled=busy;b.setAttribute('aria-pressed',String(workspace==='network'?(key===(globalMode.value==='aggregate'?'plan':'network')):key===workspace))}select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty()||networkDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty()||networkDirty();
-  rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty()||networkDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty()||networkDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||pending();
+  rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty()||networkDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty()||networkDirty();discard.disabled=busy||!(dirty()||mountDirty);discard.textContent=mountDirty?'Отменить монтаж':'Отменить правку';refresh.disabled=busy||pending();
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
@@ -2180,7 +2200,7 @@ export async function main(db,mount){
  };
  name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=nodeId.oninput=controls;
  nodeType.onchange=edgeSelect.onchange=segmentSelect.onchange=controls;
- discard.onclick=()=>{show();status.textContent='Правка отменена'};
+ discard.onclick=()=>{if(mountDirty){mountDiscard.click();status.textContent='Монтажный черновик отменён';return}show();status.textContent='Правка отменена'};
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
   if(busy)return;
