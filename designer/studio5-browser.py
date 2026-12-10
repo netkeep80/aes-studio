@@ -311,7 +311,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-board-svg [data-board-node-type]")).to_have_count(2)
     expect(frame.locator("#studio-board-list [data-physical-terminal]")).not_to_have_count(0)
     expect(frame.locator("#studio-board-list")).to_contain_text('["node","P"]; положение: неизвестно')
-    expect(frame.locator("#studio-board-info")).to_contain_text("400000 × 300000 × 200000 мкм")
+    expect(frame.locator("#studio-board-info")).to_contain_text("400 × 300 × 200 мм")
     capture("04-physical")
     select.select_option("P/2~x")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
