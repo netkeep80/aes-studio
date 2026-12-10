@@ -34,24 +34,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-nav button")).to_have_count(3)
         expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
-        before_projection=app.locator("#studio-board-svg").get_attribute("viewBox")
-        geometry=app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")
         before_projection_head=product.locator("#head").input_value()
+        before_projection_doc=app.locator("#studio-document").text_content()
+        schematic=app.locator("#studio-board-svg").get_attribute("viewBox")
         app.locator('[data-board-view-mode="placement"]').click()
         expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","placement")
-        expect(app.locator("#studio-board-svg")).to_have_attribute("viewBox",before_projection)
+        physical_geometry=app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")
         app.locator('[data-board-view-mode="wiring"]').click()
         expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","wiring")
-        assert product.locator("#head").input_value()==before_projection_head
-        assert app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")==geometry
-        expect(app.locator("#studio-board-svg")).to_have_attribute("preserveAspectRatio","none")
+        expect(app.locator("#studio-board-svg")).to_have_attribute("viewBox",schematic)
+        app.locator('[data-board-view-mode="placement"]').click()
+        assert app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")==physical_geometry
+        app.locator('[data-board-view-mode="wiring"]').click()
+        assert product.locator("#head").input_value()==before_projection_head and app.locator("#studio-document").text_content()==before_projection_doc
         expect(app.locator("#studio-focus-wires")).to_have_attribute("aria-pressed","true")
         expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
         expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
-        expect(app.locator("#studio-physical-inspector #studio-device-inspect + #studio-physical-operations")).to_have_count(1)
+        expect(app.locator("#studio-physical-inspector #studio-device-inspect ~ #studio-physical-operations")).to_have_count(1)
         expect(app.locator("#studio-board-svg [data-board-terminal]")).to_have_count(38)
-        expect(app.locator("#studio-board-svg [data-board-wire]")).to_have_count(9)
+        expected=json.loads(before_projection_doc)
+        local=set(n.get_attribute("data-board-terminal") for n in app.locator("#studio-board-svg [data-board-terminal]").all())
+        external={k for k,w in expected["conductors"].items() if any(json.dumps(a,ensure_ascii=False,separators=(",",":")) in local for a in w["ends"])}
+        assert set(app.locator("#studio-board-svg [data-board-wire]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('data-board-wire'))"))==external
+        # Rail module numbering is shown only when conditional geometry preserves slot alignment.
+        app.locator('[data-board-view-mode="placement"]').click()
         expect(app.locator("#studio-board-svg [data-rail-module]")).to_have_count(24)
+        app.locator('[data-board-view-mode="wiring"]').click()
         for kind,count in (("breaker",4),("changeover",1),("timer",1),("contactor",1),("rcd",1),("terminal",4)):
             expect(app.locator(f'#studio-board-svg [data-facade="{kind}"]')).to_have_count(count)
         head = product.locator("#head").input_value()
@@ -65,6 +73,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                 x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
                 product.mouse.move(x,y);product.mouse.down();product.mouse.move(x,y+1);product.mouse.up()
                 expect(app.locator("#studio-device-name")).to_have_text("QD1")
+                if mode=="wiring":
+                    expect(app.locator("#studio-board-svg [data-board-conductor].studio-device-wire")).to_have_count(8)
+                    for key in ("EL1N","EL2N","EL3N"):
+                        exit=app.locator(f'[data-board-exit=\'["external","{key}"]\']')
+                        expect(exit).to_contain_text(key)
+                        expect(exit).to_contain_text(key[:-1]+" / N")
+                        exit.click()
+                        expect(app.locator("#studio-wiring-selection")).to_have_attribute("data-selected-conductor",f'["external","{key}"]')
                 expect(app.locator("#studio-mount-discard")).to_be_disabled()
                 expect(app.locator("#studio-mount-apply")).to_be_disabled()
                 expect(app.locator("#studio-discard")).to_be_disabled()
@@ -96,7 +112,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-device-name")).to_have_text("QF1")
         expect(app.locator("#studio-device-links [data-device-link]")).to_have_count(4)
         expect(app.locator("#studio-device-links")).to_contain_text("SA1")
-        expect(app.locator("#studio-board-svg .studio-device-wire")).to_have_count(2)
+        expect(app.locator("#studio-board-svg [data-board-conductor].studio-device-wire")).to_have_count(4)
         expect(app.locator("#studio-board-svg .studio-device-terminal")).to_have_count(4)
         visible_routes=app.locator("#studio-board-svg [data-board-wire]:not(.studio-device-wire):not([data-route-diagnostic=FAIL])")
         assert visible_routes.count()>0
