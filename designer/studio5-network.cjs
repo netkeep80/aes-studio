@@ -4,7 +4,7 @@
 const key=JSON.stringify,cmp=(a,b)=>a<b?-1:a>b?1:0,ordered=m=>[...m.values()].sort((a,b)=>cmp(key(a.address),key(b.address)));
 function incidence(p,g,inventory,markingChoices,scale){
  if(!['board','building'].includes(scale))throw Error('NETWORK_SCALE');
- const groups=new Map(),bundles=new Map(),internal=[],incomplete=[],free=[];
+ const groups=new Map(),bundles=new Map(),internal=[],incomplete=[],free=[],rows=[];
  const markings=new Map(markingChoices.map(x=>[key(x.address),x.marking]));
  function group(address,kind){
   const k=key(address);
@@ -35,6 +35,7 @@ function incidence(p,g,inventory,markingChoices,scale){
  for(const s of subjects){
   const ends=s.ends??[null,null],gs=ends.map(a=>a===null?null:groupOf(a.slice(0,-1)));
   const row={address:s.address,type:s.type,ends:s.ends,groups:gs.map(x=>x?.address??null),assignment:s.assignment??(ends.some(x=>x===null)?'INCOMPLETE':'ASSIGNED'),marking:markings.get(key(s.address))??null};
+  rows.push(row);
   if(s.ends===null){free.push(row);continue}
   if(gs.some(x=>x===null)){
    incomplete.push(row);for(const x of new Set(gs.filter(Boolean)))x.incomplete.push(row.address);continue
@@ -46,7 +47,7 @@ function incidence(p,g,inventory,markingChoices,scale){
  }
  const bs=ordered(bundles),ns=ordered(groups);
  for(const b of bs)for(const a of b.groups)groups.get(key(a)).bundles.push(b.address);
- return {nodes:ns,edges:bs,internal,incomplete,free,total:subjects.length}
+ return {nodes:ns,edges:bs,internal,incomplete,free,rows,total:rows.length}
 }
 function aggregate(p,g,inventory,markingChoices,scale){
  const {nodes:ns,edges:bs,internal,incomplete,free,total}=incidence(p,g,inventory,markingChoices,scale);
@@ -74,7 +75,7 @@ const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
 function detailSubjects(p,g,inventory,markingChoices,scale){
  const coarse=incidence(p,g,inventory,markingChoices,scale);
- const subjects=coarse.edges.flatMap(x=>x.members).concat(coarse.internal,coarse.incomplete,coarse.free).sort((a,b)=>cmp(key(a.address),key(b.address)));
+ const subjects=coarse.rows;
  const allTerminals=Object.keys(g.terminals).sort().map(k=>JSON.parse(k));
  if(coarse.nodes.reduce((sum,n)=>sum+n.members.length,0)>128||subjects.length>512||allTerminals.length>2048)throw Error('NETWORK_RESOURCE_LIMIT');
  const byNode=new Map();

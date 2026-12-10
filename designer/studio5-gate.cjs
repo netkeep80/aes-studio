@@ -125,7 +125,6 @@ function calculateCoordination(p,scenario,choices,input,subject,device,factor,ad
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const {geometry:g,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
  const mounts=project.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
  const unplaced=ordered(g.nodes).filter(n=>!own(mounts,mountKey(n))).map(n=>({address:n.address,sizeUm:n.sizeUm}));

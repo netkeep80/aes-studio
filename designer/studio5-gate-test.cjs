@@ -37,7 +37,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(new Set(free.conductors.map(w=>key(w.address))).size,free.total);
   eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions);
   const ortho=require('./ortho.js'),oldRoute=ortho.orthogonalRoute;
-  try{ortho.orthogonalRoute=()=>{throw Error('UNNECESSARY_ROUTING')};eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions)}finally{ortho.orthogonalRoute=oldRoute}
+  try{ortho.orthogonalRoute=()=>{throw Error('UNNECESSARY_ROUTING')};eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions);eq(gate.physicalView(demo),physical)}finally{ortho.orthogonalRoute=oldRoute}
+  const badLayout=clone(demo);badLayout.layout.colors={missing:'#123abc'};assert.throws(()=>admitProject(badLayout),/LAYOUT_COLOR_REFERENCE/);
   for(const k of ['nodes','connections','moduleTypes','conductors','cables','cableTypes','scenarios','profiles','initial','sources']){
    assert(!Array.isArray(demo[k]));assert(Object.values(demo[k]).every(v=>!Object.hasOwn(v,'id')));
    const malformed=clone(demo);malformed[k]=Object.entries(demo[k]).map(([id,v])=>({id,...v}));assert.throws(()=>admitProject(malformed))
