@@ -23,6 +23,13 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(Object.keys(t.terminals).sort(),['L-in','L-out','N-in','N-out']);eq(t.behavior.contacts.L.ends,['L-in','L-out']);eq(t.behavior.contacts.N.ends,['N-in','N-out']);
   eq(main.rails.length,2);eq(main.routes.length,9);assert(main.routes.every(w=>w.bounds==='PASS'&&w.endpoints==='PASS'&&w.obstacles==='PASS'));
   eq(main.nodes.filter(n=>n.bounds==='PASS').length,12);
+  const inventory=gate.inventoryView(demo),global=gate.globalPhysicalNetwork(demo,'board'),free=gate.detailedPhysicalNetwork(demo,'board',new Map(Object.entries(demo.layout.network.board.positions)),new Map(Object.entries(demo.layout.network.board.buses)));
+  eq(Object.keys(demo.nodes).length,28);eq(Object.keys(inventory.inventory.cables).length,4);eq(inventory.summary.totals.cores,{count:12,assigned:8,incomplete:0,free:4});
+  eq(global.total,free.total);assert(new Set(global.nodes.map(n=>n.x)).size>1);assert(new Set(free.cards.map(c=>c.x)).size>1);
+  eq(free.buses[0].members.map(w=>w.address),[['core','C-RES','a'],['core','C-RES','b']]);
+  assert(!demo.moduleTypes[demo.nodes.UPS1.type].fixed);assert(!demo.moduleTypes[demo.nodes.MP1.type].fixed);
+  const modes=Object.fromEntries(gate.calculationInputs(demo).occurrences.map(o=>[o.address,{[o.initial]:true}]));
+  for(const k of ['AC','DC']){const result=gate.calculateScenario(demo,k,modes);eq(result.worlds.length,1);assert(result.worlds[0].electrical.multipoles['["UPS1"]']);assert(result.worlds[0].electrical.multipoles['["MP1"]'])}
  });
  test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
   eq(admitProject(empty),true);eq(admitCollection({}),true);

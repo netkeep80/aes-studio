@@ -118,7 +118,7 @@ export async function main(db,mount){
  globalMode.append(option('aggregate','Крупноузловая схема'),option('detail','Детальная сеть'));
  const detailSave=el('button','studio-detail-save','Сохранить раскладку и шины'),detailDiscard=el('button','studio-detail-discard','Отменить черновик'),busSelect=el('select','studio-detail-bus'),busId=el('input','studio-detail-bus-id'),busMembers=el('select','studio-detail-bus-members'),busApply=el('button','studio-detail-bus-apply','Задать состав шины'),busRemove=el('button','studio-detail-bus-remove','Удалить шину'),busTools=el('details','studio-detail-bus-tools');
  busMembers.multiple=true;busMembers.size=6;busTools.append(el('summary',null,'Визуальные агрегирующие шины'),el('p',null,'Шина — только визуальный индекс проводников. Нет общего электрического контакта. Выберите несколько полных проводников; состав применяется к черновику.'),labelled('Шина',busSelect),busSelect,labelled('Ключ шины',busId),busId,labelled('Состав (множественный выбор)',busMembers),busMembers,busApply,busRemove);
- const detailLayout=el('select','studio-detail-layout'),detailReset=el('button','studio-detail-reset','Сбросить раскладку (черновик)'),detailTerminal=el('select','studio-detail-terminal'),detailWire=el('select','studio-detail-wire'),detailInfo=el('p','studio-detail-info'),detailStatus=el('p','studio-detail-status'),detailList=el('ul','studio-detail-members');
+ const detailArrange=el('button','studio-detail-arrange','Авторасстановка'),detailLayout=el('select','studio-detail-layout'),detailReset=el('button','studio-detail-reset','Сбросить раскладку (черновик)'),detailTerminal=el('select','studio-detail-terminal'),detailWire=el('select','studio-detail-wire'),detailInfo=el('p','studio-detail-info'),detailStatus=el('p','studio-detail-status'),detailList=el('ul','studio-detail-members');
  detailLayout.append(option('vertical','Вертикальная группировка'),option('free','Свободная раскладка'));
  const detailHost=el('div','studio-detail-host'),detailSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  detailSvg.id='studio-detail-svg';detailSvg.setAttribute('role','group');detailSvg.setAttribute('aria-label','Физические клеммы и проводники');detailSvg.style.touchAction='none';detailHost.append(detailSvg);
@@ -179,7 +179,7 @@ export async function main(db,mount){
  coarseInspect.append(labelled('Группа',globalGroup),globalGroup,globalOpen,labelled('Пучок',globalBundle),globalBundle,globalInfo);
  globalCoarse.replaceChildren();sheet(globalCoarse,drawing(globalHost,globalSvg,'studio-global-canvas'),coarseInspect);globalCoarse.append(globalList);
  const detailInspect=inspector('studio-detail-inspector','Клеммы и проводники');
- detailInspect.append(labelled('Раскладка',detailLayout),detailLayout,detailReset,detailSave,detailDiscard,busTools,labelled('Клемма',detailTerminal),detailTerminal,labelled('Проводник / жила',detailWire),detailWire,detailInfo,detailStatus);
+ detailInspect.append(detailArrange,labelled('Раскладка',detailLayout),detailLayout,detailReset,detailSave,detailDiscard,busTools,labelled('Клемма',detailTerminal),detailTerminal,labelled('Проводник / жила',detailWire),detailWire,detailInfo,detailStatus);
  const detailHelp=detailPanel.firstElementChild;
  detailPanel.replaceChildren();sheet(detailPanel,drawing(detailHost,detailSvg,'studio-detail-canvas'),detailInspect);detailPanel.append(detailList);hint(detailPanel,detailHelp);
  const globalHelp=globalView.children[1],globalBar=el('div');globalBar.className='studio-section-tools';globalBar.append(labelled('Представление',globalMode),globalMode,labelled('Масштаб',globalScale),globalScale);
@@ -389,8 +389,8 @@ export async function main(db,mount){
   if(calcInputs?.scenarios.some(x=>x.key===previous))scenarioSelect.value=previous;
   modeFields.replaceChildren();
   for(const x of calcInputs?.occurrences??[]){
-   const label=el('label',null,x.address),input=el('select');input.multiple=true;input.size=Math.min(4,x.modes.length);input.setAttribute('data-calculation-occurrence',x.address);
-   input.append(...x.modes.map(m=>option(m)));for(const o of input.options)o.selected=o.value===x.initial;
+   const label=el('label',null,gate.addressSegments(x.address).join(' / ')),input=el('select');input.multiple=true;input.size=Math.min(4,x.modes.length);input.setAttribute('data-calculation-occurrence',x.address);
+   input.append(...x.modes.map(m=>option(m,({closed:'Замкнут',open:'Разомкнут',intact:'Цел',off:'Отключён',A:'Источник A',B:'Источник B'})[m]??m)));for(const o of input.options)o.selected=o.value===x.initial;
    input.onchange=clearCalculation;label.append(input);modeFields.append(label)
   }
   refreshCalculationEvidence();clearCalculation()
@@ -626,9 +626,14 @@ export async function main(db,mount){
   function table(title,heads,rows){calcResult.append(el('h3',null,title+' · '+rows.length));resultTable(calcResult,heads,rows.map(x=>x[1]),rows.map(x=>x[0]))}
   const e=w.electrical;
   calcResult.append(el('p',null,'Совместимость: '+displayLabel(e.compatibility)+' · Характеристики: '+displayLabel(w.ratings.verdict)+' · Существование режима не доказано.'));
+  const powerText=v=>v===null||v===undefined?'Неизвестно':Object.entries(v).map(([k,x])=>({activeW:'P, Вт',reactiveVar:'Q, вар',apparentVA2:'S², ВА²',activeW2:'P², Вт²',reactiveVar2:'Q², вар²'}[k]??k)+': '+exactValue(x)).join('; ');
+  const boundaryRows=Object.entries(e.multipoles).flatMap(([k,v])=>Object.entries(v.groups).map(([id,b])=>[k,[addressText(JSON.parse(k))+' / '+id,powerText(b.power),b.balance,b.powerCoverage]]));
+  if(boundaryRows.length)table('Мощность на объявленных границах',['Аппарат / граница','Мощность (знак по входу)','Баланс токов','Полнота мощности'],boundaryRows);
+  const terminalRows=Object.entries(e.boundaries).map(([k,v])=>[k,[addressText(JSON.parse(k)),v.voltageV.map(exactValue).join('; '),v.currentIntoA.map(exactValue).join('; '),powerText(v.power),v.balance]]);
+  if(terminalRows.length)table('Двухклеммные аппараты',['Аппарат','Напряжение, В','Ток, А','Мощность','Баланс'],terminalRows);
   table('Токи проводящих участков',['Адрес','Ток, А (координаты)','Квадрат модуля, А²'],Object.entries(e.edges).map(([k,v])=>[k,[addressText(JSON.parse(k)),(calcReport.mode==='DC'?v.currentA.slice(0,1):v.currentA).map(exactValue).join('; '),rationalDisplay(v.rmsA2)]]));
-  table('Характеристики физических элементов',['Адрес','Величина','Квадрат модуля','Предел / источник / применимость','Результат'],Object.entries(w.ratings.checks).flatMap(([k,c])=>Object.entries(c.quantities).map(([q,v])=>[k,[addressText(c.address),q,exactValue(v.evidence.square)+' · '+displayLabel(v.evidence.kind),Object.entries(v.rows).map(([id,r])=>id+': '+exactValue(r.max)+' '+r.unit+' · '+displayLabel(r.sourceStatus)+' · '+(r.applicability===true?'Применимо':r.applicability===false?'Не применимо':'Применимость неизвестна')).join('; ')||'Нет данных',v.verdict]])));
-  for(const [title,values] of [['Мощности и напряжения',e.boundaries],['Многополюсные границы',e.multipoles],['Законы режимов',e.laws],['Связность и разделённость',{relations:w.relations,separation:w.separation,ports:w.portConnectivity}],['Полный отчёт',w]]){
+  table('Характеристики физических элементов',['Адрес','Величина','Квадрат модуля','Предел / источник / применимость','Результат'],Object.entries(w.ratings.checks).flatMap(([k,c])=>Object.entries(c.quantities).map(([q,v])=>[k,[addressText(c.address),reportLabels[q]??q,exactValue(v.evidence.square)+' · '+displayLabel(v.evidence.kind),Object.entries(v.rows).map(([id,r])=>id+': '+exactValue(r.max)+' '+r.unit+' · '+displayLabel(r.sourceStatus)+' · '+(r.applicability===true?'Применимо':r.applicability===false?'Не применимо':'Применимость неизвестна')).join('; ')||'Нет данных',v.verdict]])));
+  for(const [title,values] of [['Мощности и напряжения — точные данные',e.boundaries],['Многополюсные границы — точные данные',e.multipoles],['Законы режимов',e.laws],['Связность и разделённость',{relations:w.relations,separation:w.separation,ports:w.portConnectivity}],['Полный отчёт',w]]){
    const d=el('details');d.append(el('summary',null,title),el('pre',null,JSON.stringify(values,null,2)));calcResult.append(d)
   }
  }
@@ -934,7 +939,7 @@ export async function main(db,mount){
     return [k,[address(n.address),n.type,where,n.kind==='ASSEMBLY'?'Сборка':'Элемент']]
    }));
    table('Провода',['Адрес','Тип','Длина, м','Концы','Цвет'],wires.map(([k,w])=>[k,[address(w.address),w.type,length(w.lengthM),ends(w.ends),mark(w.address)]]));
-   table('Кабели',['Адрес','Тип','Длина, м','Жил'],cables.map(([k,c])=>[k,[address(c.address),c.type,length(c.lengthM),String(Object.keys(c.cores).length)]]));
+   table('Кабели',['Адрес','Тип','Длина, м','Жил','Назначено / свободно / неполно'],cables.map(([k,c])=>[k,[address(c.address),c.type,length(c.lengthM),String(Object.keys(c.cores).length),['ASSIGNED','FREE','INCOMPLETE'].map(a=>Object.values(c.cores).filter(x=>x.assignment===a).length).join(' / ')]]));
    table('Жилы',['Адрес','Тип','Назначение','Концы','Цвет'],cores.map(c=>[JSON.stringify(c.address),[address(c.address),c.type,({FREE:'Свободна',INCOMPLETE:'Неполное',ASSIGNED:'Назначена'})[c.assignment],ends(c.ends),mark(c.address)]]));
    inventoryStatus.textContent='Проектные экземпляры, не закупочная или исполнительная ведомость. Жилы: '+summary.totals.cores.count+' (назначены '+summary.totals.cores.assigned+', неполные '+summary.totals.cores.incomplete+', свободные '+summary.totals.cores.free+'). Длина кабеля учитывается отдельно от жил. ≈ — округлённое отображение; точная рациональная величина доступна в подсказке.'
   }catch(e){inventoryStatus.textContent='Ведомость недоступна: '+String(e.message||e)}
@@ -1836,13 +1841,13 @@ export async function main(db,mount){
  function networkDirty(){return !!selected()&&globalMode.value==='detail'&&detailLayout.value==='free'&&JSON.stringify(draftNetworkScope())!==savedNetworkSignature()}
  function loadNetworkScope(){const v=savedNetworkScope();detailPositions=detailLayout.value==='free'?new Map(Object.entries(v?.positions??{})):new Map();detailBuses=new Map(Object.entries(v?.buses??{}));}
  const globalKey=x=>JSON.stringify(x);
- const groupName=n=>(n.kind==='board'?'Щит ':n.kind==='building'?'Здание ':n.kind==='room'?'Помещение ':'Без места ')+JSON.stringify(n.address.slice(1));
+ const groupName=n=>(n.kind==='unplaced'?'Без места · ':'')+n.address.slice(1).join(' / ');
  function globalControls(){
   const blocked=busy||!selected()||dirty()||layoutDirty()||!(workspace==='network');
   globalScale.disabled=globalMode.disabled=blocked||networkDirty();
   detailLayout.disabled=blocked||networkDirty()||globalMode.value!=='detail';
   const editing=blocked||globalMode.value!=='detail'||detailLayout.value!=='free'||!detailModel;
-  detailReset.disabled=editing||!detailPositions.size;
+  detailArrange.disabled=editing;detailReset.disabled=editing||!detailPositions.size;
   detailSave.disabled=detailDiscard.disabled=editing||!networkDirty();
   busSelect.disabled=blocked||!detailModel?.buses.length;
   busId.disabled=busMembers.disabled=editing;
@@ -1952,10 +1957,10 @@ export async function main(db,mount){
    if(w.stub){const q=w.ends[0]===null?w.points[0]:w.points.at(-1);detailSvg.append(svg('circle',{cx:q[0],cy:q[1],r:3,fill:'white',stroke:'#64748b','pointer-events':'none'}))}
   }
   for(const c of model.cards){
-   const k=globalKey(c.address),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':'#dbeafe',stroke:'#475569'});
+   const k=globalKey(c.address),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':c.groupKind==='board'?'#e1ece5':'#e6edf5',stroke:'#475569'});
    rect.append(svg('title',{},k+' · '+globalKey(c.group)));rect.style.cursor=detailLayout.value==='free'?'move':'default';
    rect.addEventListener('pointerdown',e=>startDetailDrag(e,c));detailSvg.append(rect);
-   detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#334155','font-size':11,'pointer-events':'none'},short(k+' · '+c.type)),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},short('Группа '+globalKey(c.group))));
+   detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#334155','font-size':11,'pointer-events':'none'},short(c.address.join(' / ')+' · '+c.type)),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},short(c.group.slice(1).join(' / '))));
    for(const t of c.terminals){
     const id=globalKey(t.address);
     detailSvg.append(svg('text',{x:t.x-9,y:t.y+4,'text-anchor':'end',fill:'#334155','font-size':10,'pointer-events':'none'},short(t.address.at(-1))));
@@ -2002,6 +2007,7 @@ export async function main(db,mount){
  });
  for(const event of ['pointercancel','lostpointercapture'])detailSvg.addEventListener(event,e=>{if(detailDrag?.pointerId===e.pointerId){cancelDetailDrag();detailStatus.textContent='Перемещение отменено'}});
  detailLayout.onchange=()=>{cancelDetailDrag();loadNetworkScope();refreshDetail();controls();detailStatus.textContent='Раскладка загружена'};
+ detailArrange.onclick=()=>{if(detailArrange.disabled)return;try{const positions=gate.arrangePhysicalNetwork(selected(),globalScale.value),model=gate.detailedPhysicalNetwork(selected(),globalScale.value,positions,detailBuses);detailPositions=positions;paintDetail(model);detailStatus.textContent='Авторасстановка — черновик';controls()}catch(e){detailStatus.textContent=String(e.message||e)}};
  detailReset.onclick=()=>{if(detailReset.disabled)return;cancelDetailDrag();detailPositions=new Map();refreshDetail();controls();detailStatus.textContent='Автоматическая раскладка (черновик)'};
  detailDiscard.onclick=()=>{if(detailDiscard.disabled)return;cancelDetailDrag();loadNetworkScope();refreshDetail();controls();detailStatus.textContent='Черновик отменён'};
  detailSave.onclick=()=>{if(detailSave.disabled)return;const value=draftNetworkScope(),scale=globalScale.value;return commit(()=>gate.changeNetworkLayout(db,view,id,scale,value))};

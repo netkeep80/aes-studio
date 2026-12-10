@@ -43,9 +43,17 @@ function demo(){
  mount('XT1',xt,main,1,11);mount('XT2',xt,main,1,12);
  mount('QD1',qd,main,2,1);mount('QF2',q,main,2,3);mount('QF3',q,main,2,4);mount('QF4',q,main,2,5);mount('XT3',xt,main,2,11);mount('XT4',xt,main,2,12);
  mount('SA2',sa,reserve,1,1);mount('QF5',qf,reserve,1,4);mount('KV1',kv,reserve,2,1);
- mount('FU1',fu,solar,1,2);mount('X1',bus,solar,1,5);
+ mount('FU1',fu,solar,1,2);mount('X1',bus,solar,1,5);mount('X2',bus,solar,1,8);
  const source=type('Источник AC (учебный)',null,2,[],['L','N']),load=type('Нагрузка AC (учебная)',null,2,['L','N'],[]);
- for(const [id,t,room,originUm] of [['GS1',source,'Зона A',[30000,20000,1020000]],['G1',source,'Зона B',[30000,20000,1020000]],['EL1',load,'Зона A',[400000,450000,1020000]],['EL2',load,'Зона A',[500000,450000,1020000]],['EL3',load,'Зона B',[500000,450000,1020000]]]){
+ const dcSource=type('Источник PV (учебный)',null,3,[],['+','-']),battery=type('Аккумулятор (учебный)',null,3,[],['+','-']),dcLoad=type('Освещение DC (учебное)',null,2,['+','-'],[]);
+ const mp=type('Контроллер MPPT (учебный)',null,4,['PV+','PV-'],['DC+','DC-']),ups=type('ИБП / инвертор (учебный)',null,5,['AC-L','AC-N','DC+','DC-'],['OUT-L','OUT-N']);
+ const boundary=(t,id,keys)=>{(types[t].powerBoundaries??={})[id]={terminals:Object.fromEntries(keys.map(k=>[k,true]))}};
+ for(const t of [source,load])boundary(t,'AC',['L','N']);
+ for(const t of [dcSource,battery,dcLoad])boundary(t,'DC',['+','-']);
+ boundary(mp,'PV',['PV+','PV-']);boundary(mp,'DC',['DC+','DC-']);
+ boundary(ups,'AC-in',['AC-L','AC-N']);boundary(ups,'DC-in',['DC+','DC-']);boundary(ups,'AC-out',['OUT-L','OUT-N']);
+ // No ideal conductive path or invented efficiency inside either converter.
+ for(const [id,t,room,originUm] of [['GS1',source,'Зона A',[30000,20000,1020000]],['G1',source,'Зона B',[30000,20000,1020000]],['EL1',load,'Зона A',[400000,450000,1020000]],['EL2',load,'Зона A',[500000,450000,1020000]],['EL3',load,'Зона B',[500000,450000,1020000]],['UPS1',ups,'Зона B',[400000,200000,1020000]],['PV1',dcSource,'Зона C',[30000,20000,1020000]],['MP1',mp,'Зона C',[400000,20000,1020000]],['GB1',battery,'Зона C',[500000,300000,1020000]],['HL1',dcLoad,'Зона C',[400000,450000,1020000]]]){
   p.nodes[id]={type:t};ph.placements[gate.addressKey([id])]={place:room,originUm}
  }
  p.conductorTypes.Cu={material:'Cu',sectionMm2:2.5,limits:{}};
@@ -54,8 +62,8 @@ function demo(){
  const links=[
   ['W1',main,['QF1','L-out'],['SA1','A-L'],'L'],
   ['W1N',main,['QF1','N-out'],['SA1','A-N'],'N'],
-  ['W2',main,['SA1','L-out'],['QD1','L-in'],'L'],
-  ['W2N',main,['SA1','N-out'],['QD1','N-in'],'N'],
+  ['W2',main,['KM1','L-out'],['QD1','L-in'],'L'],
+  ['W2N',main,['KM1','N-out'],['QD1','N-in'],'N'],
   ['W3',main,['QD1','L-out'],['QF2','L-in'],'L'],
   ['W3B',main,['QD1','L-out'],['QF3','L-in'],'L'],
   ['W3C',main,['QD1','L-out'],['QF4','L-in'],'L'],
@@ -74,8 +82,11 @@ function demo(){
  for(const [id,frame,a,b,role] of [
   ['AC1L','Зона A',['GS1','L'],['QF1','L-in'],'L'],['AC1N','Зона A',['GS1','N'],['QF1','N-in'],'N'],
   ['AC2L',building,['G1','L'],['SA1','B-L'],'L'],['AC2N',building,['G1','N'],['SA1','B-N'],'N'],
-  ['RESL',building,['SA1','L-out'],['SA2','A-L'],'L'],['RESN',building,['SA1','N-out'],['SA2','A-N'],'N'],
-  ['DC+',building,['X1','out1'],['KV1','+'],'plus'],
+  ['DC+',building,['X1','out1'],['KV1','+'],'plus'],['DC-',building,['X2','out1'],['KV1','-'],'minus'],
+  ['UPSoutL',building,['UPS1','OUT-L'],['KM1','L-in'],'L'],['UPSoutN',building,['UPS1','OUT-N'],['KM1','N-in'],'N'],
+  ['PVL','Зона C',['PV1','+'],['MP1','PV+'],'plus'],['PVN','Зона C',['PV1','-'],['MP1','PV-'],'minus'],
+  ['MPplus','Зона C',['MP1','DC+'],['FU1','in'],'plus'],['MPminus','Зона C',['MP1','DC-'],['X2','in'],'minus'],
+  ['LIGHTplus','Зона C',['X1','out2'],['HL1','+'],'plus'],['LIGHTminus','Зона C',['X2','out2'],['HL1','-'],'minus'],
   ['EL1L','Зона A',['QF2','L-out'],['EL1','L'],'L'],['EL1N','Зона A',['QD1','N-out'],['EL1','N'],'N'],
   ['EL2L','Зона A',['QF3','L-out'],['EL2','L'],'L'],['EL2N','Зона A',['QD1','N-out'],['EL2','N'],'N'],
   ['EL3L',building,['QF4','L-out'],['EL3','L'],'L'],['EL3N',building,['QD1','N-out'],['EL3','N'],'N']
@@ -84,10 +95,34 @@ function demo(){
   p=gate.commonRouteCandidate(p,frame,id,'wire',gate.autoCommonRoute(p,frame,id,'wire',null));
   p.physical.markings??={};p.physical.markings[gate.addressKey(['external',id])]={role,color:gate.automaticMarking(role)}
  }
- p.profiles={AC:{currentKind:'AC1',frequencyHz:50,description:'Учебный AC, наблюдения неполны',source:'synthetic'},DC:{currentKind:'DC',description:'Учебный DC, наблюдения неполны',source:'synthetic'}};
- p.scenarios={AC:{profile:'AC',topologyComplete:false,injectionsComplete:false,injectionsA:{'/GS1/L':[6,0],'/GS1/N':[-6,0],'/EL1/L':[-3,0],'/EL1/N':[3,0],'/EL2/L':[-2,0],'/EL2/N':[2,0],'/EL3/L':[-1,0],'/EL3/N':[1,0]},voltages:{}},DC:{profile:'DC',topologyComplete:false,injectionsComplete:false,injectionsMa:{},voltages:{}}};
+ p.cableTypes.Cu3={cores:{a:{type:'Cu'},b:{type:'Cu'},reserve:{type:'Cu'}},limits:{}};
+ for(const [id,frame,a,b,roles,shell,length] of [
+  ['C-RES',building,[['SA1','L-out'],['SA1','N-out']],[['SA2','A-L'],['SA2','A-N']],['L','N'],[[300,300,1160],[3200,300,1160]],3.5],
+  ['C-UPS-AC','Зона B',[['QF5','L-out'],['QF5','N-out']],[['UPS1','AC-L'],['UPS1','AC-N']],['L','N'],[[350,300,1160],[480,300,1160]],0.6],
+  ['C-BAT','Зона C',[['GB1','+'],['GB1','-']],[['X1','out2'],['X2','out2']],['plus','minus'],[[550,450,1160],[300,250,1160]],0.8],
+  ['C-UPS-DC',building,[['X1','out1'],['X2','out1']],[['UPS1','DC+'],['UPS1','DC-']],['plus','minus'],[[6300,300,1160],[3500,300,1160]],3.5]
+ ]){
+  const assignments=Object.fromEntries(['a','b'].map((k,i)=>[k,{ends:[a[i],b[i]]}]));
+  for(const [k,v] of Object.entries(assignments))p.connections[id+'/'+k]={ends:v.ends};
+  p=gate.cableEditCandidate(p,frame,'create',id,'Cu3',length,assignments,gate.newCablePath(p,frame,shell));
+  for(const [i,k] of ['a','b'].entries())p.physical.markings[gate.addressKey(['core',id,k])]={role:roles[i],color:gate.automaticMarking(roles[i])}
+ }
+ p.profiles={AC:{currentKind:'AC1',frequencyHz:50,description:'Условный режим AC, наблюдения неполны',source:'synthetic'},DC:{currentKind:'DC',description:'Условный режим DC, наблюдения неполны',source:'synthetic'}};
+ function scenario(profile,observations){
+  const ac=profile==='AC',injections={},voltages={};
+  for(const [id,a,b,I,U] of observations){
+   injections[gate.addressKey([id,a])]=ac?[I,0]:I*1000;
+   injections[gate.addressKey([id,b])]=ac?[-I,0]:-I*1000;
+   const ends=[[id,a],[id,b]],k=gate.pairKey(...ends),ordered=gate.pairSegments(k);
+   const v=ordered[0][1]===a?U:-U;voltages[k]=ac?[v,0]:v
+  }
+  return {profile,topologyComplete:false,injectionsComplete:false,[ac?'injectionsA':'injectionsMa']:injections,voltages}
+ }
+ p.scenarios={AC:scenario('AC',[['GS1','L','N',6,230],['UPS1','AC-L','AC-N',-6,230],['UPS1','OUT-L','OUT-N',6,230],['EL1','L','N',-3,230],['EL2','L','N',-2,230],['EL3','L','N',-1,230]]),DC:scenario('DC',[['PV1','+','-',4,18],['MP1','PV+','PV-',-4,18],['MP1','DC+','DC-',3,12],['GB1','+','-',2,12],['UPS1','DC+','DC-',-4,12],['HL1','+','-',-1,12]])};
  const width=224,positions=gate.arrangeElectrical(gate.electricalProjection(p).modules,width);
  p.layout=gate.layoutValue(positions,new Map(),new Map(),null,width);
+ const free=gate.arrangePhysicalNetwork(p,'board');
+ p=gate.networkLayoutCandidate(p,'board',{positions:Object.fromEntries(free),buses:{'Кабель резерва':{'/core/C-RES/a':true,'/core/C-RES/b':true}}});
  gate.admitProject(p);return p
 }
 module.exports={demo};

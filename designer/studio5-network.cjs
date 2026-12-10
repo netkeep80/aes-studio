@@ -46,23 +46,25 @@ function aggregate(p,g,inventory,markingChoices,scale){
  }
  const bs=ordered(bundles),ns=ordered(groups);
  for(const b of bs)for(const a of b.groups)groups.get(key(a)).bundles.push(b.address);
- // Place every group in one column, with a separate port for each incident
- // bundle. Unique outside lanes never penetrate any other group's rectangle.
- let y=12;
- const nodes=ns.map(n=>{
-  const height=Math.max(54,34+14*n.bundles.length);
-  const x={...n,x:12,y,width:244,height};y+=height+16;return x
- });
- const lookup=new Map(nodes.map(n=>[key(n.address),n]));
+ // Compact placement uses the same packer as the electrical workspace.
+ const width=244,cards=ns.map(n=>({...n,width,height:Math.max(66,40+14*n.bundles.length)}));
+ const positions=arrangeCards(cards,width);
+ const nodes=cards.map(n=>{const [x,y]=positions.get(addressKey(n.address));return {...n,x,y}});
+ const lookup=new Map(nodes.map(n=>[key(n.address),n])),boxes=nodes.map(n=>({x:n.x,y:n.y,w:n.width,h:n.height}));
+ let right=Math.max(300,...nodes.map(n=>n.x+n.width+24)),bottom=Math.max(80,...nodes.map(n=>n.y+n.height+24));
  const edges=bs.map((b,i)=>{
-  const [a,c]=b.groups.map(v=>lookup.get(key(v))),port=n=>n.y+30+14*n.bundles.findIndex(v=>key(v)===key(b.address)),lane=280+16*i;
-  return {...b,points:[[256,port(a)],[lane,port(a)],[lane,port(c)],[256,port(c)]]}
+  const [a,c]=b.groups.map(v=>lookup.get(key(v))),port=(n,other)=>({x:n.x+(other.x<n.x?0:n.width),y:n.y+40+14*n.bundles.findIndex(v=>key(v)===key(b.address)),dx:other.x<n.x?-1:1,dy:0});
+  const route=ortho.orthogonalRoute(port(a,c),port(c,a),boxes,null,i);
+  if(!ortho.clearPath(route,boxes))throw Error('NETWORK_NO_ROUTE '+key(b.address));
+  for(const q of route){right=Math.max(right,q.x+24);bottom=Math.max(bottom,q.y+24)}
+  return {...b,points:route.map(q=>[q.x,q.y])}
  });
- return {scale,nodes,edges,internal,incomplete,free,total:subjects.length,width:Math.max(300,300+16*edges.length),height:Math.max(80,y),electricalContraction:false}
+ return {scale,nodes,edges,internal,incomplete,free,total:subjects.length,width:right,height:bottom,electricalContraction:false}
 }
 // The same physical incidence is expanded into actual occurrence cards
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
+const {arrangeCards}=require('./studio5-layout.cjs');
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
 function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
