@@ -95,7 +95,7 @@ function orthogonalRoute(a,b,boxes,saved,lane=0,spread=0){
       const part=corridorPath(current,next,obstacles);
       if(!part){valid=false;break;}run.push(...part.slice(1));current=next;
     }
-    if(valid){const route=cleanPath([...run,v,b]);if(clearPath(route,boxes))return route;}
+    if(valid){const route=cleanPath([...run,v,b]);if(route.every(q=>q.x>=0&&q.y>=0)&&clearPath(route,boxes))return route;}
   }
   if(saved?.length)return orthogonalRoute(a,b,boxes,null,lane,spread);
   return spread?orthogonalRoute(a,b,boxes,null,lane,0):[];
