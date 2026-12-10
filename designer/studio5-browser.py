@@ -56,6 +56,33 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             product.screenshot(path=str(directory/"demo-main-QF1-1600x900.png"),animations="disabled")
             product.set_viewport_size({"width":1280,"height":720})
             product.screenshot(path=str(directory/"demo-main-QF1-1280x720.png"),animations="disabled")
+            # Evidence of the rest of the same workspace, not a visual PASS.
+            for w,h in ((1600,900),(1280,720)):
+                product.set_viewport_size({"width":w,"height":h})
+                for key in ("scheme","plan","network","calculation","inventory"):
+                    nav="network" if key=="plan" else key
+                    app.locator("#studio-nav-"+nav).click()
+                    expect(app.locator("#studio-nav-"+nav)).to_have_attribute("aria-pressed","true")
+                    if key in ("plan","network"):
+                        app.locator("#studio-global-mode").select_option("aggregate" if key=="plan" else "detail")
+                    product.screenshot(path=str(directory/f"demo-{key}-{w}x{h}.png"),animations="disabled")
+            assert product.locator("#head").input_value()==head
+            if len(sys.argv)>4 and sys.argv[4]:
+                reference=context.new_page()
+                reference.goto(Path(sys.argv[4]).resolve().as_uri()+"?project=demo")
+                expect(reference.locator("#release")).to_have_text("2.2.57")
+                for w,h in ((1600,900),(1280,720)):
+                    reference.set_viewport_size({"width":w,"height":h})
+                    reference.locator('#side [data-act="nav"][data-page="board"]').click()
+                    reference.locator('.boarddrawing g[data-node="q1"]').press("Enter")
+                    expect(reference.locator(".inspector .identity b")).to_have_text("QF1")
+                    reference.screenshot(path=str(directory/f"reference-main-QF1-{w}x{h}.png"),animations="disabled")
+                    for key,nav in (("plan","overview"),("network","network"),("calculation","calc"),("inventory","inventory")):
+                        control=reference.locator(f'#side [data-act="nav"][data-page="{nav}"]')
+                        control.click()
+                        expect(control).to_have_class(re.compile(r"\bon\b"))
+                        reference.screenshot(path=str(directory/f"reference-{key}-{w}x{h}.png"),animations="disabled")
+                reference.close()
         product.close()
     page.goto(source.as_uri())
     page.wait_for_function("document.getElementById('head').value.length===64")

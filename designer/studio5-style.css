@@ -59,7 +59,7 @@
 
 /* Subject facade and selected-device context: presentation, no geometry changes. */
 #studio-board-host{display:flex;align-items:flex-start;justify-content:center}
-#studio-board-host:has(svg[style*="width"]){justify-content:safe center}
+#studio-board-host{justify-content:safe center}#studio-board-svg{flex:none}
 #studio-device-inspect{border-bottom:1px solid var(--line);margin:0 0 10px;padding:0 0 10px}
 #studio-device-inspect h4{margin:6px 0;font-size:13px}
 #studio-device-name{font-size:21px!important;letter-spacing:-.4px}

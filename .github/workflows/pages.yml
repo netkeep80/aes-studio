@@ -76,7 +76,15 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/control.html"
-          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/control.html" "$(python3 designer/build.py --version)" dist/index.html
+          reference=
+          if test "$GITHUB_EVENT_NAME" = pull_request; then
+            git worktree add --detach "$RUNNER_TEMP/aes-reference" e0baef55fe857408a2f64334bebb75871ee88d66
+            reference="$RUNNER_TEMP/reference.html"
+            python3 "$RUNNER_TEMP/aes-reference/designer/build.py" "$reference"
+            echo '1102eea21327502f38fecbe9fe81c33d9d1b678be038dc46aa5813233a76d3c6  '"$reference" | sha256sum -c -
+            git worktree remove "$RUNNER_TEMP/aes-reference"
+          fi
+          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/control.html" "$(python3 designer/build.py --version)" dist/index.html ${reference:+"$reference"}
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/control.html"

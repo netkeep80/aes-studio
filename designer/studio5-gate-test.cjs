@@ -12,6 +12,18 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(admitProject(p),true);eq(assessProject(p,'M2',choices).verdict,'FAIL');
   eq(admitProject(mut(p,q=>q.cables.C0.lengthM=null)),true);eq(key(p),before)
  });
+ test('GUI76 facade is optional presentation, never electrical evidence',()=>{
+  const gate=require('./studio5-gate.cjs'),q=mut(p,x=>x.moduleTypes.Cross.facade='distribution');
+  eq(gate.physicalView(q),gate.physicalView(p));eq(assessProject(q,'M2',choices),assessProject(p,'M2',choices));
+  assert.throws(()=>admitProject(mut(q,x=>x.moduleTypes.Cross.facade='unrecognized')),/FACADE/);
+  const lib={moduleTypes:{Pin:{...clone(p.moduleTypes.Pin),facade:'terminal'}},sources:{SYN:clone(p.sources.SYN)}};
+  eq(admitShared({},lib),true);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.facade=null)),/FACADE/);
+  const demo=require('./studio5-demo.cjs').demo(),main=gate.physicalView(demo).boards.find(b=>b.id==='Главный щит'),t=demo.moduleTypes[demo.nodes.QF1.type];
+  eq(Object.keys(t.terminals).sort(),['L-in','L-out','N-in','N-out']);eq(t.behavior.contacts.L.ends,['L-in','L-out']);eq(t.behavior.contacts.N.ends,['N-in','N-out']);
+  eq(main.rails.length,2);eq(main.routes.length,7);assert(main.routes.every(w=>w.bounds==='PASS'&&w.endpoints==='PASS'&&w.obstacles==='PASS'));
+  eq(main.nodes.filter(n=>n.bounds==='PASS').length,12);
+ });
  test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
   eq(admitProject(empty),true);eq(admitCollection({}),true);
   const x=mut(p,q=>q.scenarios={}),snap=key(x);eq(admitProject(x),true);eq(key(x),snap);
