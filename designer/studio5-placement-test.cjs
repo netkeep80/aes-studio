@@ -63,5 +63,31 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
  eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);
  console.log('S6C4DB-04 real transaction, cancel, stale, no-op, isolation and history PASS');
- console.log('S6-C4d-B native placement 4/4 PASS')
+ // Actual public demo, including same-board and common-place routes.
+ const demo=require('./studio5-demo.cjs').demo(),snap=clone(demo),main='Главный щит',reserve='Щит резерва';
+ const local=gate.placementCandidate(demo,'edit',main,'/QF1',{rail:main+' / 2',startUm:90000});
+ const check=(q,prior)=>{
+  for(const field of ['nodes','moduleTypes','connections','conductors','cables','initial','scenarios','profiles','sources','layout'])eq(q[field],prior[field]);
+  eq(q.physical.markings,prior.physical.markings);
+  const physical=gate.physicalView(q);
+  for(const f of [...physical.boards,...physical.commonPlaces])for(const w of f.routes)if(w.kind!=='cable')eq([w.bounds,w.endpoints,w.obstacles],['PASS','PASS','PASS'])
+ };
+ check(local,demo);eq(demo,snap);assert.notDeepEqual(local.physical.conductorRoutes.W1,demo.physical.conductorRoutes.W1);
+ eq(local.physical.conductorRoutes.W7,demo.physical.conductorRoutes.W7);
+ const cross=gate.placementCandidate(local,'edit',main,'/QF1',{rail:reserve+' / 2',startUm:54000});
+ check(cross,local);eq(cross.physical.conductorRoutes.W1.frame,'Учебное здание');eq(cross.physical.conductorRoutes.AC1L.frame,'Учебное здание');
+ assert.throws(()=>gate.placementCandidate(demo,'edit',main,'/QF1',{rail:main+' / 2',startUm:90001}),/ROUTE_MM_EXACT/);
+ assert.throws(()=>gate.placementCandidate(demo,'remove',main,'/QF1',null),/PLACEMENT_ROUTE_NO_COMMON_FRAME/);
+ eq(demo,snap);
+ const root2={entry:null,settings:{},library:{},projects:{demo,Peer:clone(demo)}},store2=db.newStore(),gen2=await db.genesis(store2,root2,{publish:true});db.commit(store2,gen2.stage);
+ let h2=gen2.head,attempts=0,stop=true;
+ const api2={getHead:async()=>h2,read:async path=>db.readState(store2,h2,path),patch:async ops=>{attempts++;const r=await db.preparePatch(store2,h2,ops);if(stop)throw Error('CANCEL');h2=db.commit(store2,r.stage);return {head:h2}}};
+ const v2=await gate.readView(api2),target={rail:main+' / 2',startUm:90000};
+ await assert.rejects(gate.changePlacement(api2,v2,'demo','edit',main,'/QF1',target),/CANCEL/);eq(h2,gen2.head);eq(db.readState(store2,h2),root2);
+ stop=false;await gate.changePlacement(api2,v2,'demo','edit',main,'/QF1',target);eq(attempts,2);eq(db.readState(store2,h2).projects,{demo:local,Peer:demo});
+ await assert.rejects(gate.changePlacement(api2,v2,'demo','edit',main,'/QF1',target),/STALE_PROJECT_VIEW/);eq(attempts,2);
+ const reopened2=db.adoptStore(db.snapshot(store2));eq((await db.openDatabase(reopened2,h2)).status,'complete');eq(db.readState(reopened2,h2).projects.demo,local);
+ eq((await db.openDatabase(reopened2,gen2.head)).status,'complete');eq(db.readState(reopened2,gen2.head),root2);
+ console.log('GUI76 A3 connected same-board/cross-board placement, route migration, unchanged identity, cancellation, stale view and reopen PASS');
+ console.log('S6-C4d-B native placement 5/5 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

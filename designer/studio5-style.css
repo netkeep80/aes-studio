@@ -71,3 +71,5 @@
 #studio-device-links button{font-size:11px;width:100%;margin:3px 0}
 #studio-board-svg .studio-device-wire{stroke-width:4}
 #studio-board-svg .studio-device-terminal{stroke:#ad681f;stroke-width:1.6}
+
+#studio-physical>h2{font-size:22px;line-height:1.2;margin:4px 0 8px}#studio-board-host{height:clamp(240px,calc(100vh - 220px),850px);padding:4px;box-sizing:border-box}#studio-board-host svg{margin-block:auto}#studio-device-inspect dl{font-size:12px}#studio-device-links li{font-size:12px}

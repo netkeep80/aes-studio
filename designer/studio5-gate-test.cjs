@@ -21,7 +21,7 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.facade=null)),/FACADE/);
   const demo=require('./studio5-demo.cjs').demo(),main=gate.physicalView(demo).boards.find(b=>b.id==='Главный щит'),t=demo.moduleTypes[demo.nodes.QF1.type];
   eq(Object.keys(t.terminals).sort(),['L-in','L-out','N-in','N-out']);eq(t.behavior.contacts.L.ends,['L-in','L-out']);eq(t.behavior.contacts.N.ends,['N-in','N-out']);
-  eq(main.rails.length,2);eq(main.routes.length,7);assert(main.routes.every(w=>w.bounds==='PASS'&&w.endpoints==='PASS'&&w.obstacles==='PASS'));
+  eq(main.rails.length,2);eq(main.routes.length,9);assert(main.routes.every(w=>w.bounds==='PASS'&&w.endpoints==='PASS'&&w.obstacles==='PASS'));
   eq(main.nodes.filter(n=>n.bounds==='PASS').length,12);
  });
  test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
@@ -256,5 +256,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const y=gate.calculateCoordination(q,'D',{},null,'/external/P',{nominalA:16,conventionalTripA:20,breakingCapacityA:6000,faultCurrentA:1000,faultKind:'upperBound'},1.45);
   eq(y.worlds[0].result.checks.loadToNominal,'PASS');eq(y.worlds[0].result.checks.breakingCapacity,'PASS');eq(y.completeProtectionAssessment,false);eq(key(q),snap)
  });
- assert.equal(n,20);console.log('S6-B and KVM native subject gate 19/19 PASS')
+ assert.equal(n,20);console.log('S6-B and KVM native subject gate 20/20 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

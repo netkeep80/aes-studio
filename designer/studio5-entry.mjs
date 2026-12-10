@@ -57,7 +57,7 @@ export async function main(db,mount){
  const layoutArrange=el('button','studio-layout-arrange','Авторасстановка'),layoutDensity=el('select','studio-layout-density'),layoutReset=el('button','studio-layout-reset','Сбросить раскладку'),layoutStatus=el('p','studio-layout-status','Автоматическая раскладка');
  layoutStatus.setAttribute('role','status');scheme.append(nodeTools,colorLabel,colorInput,colorAuto,colorMode,el('br'),segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  diagram.style.touchAction='none';
- const physicalView=el('section','studio-physical'),physicalTitle=el('h2',null,'Физическое представление');
+ const physicalView=el('section','studio-physical'),physicalTitle=el('h2',null,'Конструктор щита');
  const boardLabel=el('label',null,'Щит '),boardSelect=el('select','studio-board'),boardInfo=el('p','studio-board-info'),boardList=el('ul','studio-board-list');
  boardLabel.htmlFor=boardSelect.id;boardInfo.setAttribute('role','status');
  const boardSvg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -83,7 +83,7 @@ export async function main(db,mount){
  mountNewRow.append(labelled('Аппарат без размещения',mountNewNode),mountNewNode);
  mountRailRow.append(railLabel,railSelect,offsetLabel,mountOffset);
  mountFreeRow.append(labelled('Целевой щит',mountBoard),mountBoard,labelled('Начало XYZ, мкм',mountOrigin),mountOrigin);
- mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountDiscard,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Перенос на другой щит: перетащите аппарат на его название в навигаторе, затем задайте позицию. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Трассы и длины не меняются автоматически. UNKNOWN не является допуском.'));
+ mountTools.append(mountLegend,labelled('Операция',mountMode),mountMode,mountExistingRow,mountNewRow,el('br'),labelled('Вид монтажа',mountKind),mountKind,mountRailRow,mountFreeRow,mountApply,mountRemove,mountDiscard,mountInfo,el('p',null,'Перетаскивание: X вдоль рейки, XY при свободном монтаже; Z сохраняется. Перенос на другой щит: перетащите аппарат на его название в навигаторе, затем задайте позицию. Запись — после применения и подтверждения. Снятие не удаляет аппарат. Пути, потерявшие привязку к клеммам или пересекающие новый объём аппарата, перестраиваются общим маршрутизатором в той же подтверждаемой операции. Заявленные длины не изменяются. Если корректная трасса невозможна, операция отклоняется. UNKNOWN не является допуском.'));
  structureMode.append(option('create','Создать'),option('edit','Редактировать'));
  for(const [k,t] of [['building','Здание'],['room','Помещение'],['board','Щит'],['rail','Рейка']])structureKind.append(option(k,t));
  structureOrigin.placeholder='X, Y, Z';structureSize.placeholder='Ширина, высота, глубина / длина';
@@ -138,13 +138,15 @@ export async function main(db,mount){
  const drawing=(host,svgNode,id)=>{
   const panel=el('div',id),tools=el('div'),wide=el('button',id+'-wide','Развернуть полотно'),minus=el('button',id+'-out','−'),plus=el('button',id+'-in','+'),fit=el('button',id+'-fit','Вписать'),fitWidth=el('button',id+'-fit-width','По ширине'),actual=el('button',id+'-actual','1:1'),percent=el('span',id+'-percent','100%');
   panel.className='studio-drawing';tools.className='studio-drawing-tools';minus.setAttribute('aria-label','Уменьшить масштаб');plus.setAttribute('aria-label','Увеличить масштаб');
-  let zoom=1;
+  let zoom=1,autoFit=svgNode===boardSvg;
   function scale(value){const box=svgNode.viewBox.baseVal;if(!box.width||!box.height)return;zoom=Math.max(.1,Math.min(4,value));svgNode.style.width=box.width*zoom+'px';svgNode.style.height=box.height*zoom+'px';svgNode.style.maxWidth='none';percent.textContent=Math.round(zoom*100)+'%'}
-  minus.onclick=()=>scale(zoom/1.2);plus.onclick=()=>scale(zoom*1.2);actual.onclick=()=>scale(1);
-  fit.onclick=()=>{const box=svgNode.viewBox.baseVal;if(box.width&&box.height)scale(Math.min(1,(host.clientWidth-4)/box.width,(host.clientHeight-4)/box.height))};
-  fitWidth.onclick=()=>{const box=svgNode.viewBox.baseVal;if(box.width)scale((host.clientWidth-4)/box.width)};
-  // Rescale the existing SVG only; its geometric coordinates and stored routes are unchanged.
-  const observer=new MutationObserver(()=>{if(svgNode===boardSvg&&zoom===1){const box=svgNode.viewBox.baseVal;if(host.clientWidth&&host.clientHeight)scale(Math.min(1,(host.clientWidth-4)/box.width,(host.clientHeight-4)/box.height));else scale(zoom)}else scale(zoom)});observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox']});
+  function fitCanvas(){const box=svgNode.viewBox.baseVal;if(box.width&&box.height&&host.clientWidth&&host.clientHeight)scale(Math.min(svgNode===boardSvg?4:1,(host.clientWidth-8)/box.width,(host.clientHeight-8)/box.height))}
+  minus.onclick=()=>{autoFit=false;scale(zoom/1.2)};plus.onclick=()=>{autoFit=false;scale(zoom*1.2)};actual.onclick=()=>{autoFit=false;scale(1)};
+  fit.onclick=()=>{autoFit=svgNode===boardSvg;fitCanvas()};
+  fitWidth.onclick=()=>{autoFit=false;const box=svgNode.viewBox.baseVal;if(box.width)scale((host.clientWidth-8)/box.width)};
+  // Auto-fit follows the actual available viewport, not the physical geometry.
+  const observer=new MutationObserver(()=>autoFit?fitCanvas():scale(zoom));observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox']});
+  if(svgNode===boardSvg)new ResizeObserver(()=>{if(autoFit&&!mountDrag&&!routeDrag)fitCanvas()}).observe(host);
   wide.setAttribute('aria-pressed','false');
   wide.onclick=()=>{const active=panel.parentElement.classList.toggle('studio-wide');wide.setAttribute('aria-pressed',String(active));wide.textContent=active?'Вернуть инспектор':'Развернуть полотно'};
   tools.append(fit,fitWidth,minus,percent,plus,actual,wide);if(svgNode===diagram)tools.append(layoutDensity,layoutArrange);panel.append(tools,host);return panel
@@ -909,7 +911,7 @@ export async function main(db,mount){
   try{
    const {inventory,markingChoices,summary}=gate.inventoryView(p);
    const marks=new Map(markingChoices.map(m=>[JSON.stringify(m.address),m.marking]));
-   const address=a=>a===null?'—':JSON.stringify(a),ends=v=>v===null?'Не назначены':v.map(address).join(' → '),length=v=>v===null?'Неизвестно':String(v);
+   const address=a=>a===null?'—':a.join(' / '),ends=v=>v===null?'Не назначены':v.map(address).join(' → '),length=v=>v===null?'Неизвестно':String(v);
    function table(title,headers,rows,aggregate=false){
     const box=el('section');box.className='studio-records';const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
     for(const name of headers){const th=el('th',null,name);th.scope='col';head.append(th)}thead.append(head);
@@ -926,7 +928,11 @@ export async function main(db,mount){
    table('Сводная ведомость',['Группа','Тип','Количество','Известная длина, м','Неизвестных длин','Полная длина, м'],summaryRows,true);
    const nodes=Object.entries(inventory.nodes),wires=Object.entries(inventory.wires),cables=Object.entries(inventory.cables),cores=cables.flatMap(([,c])=>Object.values(c.cores));
    const mark=a=>{const m=marks.get(JSON.stringify(a));return m?gate.markingPalette[m.color][0]:'Неизвестна'};
-   table('Аппараты',['Вхождение','Тип','Состав'],nodes.map(([k,n])=>[k,[address(n.address),n.type,n.kind==='ASSEMBLY'?'Сборка':'Элемент']]));
+   table('Аппараты',['Вхождение','Тип','Размещение','Состав'],nodes.map(([k,n])=>{
+    const mount=p.physical.placements[gate.addressKey(n.address)],place=mount?.rail?p.physical.rails[mount.rail]?.place:mount?.place;
+    const where=mount?.rail?place+' · '+mount.rail+' · '+mount.startUm/1000+' мм':place??(mount?'Внутри аппарата':'Не задано');
+    return [k,[address(n.address),n.type,where,n.kind==='ASSEMBLY'?'Сборка':'Элемент']]
+   }));
    table('Провода',['Адрес','Тип','Длина, м','Концы','Цвет'],wires.map(([k,w])=>[k,[address(w.address),w.type,length(w.lengthM),ends(w.ends),mark(w.address)]]));
    table('Кабели',['Адрес','Тип','Длина, м','Жил'],cables.map(([k,c])=>[k,[address(c.address),c.type,length(c.lengthM),String(Object.keys(c.cores).length)]]));
    table('Жилы',['Адрес','Тип','Назначение','Концы','Цвет'],cores.map(c=>[JSON.stringify(c.address),[address(c.address),c.type,({FREE:'Свободна',INCOMPLETE:'Неполное',ASSIGNED:'Назначена'})[c.assignment],ends(c.ends),mark(c.address)]]));
@@ -1144,6 +1150,7 @@ export async function main(db,mount){
  boardSvg.addEventListener('pointerup',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
   const d=mountDrag,target=boardDrop(e,d),hit=document.elementFromPoint(e.clientX,e.clientY),[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
+  const snap=v=>Math.round(v/1000)*1000;
   if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
   if(target){
    mountDirty=true;mountKind.value='free';mountBoard.value=target.getAttribute('data-studio-board-nav');mountOrigin.value='';railSelect.value='';mountOffset.value='';
@@ -1152,13 +1159,13 @@ export async function main(db,mount){
   if(!boardSvg.contains(hit)||x===d.start[0]&&y===d.start[1]){controls();return}
   mountDirty=true;
   if(rail){
-   mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(Math.round((d.x+x-d.start[0]-rail.start)/d.scale));
+   mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(snap((d.x+x-d.start[0]-rail.start)/d.scale));
    mountInfo.textContent='Выбрана рейка '+rail.id+'; запись не выполнена.'
   }else if(d.free){
-   const origin=[Math.round(d.origin[0]+dx),Math.round(d.origin[1]+dy),d.origin[2]];
+   const origin=[d.origin[0]+snap(dx),d.origin[1]+snap(dy),d.origin[2]];
    mountOrigin.value=origin.join(', ');mountInfo.textContent='Выбрано положение '+JSON.stringify(origin)+' мкм; запись не выполнена.'
   }else{
-   const offset=Math.round(d.origin+dx);mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.'
+   const offset=d.origin+snap(dx);mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.'
   }
   controls()
  });
@@ -1527,7 +1534,9 @@ export async function main(db,mount){
   resetMount(local?b:null);resetRoutes(b);resetWireCreation(common?null:b);resetCableCreation(local?null:b);
   if(!b){wireCreationControls();boardInfo.textContent=inside?'Нет аппаратов с внутренними проводниками или кабелями.':common?'В проекте нет помещений и зданий.':'В выбранном проекте нет щитов';routeControls();return}
   const frame=b.frame,known=frame.sizeUm!==null;
-  boardInfo.textContent=(inside?'Вхождение '+b.id+'; размеры владельца: ':common?'Место '+JSON.stringify(b.id)+'; размеры: ':'Размеры щита: ')+vector(frame.sizeUm)+'. Границы относительно родителя: '+frame.bounds+'. Проекция XY; глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
+  physicalTitle.textContent=inside?'Внутреннее устройство':common?'Физическое место':b.id;
+  boardInfo.textContent=(inside?'Вхождение '+b.id+' · ':common?'Место '+b.id+' · ':'')+(known?frame.sizeUm.map(x=>Number(x)/1000).join(' × ')+' мм':'Размеры неизвестны')+' · '+b.nodes.length+' аппаратов · '+b.routes.length+' трасс · XY · '+displayLabel(frame.bounds);
+  boardInfo.title='Границы относительно родителя: '+frame.bounds+'. Глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
   const row=(text,attrs={})=>{const n=el('li',null,text);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);boardList.append(n)};
   let scale=null;
   if(known){
@@ -1538,7 +1547,7 @@ export async function main(db,mount){
    if(local)surface.addEventListener('click',e=>{
     if(busy||otherPending()||mountMode.value!=='create'||!newMount())return;
     const [x,y]=mountScreen(e),previous=readStructureVector(mountOrigin.value,3,false),depth=previous?String(previous[2]):'';
-    mountKind.value='free';mountBoard.value=b.id;mountOrigin.value=[Math.round((x-20)/scale),Math.round((y-20)/scale),depth].join(', ');
+    mountKind.value='free';mountBoard.value=b.id;mountOrigin.value=[Math.round((x-20)/scale/1000)*1000,Math.round((y-20)/scale/1000)*1000,depth].join(', ');
     mountDirty=true;mountInfo.textContent='Выбрана позиция XY. '+(depth===''?'Укажите глубину Z явно. ':'')+'Запись не выполнена.';controls()
    });
    if(local){
@@ -1570,7 +1579,7 @@ export async function main(db,mount){
      hit.style.cursor='crosshair';hit.append(svg('title',{},'Выбрать позицию на рейке '+x.address[1]));
      hit.addEventListener('click',e=>{
       if(busy||otherPending()||!(mountMode.value==='create'?newMount():activeMount()))return;
-      const [px]=mountScreen(e);mountKind.value='rail';railSelect.value=x.address[1];mountOffset.value=String(Math.round((px-x1)/scale));
+      const [px]=mountScreen(e);mountKind.value='rail';railSelect.value=x.address[1];mountOffset.value=String(Math.round((px-x1)/scale/1000)*1000);
       mountDirty=true;mountInfo.textContent='Выбрана позиция на рейке '+x.address[1]+'; запись не выполнена.';controls()
      });boardSvg.append(hit)
     }
