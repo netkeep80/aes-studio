@@ -2,9 +2,9 @@
 // A quotient of physical incidence, not an electrical contraction.
 // Every inventory conductor appears exactly once, including free cores.
 const key=JSON.stringify,cmp=(a,b)=>a<b?-1:a>b?1:0,ordered=m=>[...m.values()].sort((a,b)=>cmp(key(a.address),key(b.address)));
-function aggregate(p,g,inventory,markingChoices,scale){
+function incidence(p,g,inventory,markingChoices,scale){
  if(!['board','building'].includes(scale))throw Error('NETWORK_SCALE');
- const groups=new Map(),bundles=new Map(),internal=[],incomplete=[],free=[];
+ const groups=new Map(),bundles=new Map(),internal=[],incomplete=[],free=[],rows=[];
  const markings=new Map(markingChoices.map(x=>[key(x.address),x.marking]));
  function group(address,kind){
   const k=key(address);
@@ -35,6 +35,7 @@ function aggregate(p,g,inventory,markingChoices,scale){
  for(const s of subjects){
   const ends=s.ends??[null,null],gs=ends.map(a=>a===null?null:groupOf(a.slice(0,-1)));
   const row={address:s.address,type:s.type,ends:s.ends,groups:gs.map(x=>x?.address??null),assignment:s.assignment??(ends.some(x=>x===null)?'INCOMPLETE':'ASSIGNED'),marking:markings.get(key(s.address))??null};
+  rows.push(row);
   if(s.ends===null){free.push(row);continue}
   if(gs.some(x=>x===null)){
    incomplete.push(row);for(const x of new Set(gs.filter(Boolean)))x.incomplete.push(row.address);continue
@@ -46,55 +47,73 @@ function aggregate(p,g,inventory,markingChoices,scale){
  }
  const bs=ordered(bundles),ns=ordered(groups);
  for(const b of bs)for(const a of b.groups)groups.get(key(a)).bundles.push(b.address);
- // Place every group in one column, with a separate port for each incident
- // bundle. Unique outside lanes never penetrate any other group's rectangle.
- let y=12;
- const nodes=ns.map(n=>{
-  const height=Math.max(54,34+14*n.bundles.length);
-  const x={...n,x:12,y,width:244,height};y+=height+16;return x
- });
- const lookup=new Map(nodes.map(n=>[key(n.address),n]));
+ return {nodes:ns,edges:bs,internal,incomplete,free,rows,total:rows.length}
+}
+function aggregate(p,g,inventory,markingChoices,scale){
+ const {nodes:ns,edges:bs,internal,incomplete,free,total}=incidence(p,g,inventory,markingChoices,scale);
+ // Compact placement uses the same packer as the electrical workspace.
+ const width=244,cards=ns.map(n=>({...n,width,height:Math.max(66,40+14*n.bundles.length)}));
+ const positions=arrangeCards(cards,width,36);
+ const nodes=cards.map(n=>{const [x,y]=positions.get(addressKey(n.address));return {...n,x,y}});
+ const lookup=new Map(nodes.map(n=>[key(n.address),n])),boxes=nodes.map(n=>({x:n.x,y:n.y,w:n.width,h:n.height}));
+ let right=Math.max(300,...nodes.map(n=>n.x+n.width+24)),bottom=Math.max(80,...nodes.map(n=>n.y+n.height+24));
  const edges=bs.map((b,i)=>{
-  const [a,c]=b.groups.map(v=>lookup.get(key(v))),port=n=>n.y+30+14*n.bundles.findIndex(v=>key(v)===key(b.address)),lane=280+16*i;
-  return {...b,points:[[256,port(a)],[lane,port(a)],[lane,port(c)],[256,port(c)]]}
+  const [a,c]=b.groups.map(v=>lookup.get(key(v))),port=(n,other)=>({x:n.x+(other.x<n.x?0:n.width),y:n.y+40+14*n.bundles.findIndex(v=>key(v)===key(b.address)),dx:other.x<n.x?-1:1,dy:0});
+  const route=ortho.orthogonalRoute(port(a,c),port(c,a),boxes,null,i);
+  if(!ortho.clearPath(route,boxes))throw Error('NETWORK_NO_ROUTE '+key(b.address));
+  for(const q of route){right=Math.max(right,q.x+24);bottom=Math.max(bottom,q.y+24)}
+  return {...b,points:route.map(q=>[q.x,q.y])}
  });
- return {scale,nodes,edges,internal,incomplete,free,total:subjects.length,width:Math.max(300,300+16*edges.length),height:Math.max(80,y),electricalContraction:false}
+ return {scale,nodes,edges,internal,incomplete,free,total,width:right,height:bottom,electricalContraction:false}
 }
 // The same physical incidence is expanded into actual occurrence cards
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
+const {arrangeCards}=require('./studio5-layout.cjs');
+const detailCardWidth=224;
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
-function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
- const coarse=aggregate(p,g,inventory,markingChoices,scale);
- const subjects=coarse.edges.flatMap(x=>x.members).concat(coarse.internal,coarse.incomplete,coarse.free).sort((a,b)=>cmp(key(a.address),key(b.address)));
+function detailSubjects(p,g,inventory,markingChoices,scale){
+ const coarse=incidence(p,g,inventory,markingChoices,scale);
+ const subjects=coarse.rows;
  const allTerminals=Object.keys(g.terminals).sort().map(k=>JSON.parse(k));
  if(coarse.nodes.reduce((sum,n)=>sum+n.members.length,0)>128||subjects.length>512||allTerminals.length>2048)throw Error('NETWORK_RESOURCE_LIMIT');
- if(!(positions instanceof Map))throw Error('NETWORK_POSITIONS');
  const byNode=new Map();
  for(const a of allTerminals){
   const k=key(a.slice(0,-1));
   if(!byNode.has(k))byNode.set(k,[]);
   byNode.get(k).push(a)
  }
+ const cards=coarse.nodes.flatMap(group=>group.members.map(address=>{
+  const k=key(address),terminals=byNode.get(k)??[];
+  return {address,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,width:detailCardWidth,height:38+Math.max(1,terminals.length)*18,terminals}
+ }));
+ return {cards,subjects,terminalCount:allTerminals.length}
+}
+function arrange(p,g,inventory,markingChoices,scale){
+ return arrangeCards(detailSubjects(p,g,inventory,markingChoices,scale).cards,detailCardWidth,36)
+}
+function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
+ const {cards:specs,subjects,terminalCount}=detailSubjects(p,g,inventory,markingChoices,scale);
+ if(!(positions instanceof Map))throw Error('NETWORK_POSITIONS');
  const cards=[],ports=new Map(),used=new Set();
- let y=12,right=312,bottom=80;
- for(const group of coarse.nodes){
-  for(const a of group.members){
-   const k=key(a),positionKey=addressKey(a),pos=positions.get(positionKey)??[12,y],height=38+Math.max(1,byNode.get(k)?.length??0)*22,width=300;
+ let y=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
+ for(const spec of specs){
+   const {address:a,width,height,group}=spec,positionKey=addressKey(a),groupKey=key(group);
+   if(previousGroup!==null&&previousGroup!==groupKey)y+=18;
+   previousGroup=groupKey;
+   const pos=positions.get(positionKey)??[12,y];
    if(!Array.isArray(pos)||pos.length!==2||!pos.every(v=>Number.isSafeInteger(v)&&v>=12&&v<=49000)||pos[0]+width>50000||pos[1]+height>50000)throw Error('NETWORK_POSITION');
    const [x,v]=pos;used.add(positionKey);
-   const terminals=(byNode.get(k)??[]).map((address,i)=>{
-    const t={address,x:x+width,y:v+42+22*i,pointKnown:g.terminals[key(address)].pointUm!==null};
+   const terminals=spec.terminals.map((address,i)=>{
+    const t={address,x:x+width,y:v+38+18*i,pointKnown:g.terminals[key(address)].pointUm!==null};
     ports.set(key(address),t);return t
    });
-   cards.push({address:a,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,x,y:v,width,height,terminals});
+   cards.push({...spec,x,y:v,terminals});
    right=Math.max(right,x+width);bottom=Math.max(bottom,v+height);y+=height+16
-  }
-  if(group.members.length)y+=18
  }
  for(const k of positions.keys())if(!used.has(k))throw Error('NETWORK_NODE_REFERENCE');
- if(ports.size!==allTerminals.length)throw Error('NETWORK_TERMINAL_REFERENCE');
+ if(ports.size!==terminalCount)throw Error('NETWORK_TERMINAL_REFERENCE');
  const boxes=cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}));
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(ortho.overlapCard(boxes[i],boxes[j],12))throw Error('NETWORK_OVERLAP');
  let far=right,low=bottom;
@@ -177,4 +196,4 @@ function networkScopeValue(positions,buses){
  return {positions:Object.fromEntries([...positions].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,v.slice()])),
  buses:Object.fromEntries([...buses].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,Object.fromEntries(dict(v).sort(([a],[b])=>cmp(a,b)))]))}
 }
-module.exports={aggregate,detailed,visualBuses,validateNetworkLayout,networkScopeValue};
+module.exports={aggregate,detailed,arrange,visualBuses,validateNetworkLayout,networkScopeValue};

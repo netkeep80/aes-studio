@@ -15,6 +15,7 @@ function rowGraphProfile(m,internal){
  return {rootFields:['cableTypes','sources'],scenarioFields:['cableVoltages','conditions','conductorVoltages',...(internal?['internalCableVoltages']:[])],
   limit:()=>{},rating:()=>null,terminalRated:()=>true,cores:c=>{fields(c,['type','lengthM','assignments']);return get(m.cableTypes,c.type).cores}}
 }
+const facades=Object.freeze(['breaker','changeover','timer','contactor','rcd','terminal','relay','fuse','distribution']);
 function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCables!==undefined)){
  const {behavior,mounting,attachments,geometry,electrical,documentRatings}=runtime,internal=runtime.internalCables!==undefined;
  const {limit,rating,terminalRated,cores}=profile;
@@ -24,7 +25,7 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
  for(const [,p] of dict(m.profiles)){const ac=electrical&&['AC1','AC3'].includes(p.currentKind);fields(p,['currentKind','description','source',...(ac?['frequencyHz']:[])]);if(!ac&&p.currentKind!=='DC'||p.source!=='synthetic')fail('PROFILE');text(p.description);if(ac)positive(p.frequencyHz)}
  for(const [,c] of dict(m.conductorTypes)){fields(c,['material','sectionMm2','limits']);text(c.material);positive(c.sectionMm2);limit(c.limits,'maxCurrentA')}
  const ordered=[],done=new Set(),active=new Set();
- function visit(id){if(active.has(id))fail('TYPE_CYCLE');if(done.has(id))return;active.add(id);const t=fields(get(types,id),['ports','terminals'],['parts','fixed','bindings','wires','insulation','quantities','widthUm',...(behavior?['behavior']:[]),...(mounting?['mountAccess','innerMountAccess']:[]),...(internal?['internalCables']:[]),...(attachments?['contactGroups']:[]),...(geometry?['sizeUm']:[]),...(electrical?['powerBoundaries']:[])]);
+ function visit(id){if(active.has(id))fail('TYPE_CYCLE');if(done.has(id))return;active.add(id);const t=fields(get(types,id),['ports','terminals'],['parts','fixed','bindings','wires','insulation','quantities','widthUm',...(behavior?['behavior']:[]),...(mounting?['mountAccess','innerMountAccess']:[]),...(internal?['internalCables']:[]),...(attachments?['contactGroups']:[]),...(geometry?['sizeUm']:[]),...(electrical?['powerBoundaries']:[]),...(documentRatings?['facade']:[])]);
   for(const [,p] of dict(bag(t.parts))){fields(p,['type']);visit(p.type)}active.delete(id);done.add(id);ordered.push(id)}
  for(const [id] of dict(types))visit(id);
  for(const id of ordered){
@@ -32,6 +33,7 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
   for(const [,v] of dict(t.terminals)){fields(v,[],['limits',...(attachments?['attachment']:[]),...(geometry?['pointUm']:[])]);if(own(v,'limits'))limit(v.limits,'maxCurrentA')}
   for(const [,p] of dict(t.ports))for(const k of memberKeys(p,'PORT_SET'))terminal(k);
   if(own(t,'widthUm'))positive(int(t.widthUm));
+  if(own(t,'facade')&&!facades.includes(t.facade))fail('FACADE');
   for(const [,r] of dict(bag(t.fixed))){fields(r,['ends','limits']);const [a,b]=pair(r.ends);terminal(a);terminal(b);ep(a,b);limit(r.limits,'maxCurrentA')}
   for(const [a,r] of dict(bag(t.bindings))){terminal(a);fields(r,['target','limits']);child(r.target);limit(r.limits,'maxCurrentA')}
   for(const [,r] of dict(bag(t.wires))){fields(r,['ends','type']);const [a,b]=pair(r.ends);child(a);child(b);ep(a,b);get(m.conductorTypes,r.type)}
@@ -111,7 +113,7 @@ function admitGraph(m,runtime={},profile=rowGraphProfile(m,runtime.internalCable
  }
  return {runtime,types,adj,edges,insulation,terminalLimits,incompleteWires,complete,scopes,port,lengths,conductorLengths,intents,separate,modes}
 }
-module.exports={admitGraph};
+module.exports={admitGraph,facades};
 const {bridgeCurrents}=require('./bridge-currents.cjs');
 // Exact comparison of integer mA with the actual admitted binary64 ampere limit.
 const absMa=n=>n<0n?-n:n;

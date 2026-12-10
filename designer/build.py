@@ -18,9 +18,14 @@ version = "2.2." + str(history.index(baseline))
 if sys.argv[1:] == ["--version"]:
     print(version)
     sys.exit(0)
+control = sys.argv[-1] == "--control-fixture"
+if control:
+    sys.argv.pop()
+    if len(sys.argv) != 3:
+        raise SystemExit("Контрольная сборка требует отдельного выходного файла")
 if len(sys.argv) not in (2, 3):
     raise SystemExit("python3 designer/build.py <html_dbms checkout> [output.html]")
 platform = Path(sys.argv[1]).resolve()
 output = Path(sys.argv[2]).resolve() if len(sys.argv) == 3 else root.parent / "dist" / "index.html"
 output.parent.mkdir(parents=True, exist_ok=True)
-subprocess.run(["node", str(root / "studio5-build.cjs"), str(platform), str(output), version], check=True)
+subprocess.run(["node", str(root / "studio5-build.cjs"), str(platform), str(output), version] + (["--control-fixture"] if control else []), check=True)

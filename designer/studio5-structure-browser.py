@@ -116,7 +116,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     apply.click();confirm()
     p["physical"]["places"]["DB"]["sizeUm"]=[450000,350000,200000]
     assert project()==p, (project(),p,frame.locator('#studio-status').text_content())
-    expect(frame.locator("#studio-board-info")).to_contain_text("450000 × 350000 × 200000")
+    expect(frame.locator("#studio-board-info")).to_contain_text("450 × 350 × 200 мм")
     before=head()
     existing.select_option("DB")
     apply.click()

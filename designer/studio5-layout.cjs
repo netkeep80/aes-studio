@@ -62,14 +62,18 @@ function electricalRoutes(project,{modules,ports,boxes,right,bottom},manualPaths
 // A new arrangement is a presentation draft, never an implicit rewrite of stored positions/routes.
 function arrangeElectrical(modules,cardWidth=defaultCardWidth){
  if(!validCardWidth(cardWidth))reject('LAYOUT_CARD_WIDTH');
+ return arrangeCards(modules,cardWidth)
+}
+// Shared screen-only packing; callers provide actual card heights.
+function arrangeCards(modules,cardWidth,origin=12){
  if(!modules.length)return new Map();
  const gap=96,width=cardWidth+gap;
  const total=modules.reduce((h,m)=>h+m.height+24,0);
  const columns=Math.max(1,Math.min(modules.length,Math.ceil(Math.sqrt(1.5*total/width))));
- const bottoms=Array(columns).fill(12),positions=new Map();
+ const bottoms=Array(columns).fill(origin),positions=new Map();
  for(const m of modules){
   const column=bottoms.indexOf(Math.min(...bottoms));
-  positions.set(addressKey(m.address),[12+column*width,bottoms[column]]);
+  positions.set(addressKey(m.address),[origin+column*width,bottoms[column]]);
   bottoms[column]+=m.height+24
  }
  return positions
@@ -167,4 +171,4 @@ function layoutSignature(value){
  const scopes=ordered(value.network||{}).map(([k,v])=>[k,ordered(v.positions),ordered(v.buses).map(([id,members])=>[id,ordered(members)])]);
  return JSON.stringify([ordered(value.positions),ordered(value.routes),ordered(value.colors||{}),scopes,value.cardWidth??defaultCardWidth])
 }
-module.exports={defaultCardWidth,validCardWidth,electricalProjection,arrangeElectrical,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};
+module.exports={arrangeCards,defaultCardWidth,validCardWidth,electricalProjection,arrangeElectrical,electricalSegments,slideElectricalSegment,layoutState,layoutValue,layoutSignature,connectionColor,isConnectionColor};

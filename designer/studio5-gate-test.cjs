@@ -12,6 +12,46 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(admitProject(p),true);eq(assessProject(p,'M2',choices).verdict,'FAIL');
   eq(admitProject(mut(p,q=>q.cables.C0.lengthM=null)),true);eq(key(p),before)
  });
+ test('GUI76 facade is optional presentation, never electrical evidence',()=>{
+  const gate=require('./studio5-gate.cjs'),q=mut(p,x=>x.moduleTypes.Cross.facade='distribution');
+  eq(gate.physicalView(q),gate.physicalView(p));eq(assessProject(q,'M2',choices),assessProject(p,'M2',choices));
+  assert.throws(()=>admitProject(mut(q,x=>x.moduleTypes.Cross.facade='unrecognized')),/FACADE/);
+  const lib={moduleTypes:{Pin:{...clone(p.moduleTypes.Pin),facade:'terminal'}},sources:{SYN:clone(p.sources.SYN)}};
+  eq(admitShared({},lib),true);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.facade=null)),/FACADE/);
+  const demo=require('./studio5-demo.cjs').demo(),main=gate.physicalView(demo).boards.find(b=>b.id==='Главный щит'),t=demo.moduleTypes[demo.nodes.QF1.type];
+  eq(Object.keys(t.terminals).sort(),['L-in','L-out','N-in','N-out']);eq(t.behavior.contacts.L.ends,['L-in','L-out']);eq(t.behavior.contacts.N.ends,['N-in','N-out']);
+  eq(main.rails.length,2);eq(main.routes.length,9);assert(main.routes.every(w=>w.bounds==='PASS'&&w.endpoints==='PASS'&&w.obstacles==='PASS'));
+  eq(main.nodes.filter(n=>n.bounds==='PASS').length,12);
+  const inventory=gate.inventoryView(demo),global=gate.globalPhysicalNetwork(demo,'board'),free=gate.detailedPhysicalNetwork(demo,'board',new Map(Object.entries(demo.layout.network.board.positions)),new Map(Object.entries(demo.layout.network.board.buses)));
+  eq(Object.keys(demo.nodes).length,28);eq(Object.keys(inventory.inventory.cables).length,4);eq(inventory.summary.totals.cores,{count:12,assigned:8,incomplete:0,free:4});
+  eq(global.total,free.total);assert(new Set(global.nodes.map(n=>n.x)).size>1);assert(new Set(free.cards.map(c=>c.x)).size>1);
+  // Audit the actual public document, not only the adversarial fixture.
+  eq(gate.parseProject(gate.encodeProject('demo',demo)).project,demo);
+  const physical=gate.physicalView(demo);
+  for(const f of [...physical.boards,...physical.commonPlaces])for(const w of f.routes){
+   eq(w.bounds,'PASS');eq(w.obstacles,'PASS');eq(w.endpoints,w.kind==='cable'?'NOT_APPLICABLE':'PASS')
+  }
+  const collected=global.edges.flatMap(b=>b.members).concat(global.internal,global.incomplete,global.free);
+  eq(collected.map(w=>key(w.address)).sort(),free.conductors.map(w=>key(w.address)).sort());
+  eq(new Set(free.conductors.map(w=>key(w.address))).size,free.total);
+  eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions);
+  const ortho=require('./ortho.js'),oldRoute=ortho.orthogonalRoute;
+  try{ortho.orthogonalRoute=()=>{throw Error('UNNECESSARY_ROUTING')};eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions);eq(gate.physicalView(demo),physical)}finally{ortho.orthogonalRoute=oldRoute}
+  const badLayout=clone(demo);badLayout.layout.colors={missing:'#123abc'};assert.throws(()=>admitProject(badLayout),/LAYOUT_COLOR_REFERENCE/);
+  for(const k of ['nodes','connections','moduleTypes','conductors','cables','cableTypes','scenarios','profiles','initial','sources']){
+   assert(!Array.isArray(demo[k]));assert(Object.values(demo[k]).every(v=>!Object.hasOwn(v,'id')));
+   const malformed=clone(demo);malformed[k]=Object.entries(demo[k]).map(([id,v])=>({id,...v}));assert.throws(()=>admitProject(malformed))
+  }
+  eq(free.buses[0].members.map(w=>w.address),[['core','C-RES','a'],['core','C-RES','b']]);
+  assert(!demo.moduleTypes[demo.nodes.UPS1.type].fixed);assert(!demo.moduleTypes[demo.nodes.MP1.type].fixed);
+  const modes=Object.fromEntries(gate.calculationInputs(demo).occurrences.map(o=>[o.address,{[o.initial]:true}]));
+  for(const k of ['AC','DC']){const result=gate.calculateScenario(demo,k,modes);eq(result.worlds.length,1);assert(result.worlds[0].electrical.multipoles['["UPS1"]']);assert(result.worlds[0].electrical.multipoles['["MP1"]']);
+   const bounds=result.worlds[0].electrical.multipoles,exact=n=>({n:String(n),d:'1'});
+   if(k==='AC'){eq(bounds['["GS1"]'].groups.AC.power.activeW,exact(-1380));eq(bounds['["EL1"]'].groups.AC.power.activeW,exact(690));eq(bounds['["UPS1"]'].groups['AC-out'].power.activeW,exact(-1380))}
+   else {eq(bounds['["HL1"]'].groups.DC.power.activeW,exact(12));eq(bounds['["MP1"]'].groups.DC.power.activeW,exact(-36));eq(bounds['["UPS1"]'].groups['DC-in'].power.activeW,exact(48))}
+  }
+ });
  test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
   eq(admitProject(empty),true);eq(admitCollection({}),true);
   const x=mut(p,q=>q.scenarios={}),snap=key(x);eq(admitProject(x),true);eq(key(x),snap);
@@ -244,5 +284,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const y=gate.calculateCoordination(q,'D',{},null,'/external/P',{nominalA:16,conventionalTripA:20,breakingCapacityA:6000,faultCurrentA:1000,faultKind:'upperBound'},1.45);
   eq(y.worlds[0].result.checks.loadToNominal,'PASS');eq(y.worlds[0].result.checks.breakingCapacity,'PASS');eq(y.completeProtectionAssessment,false);eq(key(q),snap)
  });
- assert.equal(n,19);console.log('S6-B and KVM native subject gate 19/19 PASS')
+ assert.equal(n,20);console.log('S6-B and KVM native subject gate 20/20 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

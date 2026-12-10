@@ -4,6 +4,7 @@ const db=require('../research/multiproject/subject-runtime.cjs');
 const {validatedPhysical,assessProject,markingPalette,markingRoles,markingAllowed,automaticMarking}=require('../research/multiproject/physical-rating-witness.cjs');
 const {clone,dict,shape,own,fail}=require('../research/multiproject/hybrid-witness.cjs');
 const layout=require('./studio5-layout.cjs');
+const {facades}=require('../research/multiproject/integrated-witness.cjs');
 const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs');
 const {planDefinitions}=require('../research/multiproject/definition-closure.cjs');
 const {evaluatePath}=require('../research/multiproject/physical-sizing-witness.cjs');
@@ -124,7 +125,6 @@ function calculateCoordination(p,scenario,choices,input,subject,device,factor,ad
 // Read-only local projection. All physical facts and diagnostics come from S4.
 function physicalView(project){
  const {geometry:g,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  const key=JSON.stringify,ordered=o=>Object.keys(o).sort().map(k=>o[k]);
  const mounts=project.physical.placements,mountKey=n=>addressKey(n.address.slice(1));
  const unplaced=ordered(g.nodes).filter(n=>!own(mounts,mountKey(n))).map(n=>({address:n.address,sizeUm:n.sizeUm}));
@@ -146,17 +146,21 @@ function physicalView(project){
   });
   return {id,frame,nodes,rails,terminals,collisions,...wireBoardView(project,g,id)}
  });
- return {boards,unplaced,owners:internalOwnerViews(project,g),commonPlaces:commonPlaceViews(project,g),markingChoices}
+ return {boards,unplaced,owners:internalOwnerViews(project,g),commonPlaces:commonPlaceViews(project,g),markingChoices,inventory}
 }
+// Independent read-only projections do not route the electrical drawing.
+// Complete layout admission remains in admittedPhysical/transaction validation.
 function globalPhysicalNetwork(project,scale){
  const {geometry,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  return network.aggregate(project,geometry,inventory,markingChoices,scale)
 }
 function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map()){
  const {geometry,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  return network.detailed(project,geometry,inventory,markingChoices,scale,positions,buses)
+}
+function arrangePhysicalNetwork(project,scale){
+ const {geometry,inventory,markingChoices}=validatedPhysical(project);
+ return network.arrange(project,geometry,inventory,markingChoices,scale)
 }
 function networkLayoutCandidate(project,scale,value){
  admitProject(project);
@@ -572,11 +576,8 @@ async function changeCable(db,view,id,frame,mode,key,type,lengthM,assignments,po
  if(!own(view.projects,id))fail('PROJECT_REFERENCE');
  return replaceProject(db,view,id,cableEditCandidate(view.projects[id],frame,mode,key,type,lengthM,assignments,points,ownerType))
 }
-function autoCommonRoute(project,place,id,kind,shellEnds){
- const {g,w}=commonContext(project,place,id,kind);
- let ends;
- if(kind==='wire'){
-  ends=w.ends.map(a=>{
+function commonWireCoordinates(project,g,place,addresses){
+ return addresses.map(a=>{
    const path=a.slice(0,-1),t=occurrenceType(project,path),point=t.terminals[a.at(-1)]?.pointUm;
    if(!Array.isArray(point))fail('ROUTE_COORDINATES_UNKNOWN');
    const local=translateToPlace(g,g.nodes[JSON.stringify(path)],place,point.map(BigInt));
@@ -585,9 +586,11 @@ function autoCommonRoute(project,place,id,kind,shellEnds){
     if(n<0n||n%1000n!==0n||n/1000n>BigInt(Number.MAX_SAFE_INTEGER))fail('ROUTE_MM_EXACT');
     return Number(n/1000n)
    })
-  })
- }
- const points=kind==='wire'?autoBoardPath(g,place,ends):shellPath(g,place,shellEnds);
+ })
+}
+function autoCommonRoute(project,place,id,kind,shellEnds){
+ const {g,w}=commonContext(project,place,id,kind);
+ const points=kind==='wire'?routeVia(g,place,commonWireCoordinates(project,g,place,w.ends),[]):shellPath(g,place,shellEnds);
  commonRouteCandidate(project,place,id,kind,points);return points
 }
 function changeCommonRoute(api,view,id,place,wire,kind,points){return changeExternalRoute(api,view,id,place,wire,points,kind,true)}
@@ -712,9 +715,55 @@ async function changeInternalRoute(api,view,id,owner,wire,kind,points){
  }
  return replaceProject(api,view,id,next)
 }
+// Preserve every valid unchanged route. Reconcile only an invalidated terminal
+// anchor or a newly obstructed stored path, using the existing routing kernel.
+function placementRoutes(p,before,after,inventory){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),changed=[];
+ function containingFrame(ends,preferred){
+  if(ends.every(a=>terminalInPlace(after,a,preferred)))return preferred;
+  let f=after.nodes[JSON.stringify(ends[0]?.slice(0,-1))];
+  while(f){
+   if(f.address[0]==='place'&&ends.every(a=>terminalInPlace(after,a,f.address[1])))return f.address[1];
+   f=frameByAddress(after,f.parent)
+  }
+  fail('PLACEMENT_ROUTE_NO_COMMON_FRAME')
+ }
+ function moved(ends){return ends?.some(a=>a!==null&&!same(before.terminals[JSON.stringify(a)],after.terminals[JSON.stringify(a)]))}
+ function reconcile(address,stored,frame,ends,save){
+  const k=JSON.stringify(address),prior=before.routes[k],next=after.routes[k];
+  const oldObstacle=wireObstacleVerdict(before,frame,stored.pointsMm),obstacle=wireObstacleVerdict(after,frame,stored.pointsMm);
+  const external=address[0]==='external',contained=!external||ends.every(a=>terminalInPlace(after,a,frame));
+  const anchorLost=ends&&((prior.endpoints==='PASS'&&next.endpoints!=='PASS')||(moved(ends)&&(next.endpoints!=='PASS'||!contained)));
+  const blocked=obstacle==='FAIL'&&oldObstacle!=='FAIL';
+  if(!anchorLost&&!blocked){
+   if(oldObstacle==='PASS'&&obstacle==='UNKNOWN')fail('PLACEMENT_ROUTE_OBSTACLES_UNKNOWN '+k);
+   return
+  }
+  let carrier=frame,points;
+  if(ends){
+   if(ends.some(a=>a===null))fail('PLACEMENT_ROUTE_ENDPOINT '+k);
+   if(external){
+    carrier=containingFrame(ends,frame);
+    points=p.physical.places[carrier].kind==='board'?boardWirePath(after,carrier,ends):routeVia(after,carrier,commonWireCoordinates(p,after,carrier,ends),[])
+   }else points=routeVia(after,frame,internalWireCoordinates(p,after,frame,ends),[])
+  }else{
+   // Shell coordinates have no declared terminal anchors: preserve both ends.
+   points=routeVia(after,frame,[stored.pointsMm[0],stored.pointsMm.at(-1)],[])
+  }
+  if(oldObstacle==='PASS'&&wireObstacleVerdict(after,carrier,points)!=='PASS')fail('PLACEMENT_ROUTE_OBSTACLES_UNKNOWN '+k);
+  save(carrier,points);changed.push({address,carrier,expected:ends?'PASS':'NOT_APPLICABLE'})
+ }
+ for(const [id,stored] of dict(p.physical.conductorRoutes??{}))reconcile(['external',id],stored,stored.frame,p.conductors[id].ends,(frame,pointsMm)=>{p.physical.conductorRoutes[id]={frame,pointsMm}});
+ for(const [id,stored] of dict(p.physical.cableRoutes))reconcile(['cable',id],stored,stored.frame,null,(frame,pointsMm)=>{p.physical.cableRoutes[id]={frame,pointsMm}});
+ for(const [id,stored] of dict(p.physical.internalRoutes??{})){
+  const a=addressSegments(id),ends=a[0]==='internal'?inventory.wires[JSON.stringify(a)].ends:null;
+  reconcile(a,stored,a.slice(1,-1),ends,(_frame,pointsMm)=>{p.physical.internalRoutes[id]={pointsMm}})
+ }
+ return changed
+}
 // Placement identity is the occurrence address; removing a mount never deletes a node.
 function placementCandidate(project,mode,sourceBoard,placementKey,target){
- const {geometry:before}=admittedPhysical(project);
+ const {geometry:before,inventory}=admittedPhysical(project);
  if(!['create','edit','remove'].includes(mode))fail('PLACEMENT_COMMAND');
  const node=addressSegments(placementKey);
  const p=clone(project),ph=p.physical,bag=ph.placements,exists=own(bag,placementKey);
@@ -758,8 +807,15 @@ function placementCandidate(project,mode,sourceBoard,placementKey,target){
    if(v==='FAIL'&&pair.every(a=>a[0]==='node')&&pair.some(a=>JSON.stringify(a)===nodeKey))fail('PLACEMENT_COLLISION')
   }
  }
+ const changed=placementRoutes(p,before,after,inventory),final=changed.length?admittedPhysical(p).geometry:after;
+ for(const {address,carrier,expected} of changed){
+  const d=final.routes[JSON.stringify(address)];
+  if(d.bounds!=='PASS'||d.endpoints!==expected)fail('PLACEMENT_ROUTE_DIAGNOSTIC '+JSON.stringify(address)+' '+d.bounds+'/'+d.endpoints);
+  const stored=address[0]==='external'?p.physical.conductorRoutes[address[1]]:address[0]==='cable'?p.physical.cableRoutes[address[1]]:p.physical.internalRoutes[addressKey(address)];
+  requireWireClear(final,carrier,stored.pointsMm)
+ }
  const prior=spatialFailures(before);
- for(const k of spatialFailures(after))if(!prior.has(k))fail('PLACEMENT_GEOMETRY '+k);
+ for(const k of spatialFailures(final))if(!prior.has(k))fail('PLACEMENT_GEOMETRY '+k);
  return p
 }
 async function changePlacement(api,view,id,mode,sourceBoard,placementKey,target){
@@ -860,9 +916,9 @@ function admitShared(settings,library){
 async function readView(api){
  const head=await api.getHead(),projects=await api.read('/projects');
  admitCollection(projects);
- const library=await api.read('/library');admitShared(await api.read('/settings'),library);
+ const library=await api.read('/library'),settings=await api.read('/settings');admitShared(settings,library);
  if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
- return {head,projects:clone(projects),library:clone(library)}
+ return {head,projects:clone(projects),library:clone(library),settings:clone(settings)}
 }
 function planReplacement(view,id,candidate){
  db.assertJson(view.projects);dict(view.projects);
@@ -1056,7 +1112,7 @@ async function removeConnection(api,view,projectId,connectionId){
  delete p.connections[connectionId];
  return replaceProject(api,view,projectId,p)
 }
-module.exports={...layout,addressKey,prepareReceipts,calculateProtection,protectionBoundaries,calculatePath,calculateCoordination,editDefinitionField,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCablePath,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
+module.exports={...layout,facades,addressKey,prepareReceipts,calculateProtection,protectionBoundaries,calculatePath,calculateCoordination,editDefinitionField,addressSegments,pairKey,pairSegments,cableEditCandidate,changeCable,calculationCandidate,changeCalculationInputs,newCablePath,newInternalWirePath,createInternalWireCandidate,createInternalWire,planLibraryEdit,editLibrary,calculationInputs,calculateScenario,inventoryView,libraryInstanceCandidate,planLibraryInstance,includeLibraryInstance,newWirePath,createRoutedWireCandidate,createRoutedWire,globalPhysicalNetwork,detailedPhysicalNetwork,arrangePhysicalNetwork,networkLayoutCandidate,changeNetworkLayout,networkScopeValue:network.networkScopeValue,markingCandidate,changeMarking,markingPalette,markingRoles,markingAllowed,automaticMarking,physicalView,wireRouteCandidate,autoWireRoute,changeWireRoute,cableRouteCandidate,autoCableRoute,changeCableRoute,internalRouteCandidate,autoInternalRoute,changeInternalRoute,commonRouteCandidate,autoCommonRoute,changeCommonRoute,wireObstacleVerdict,searchWirePath,wireSegments,slideWireSegment,placementCandidate,changePlacement,structureCandidate,changeStructure,saveLayout,addNode,removeNode,removeConnection,addConnection,admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject,replaceText,emptyProject,planAddition,planCopy,planRemoval,createProject,copyProject,removeProject,encodeProject,exportProject,decodeImport,planImport,importProject};
 // NATIVE_RESEARCH_ONLY
 // Native witnesses retain their narrow commands; the editor uses physicalView and changePlacement.
 function physicalBoards(project){return physicalView(project).boards}

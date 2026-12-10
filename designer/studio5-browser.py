@@ -18,6 +18,177 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
+    # The shipped product is tested separately from the adversarial carrier.
+    if len(sys.argv) > 3:
+        product = context.new_page()
+        product.set_viewport_size({"width":1600,"height":900})
+        product.goto(Path(sys.argv[3]).resolve().as_uri())
+        product.wait_for_function("document.getElementById('head').value.length===64")
+        product.once("dialog", lambda dialog: dialog.accept())
+        product.locator("#launch-entry").click()
+        app = product.frame_locator("#entry-area iframe")
+        expect(app.locator("#studio-project option")).to_have_count(1)
+        expect(app.locator("#studio-project option")).to_contain_text("Учебный стенд AC/DC")
+        expect(app.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
+        expect(app.locator("#studio-board")).to_have_value("Главный щит")
+        expect(app.locator("#studio-board-nav button")).to_have_count(3)
+        expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
+        expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
+        expect(app.locator("#studio-board-svg [data-board-terminal]")).to_have_count(38)
+        expect(app.locator("#studio-board-svg [data-board-wire]")).to_have_count(9)
+        expect(app.locator("#studio-board-svg [data-rail-module]")).to_have_count(24)
+        for kind,count in (("breaker",4),("changeover",1),("timer",1),("contactor",1),("rcd",1),("terminal",4)):
+            expect(app.locator(f'#studio-board-svg [data-facade="{kind}"]')).to_have_count(count)
+        head = product.locator("#head").input_value()
+        app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
+        expect(app.locator("#studio-mount-info")).to_contain_text("QF1")
+        expect(app.locator("#studio-device-name")).to_have_text("QF1")
+        expect(app.locator("#studio-device-links [data-device-link]")).to_have_count(4)
+        expect(app.locator("#studio-device-links")).to_contain_text("SA1")
+        expect(app.locator("#studio-board-svg .studio-device-wire")).to_have_count(2)
+        expect(app.locator("#studio-board-svg .studio-device-terminal")).to_have_count(4)
+        app.locator("#studio-device-links button").filter(has_text="SA1").first.click()
+        expect(app.locator("#studio-device-name")).to_have_text("SA1")
+        app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
+        assert product.locator("#head").input_value()==head
+        if os.environ.get("AES_UI_CAPTURE_DIR"):
+            directory=Path(os.environ["AES_UI_CAPTURE_DIR"]);directory.mkdir(parents=True,exist_ok=True)
+            product.screenshot(path=str(directory/"demo-main-QF1-1600x900.png"),animations="disabled")
+            product.set_viewport_size({"width":1280,"height":720})
+            product.screenshot(path=str(directory/"demo-main-QF1-1280x720.png"),animations="disabled")
+            # Evidence of the rest of the same workspace, not a visual PASS.
+            for w,h in ((1600,900),(1280,720)):
+                product.set_viewport_size({"width":w,"height":h})
+                for key in ("scheme","plan","network","calculation","inventory"):
+                    nav="network" if key=="plan" else key
+                    app.locator("#studio-nav-"+nav).click()
+                    expect(app.locator("#studio-nav-"+nav)).to_have_attribute("aria-pressed","true")
+                    if key in ("plan","network"):
+                        app.locator("#studio-global-mode").select_option("aggregate" if key=="plan" else "detail")
+                    if key=="plan":
+                        expect(app.locator("#studio-global-svg [data-global-group]")).not_to_have_count(0)
+                    if key=="network":
+                        app.locator("#studio-detail-layout").select_option("vertical")
+                        expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
+                        expect(app.locator("#studio-detail-svg [data-detail-group-label]")).to_have_count(6)
+                        product.screenshot(path=str(directory/f"demo-network-vertical-{w}x{h}.png"),animations="disabled")
+                        app.locator("#studio-detail-layout").select_option("free")
+                        expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
+                        expect(app.locator("#studio-detail-svg [data-detail-bus]")).to_have_count(1)
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
+                        expect(app.locator("#studio-detail-svg [data-detail-group-label]")).not_to_have_count(0)
+                        before_layout=app.locator("#studio-document").text_content()
+                        app.locator("#studio-detail-reset").click()
+                        expect(app.locator("#studio-detail-discard")).to_be_enabled()
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==1
+                        app.locator("#studio-detail-arrange").click()
+                        expect(app.locator("#studio-detail-status")).to_contain_text("Авторасстановка")
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
+                        assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==before_layout
+                        if app.locator("#studio-detail-discard").is_enabled():
+                            app.locator("#studio-detail-discard").click()
+                        expect(app.locator("#studio-detail-save")).to_be_disabled()
+                        terminal=app.locator("#studio-detail-terminal")
+                        terminal.select_option('["QF1","L-out"]')
+                        expect(app.locator('#studio-detail-svg [data-detail-wire=\'["external","W1"]\']')).to_have_attribute("stroke-width","5")
+                        terminal.select_option("")
+                    if key=="calculation":
+                        app.locator("#studio-scenario").select_option("AC")
+                        app.locator("#studio-calculate").click()
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("Мощность на объявленных границах")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("UPS1 / AC-out")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("P, Вт: 690")
+                        product.screenshot(path=str(directory/f"demo-calculation-AC-{w}x{h}.png"),animations="disabled")
+                        app.locator("#studio-scenario").select_option("DC")
+                        app.locator("#studio-calculate").click()
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("MP1 / DC")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("P, Вт: 12")
+                    if key=="inventory":
+                        tab=app.locator('[data-inventory-tab="Кабели"]')
+                        tab.click();tab.hover()
+                        assert tab.evaluate("(e)=>getComputedStyle(e).backgroundColor")=="rgb(38, 54, 51)"
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_be_visible()
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_contain_text("2 / 1 / 0")
+                        product.screenshot(path=str(directory/f"demo-inventory-cables-{w}x{h}.png"),animations="disabled")
+                        app.locator('[data-inventory-tab="Жилы"]').click()
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["core","C-RES","reserve"]\']')).to_be_visible()
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["core","C-RES","reserve"]\']')).to_contain_text("Свободна")
+                        app.locator('[data-inventory-tab="Аппараты"]').click()
+                    product.screenshot(path=str(directory/f"demo-{key}-{w}x{h}.png"),animations="disabled")
+            assert product.locator("#head").input_value()==head
+            if len(sys.argv)>4 and sys.argv[4]:
+                reference=context.new_page()
+                reference.goto(Path(sys.argv[4]).resolve().as_uri()+"?project=demo")
+                expect(reference.locator("#release")).to_have_text("2.2.57")
+                for w,h in ((1600,900),(1280,720)):
+                    reference.set_viewport_size({"width":w,"height":h})
+                    reference.locator('#side [data-act="nav"][data-page="board"]').click()
+                    reference.locator('.boarddrawing g[data-node="q1"]').press("Enter")
+                    expect(reference.locator(".inspector .identity b")).to_have_text("QF1")
+                    reference.screenshot(path=str(directory/f"reference-main-QF1-{w}x{h}.png"),animations="disabled")
+                    for key,nav in (("plan","overview"),("network","network"),("calculation","calc"),("inventory","inventory")):
+                        control=reference.locator(f'#side [data-act="nav"][data-page="{nav}"]')
+                        control.click()
+                        expect(control).to_have_class(re.compile(r"\bon\b"))
+                        reference.screenshot(path=str(directory/f"reference-{key}-{w}x{h}.png"),animations="disabled")
+                reference.close()
+        # Real pointer drag of a connected device in the distributed demo.
+        product.set_viewport_size({"width":1600,"height":900})
+        app.locator("#studio-nav-physical").click()
+        app.locator("#studio-board").select_option("Главный щит")
+        graph=app.locator("#studio-board-svg")
+        device=graph.locator('[data-board-node=\'["node","QF1"]\'] > rect').first
+        rail=graph.locator('[data-rail-target=\'["rail","Главный щит / 2"]\']')
+        document=app.locator("#studio-document")
+        original=json.loads(document.text_content())
+        device.scroll_into_view_if_needed()
+        a=device.bounding_box();b=rail.bounding_box()
+        x,y=a["x"]+a["width"]/2,a["y"]+a["height"]/2
+        product.mouse.move(x,y);product.mouse.down()
+        product.mouse.move(b["x"]+b["width"]*.5+a["width"]/2,b["y"]+b["height"]/2+a["height"]/2,steps=10)
+        product.mouse.up()
+        expect(app.locator("#studio-mount-rail")).to_have_value("Главный щит / 2")
+        offset=int(app.locator("#studio-mount-offset").input_value())
+        assert abs(offset-108000)<=1000 and offset%1000==0
+        assert product.locator("#head").input_value()==head and json.loads(document.text_content())==original
+        apply=app.locator("#studio-mount-apply")
+        apply.click()
+        expect(product.locator("#tx-preview")).to_be_visible(timeout=20000)
+        product.locator("#tx-cancel").click()
+        expect(app.locator("#studio-status")).to_contain_text("Отменено")
+        assert product.locator("#head").input_value()==head and json.loads(document.text_content())==original
+        apply.click()
+        expect(product.locator("#tx-preview")).to_be_visible(timeout=20000)
+        candidate=product.locator("#tx-candidate").text_content().split(": ",1)[1]
+        assert candidate!=head
+        product.locator("#tx-confirm").click()
+        expect(product.locator("#head")).to_have_value(candidate,timeout=20000)
+        expect(app.locator("#studio-status")).to_contain_text("Сохранено")
+        changed=json.loads(document.text_content())
+        assert changed["physical"]["placements"]["/QF1"]=={"rail":"Главный щит / 2","startUm":offset}
+        for field in ("nodes","moduleTypes","connections","conductors","cables","initial","scenarios","layout"):
+            assert changed[field]==original[field],field
+        for key in ("W1","W1N","AC1L","AC1N"):
+            assert changed["physical"]["conductorRoutes"][key]!=original["physical"]["conductorRoutes"][key],key
+        assert changed["physical"]["conductorRoutes"]["W7"]==original["physical"]["conductorRoutes"]["W7"]
+        expect(app.locator('[data-physical-wire="W1"]')).to_contain_text("концы: PASS; препятствия: PASS")
+        if os.environ.get("AES_UI_CAPTURE_DIR"):
+            device.click()
+            product.screenshot(path=str(directory/"demo-QF1-moved-1600x900.png"),animations="disabled")
+        saved=Path(tmp)/"demo-moved.html"
+        with product.expect_download() as download:
+            product.locator("#save").click()
+        download.value.save_as(saved)
+        product.goto(saved.as_uri())
+        product.wait_for_function("document.getElementById('head').value.length===64")
+        product.once("dialog",lambda d:d.accept())
+        product.locator("#launch-entry").click()
+        app=product.frame_locator("#entry-area iframe")
+        expect(app.locator("#studio-board")).to_have_value("Главный щит")
+        assert product.locator("#head").input_value()==candidate and json.loads(app.locator("#studio-document").text_content())==changed
+        expect(app.locator('[data-physical-wire="W1"]')).to_contain_text("концы: PASS; препятствия: PASS")
+        print("GUI76 A3 actual connected drag, cancellation, atomic route commit and offline reopen PASS")
+        product.close()
     page.goto(source.as_uri())
     page.wait_for_function("document.getElementById('head').value.length===64")
     assert page.evaluate('HTML_DBMS.VERSION==="HTML_DBMS/5"')
@@ -189,7 +360,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-board-svg [data-board-node-type]")).to_have_count(2)
     expect(frame.locator("#studio-board-list [data-physical-terminal]")).not_to_have_count(0)
     expect(frame.locator("#studio-board-list")).to_contain_text('["node","P"]; положение: неизвестно')
-    expect(frame.locator("#studio-board-info")).to_contain_text("400000 × 300000 × 200000 мкм")
+    expect(frame.locator("#studio-board-info")).to_contain_text("400 × 300 × 200 мм")
     capture("04-physical")
     select.select_option("P/2~x")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
