@@ -100,7 +100,7 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/control.html"
 
       - name: Candidate HTML and actual browser screenshots
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !cancelled() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: aes-studio-candidate-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}

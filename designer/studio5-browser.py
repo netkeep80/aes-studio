@@ -36,7 +36,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
         expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
         expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
-        expect(app.locator("#studio-physical-inspector #studio-physical-operations")).to_have_count(0)
+        expect(app.locator("#studio-physical-inspector #studio-device-inspect + #studio-physical-operations")).to_have_count(1)
         expect(app.locator("#studio-board-svg [data-board-terminal]")).to_have_count(38)
         expect(app.locator("#studio-board-svg [data-board-wire]")).to_have_count(9)
         expect(app.locator("#studio-board-svg [data-rail-module]")).to_have_count(24)

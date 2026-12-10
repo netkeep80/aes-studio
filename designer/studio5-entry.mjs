@@ -183,14 +183,14 @@ export async function main(db,mount){
  const deviceInspect=el('section','studio-device-inspect');
  physicalInspect.append(deviceInspect);
  const physicalOperations=el('section','studio-physical-operations');physicalOperations.className='studio-records';
- physicalOperations.append(withIcon(el('h3',null,'Монтаж и проводка'),'rail'),mountTools,wireCreate,cableCreate,structure,routeTools,markTools);
+ physicalOperations.append(withIcon(el('h3',null,'Монтаж и проводка'),'rail'),mountTools,wireCreate,cableCreate,structure,routeTools,markTools);physicalInspect.append(physicalOperations);
  const physicalActions=el('div');physicalActions.className='insbuttons';
  const jumpTo=(n)=>{if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'nearest'});const field=n.querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled)');field?.focus({preventScroll:true})};
  const boardProperties=withIcon(el('button',null,'Щит'),'settings'),boardAdd=withIcon(el('button',null,'Устройство'),'plus');
  boardProperties.onclick=()=>jumpTo(structure);boardAdd.onclick=()=>{if(!mountMode.disabled&&!mountDirty){mountMode.value='create';mountChoice()}jumpTo(mountTools)};
  boardAdd.className='primary';physicalActions.append(boardProperties,boardAdd);
  const physicalBar=el('div');physicalBar.className='studio-section-tools';physicalBar.append(labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
- physicalView.replaceChildren(physicalTitle,physicalActions,boardInfo,physicalBar);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);physicalView.append(physicalOperations);
+ physicalView.replaceChildren(physicalTitle,physicalActions,boardInfo,physicalBar);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);
  const physicalData=el('section');physicalData.className='studio-records';physicalData.append(el('h3',null,'Состав и диагностика'),boardList);physicalView.append(physicalData);
  const coarseInspect=inspector('studio-global-inspector','Выбранная группа или пучок');
  coarseInspect.append(labelled('Группа',globalGroup),globalGroup,globalOpen,labelled('Пучок',globalBundle),globalBundle,globalInfo);
