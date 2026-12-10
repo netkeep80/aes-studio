@@ -176,7 +176,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-mount-discard").click()
     expect(kind).to_have_value("rail");expect(board).to_have_value("DB")
     assert project()==p and head()==before
-    page.mouse.move(x,y);page.mouse.down();page.mouse.move(tx,ty,steps=8);page.mouse.up()
+    # The restored inspector and operation area scroll independently of the
+    # cabinet; reacquire the visible hit targets after clicking discard.
+    source.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
+    a=source.bounding_box();b=target.bounding_box()
+    x,y=a["x"]+a["width"]/2,a["y"]+a["height"]/2
+    tx,ty=b["x"]+b["width"]/2,b["y"]+b["height"]/2
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(tx,ty,steps=8)
+    expect(target).to_have_attribute("data-mount-drop","true")
+    page.mouse.up()
+    expect(target).not_to_have_attribute("data-mount-drop","true")
     expect(board).to_have_value("DB2");expect(origin).to_have_value("")
     origin.fill("10000,10000,10000")
     apply.click();confirm()
