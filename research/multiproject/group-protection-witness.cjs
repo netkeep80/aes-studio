@@ -1,7 +1,8 @@
 'use strict';
 // A conditional common-mode cut and an exact single-source series fault hypothesis.
-const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
+const db=require('./subject-runtime.cjs');
 const {dict,get,shape,fail,clone}=require('./hybrid-witness.cjs');
+const {addressKey,addressSegments}=require('./identity.cjs');
 const {rat,rational,serial,zero,add,sub,mul,div,cmp}=require('./hybrid-arithmetic.cjs');
 const {assessProject}=require('./physical-rating-witness.cjs');
 const {evaluatePath,box,pointProjection}=require('./physical-sizing-witness.cjs');
@@ -10,7 +11,7 @@ const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
 const {cutReach,number,interval,cap,within}=require('./protection-witness.cjs');
 const {checkMagnitude,coordinateLoad,choose}=require('./sizing-witness.cjs');
 const {replace}=require('./alternative-sizing-witness.cjs');
-const {isDeepStrictEqual}=require('node:util');
+const {equivalent}=require('./definition-closure.cjs');
 const key=JSON.stringify,sorted=xs=>[...xs].sort();
 function address(a){if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('GROUP_ADDRESS');return key(a)}
 function unique(xs){if(new Set(xs).size!==xs.length)fail('GROUP_DUPLICATE');return xs}
@@ -28,7 +29,7 @@ function evaluateGroup(p,scenario,req,choices=new Map(),admittedRows=new Map()){
    if(!ends.includes(key(v.downstream)))fail('GROUP_DOWNSTREAM');
    return {contact:v.contact,definition:def,upstream:ends.find(k=>k!==key(v.downstream)),status:contacts[key(v.contact)],current:row.quantities.current.evidence,rating:row.quantities.current.verdict,behavior}
   });
-  const b=poles[0].behavior,from=get(result.modes,key(path)),a=new Set(get(b.modes,from).closedContacts||[]),z=new Set(get(b.modes,req.openMode).closedContacts||[]);
+  const b=poles[0].behavior,from=get(result.modes,key(path)),a=new Set(Object.keys(get(b.modes,from).closedContacts||{})),z=new Set(Object.keys(get(b.modes,req.openMode).closedContacts||{}));
   const opens=sorted([...a].filter(k=>!z.has(k))),closes=[...z].filter(k=>!a.has(k)),requested=sorted(req.poles.map(v=>v.contact.at(-1)));
   const transition=Object.values(b.transitions||{}).some(t=>t.from===from&&t.to===req.openMode);
   const groupMode=poles.every(v=>v.status==='CLOSED')&&key(opens)===key(requested)&&!closes.length&&transition?'PASS':'UNKNOWN';
@@ -114,7 +115,7 @@ function evaluateSeriesFaultImpl(p,scenario,req,model,source,choices,admittedRow
    const z=coords(mode,row.impedance,true),len=row.impedanceKind==='perM'?rational(row.lengthM):rat(1n);
    if(len!==null&&cmp(len,zero)<0n)fail('FAULT_LENGTH');
    impedances.push(z.map((x,i)=>serial(mode==='DC'&&i===1?zero:x===null||len===null?null:mul(x,len))));
-   if(boxes){const bounds=row.impedanceApplicability===true?get(model.impedances,key(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
+   if(boxes){const bounds=row.impedanceApplicability===true?get(model.impedances,addressKey(row.definition)).value:unknownBox(mode);const zbox=serializeBox(scaleBox(mode,box(mode,bounds,true),len));boxes.push(zbox);pathBoxes[groups[0].includes(row)?0:1].push(zbox)}
   }
   const square=topology==='PASS'&&!ranges?seriesSquare(mode,source.openCircuitV,impedances):null;
   const evidence=ranges?(topology==='PASS'?seriesRange(mode,ranges.openCircuitV,boxes):{basis:mode==='DC'?'DC_ABS':'AC_RMS',minSquare:null,maxSquare:null,definedThroughout:false}):{basis:mode==='DC'?'DC_ABS':'AC_RMS',kind:'exact',square};
@@ -129,9 +130,9 @@ function phaseBoundary(p,ref){
  shape(ref,['node','boundary']);address(ref.node);
  let t=get(p.moduleTypes,get(p.nodes,ref.node[0]).type);
  for(const k of ref.node.slice(1))t=get(p.moduleTypes,get(t.parts,k).type);
- const g=get(t.powerBoundaries,ref.boundary);
- if(!Array.isArray(g.phaseOrder)||g.phaseOrder.length!==3||!Array.isArray(g.terminals)||g.terminals.length!==4||new Set(g.terminals).size!==4||new Set(g.phaseOrder).size!==3||g.phaseOrder.some(k=>!g.terminals.includes(k)))fail('FAULT_PHASE_BOUNDARY');
- return Object.fromEntries([...g.phaseOrder,g.terminals.find(k=>!g.phaseOrder.includes(k))].map((k,i)=>{get(t.terminals,k);return [roles[i],[...ref.node,k]]}))
+ const g=get(t.powerBoundaries,ref.boundary),ts=Object.keys(g.terminals);
+ if(!Array.isArray(g.phaseOrder)||g.phaseOrder.length!==3||ts.length!==4||new Set(g.phaseOrder).size!==3||g.phaseOrder.some(k=>!Object.hasOwn(g.terminals,k)))fail('FAULT_PHASE_BOUNDARY');
+ return Object.fromEntries([...g.phaseOrder,ts.find(k=>!g.phaseOrder.includes(k))].map((k,i)=>{get(t.terminals,k);return [roles[i],[...ref.node,k]]}))
 }
 function phaseVoltage(pair,amplitude){
  shape(amplitude,['min','max']);const lo=rational(amplitude.min),hi=rational(amplitude.max);
@@ -280,9 +281,9 @@ function validateGroupProtection(p,profile,m){
   }
  }
  for(const [id,row] of dict(m.thermal)){
-  shape(row,['definition','source','k','maxDurationS','when']);validateSource(row.source);
-  if(address(row.definition)!==id||row.definition.length!==2||row.definition[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
-  get(p.conductorTypes,row.definition[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
+  shape(row,['source','k','maxDurationS','when']);validateSource(row.source);
+  const def=addressSegments(id);if(def.length!==2||def[0]!=='conductorTypes')fail('THERMAL_DEFINITION');
+  get(p.conductorTypes,def[1]);number(row.k,true);const duration=number(row.maxDurationS,true);
   if(duration!==null&&cmp(duration,rat(5n))>0n)fail('ADIABATIC_DURATION');
   guaranteeWhen(row.when,true)
  }
@@ -323,7 +324,7 @@ function applyGroupProtection(p,scenario,req,evaluation,m,choices,admittedRows){
     if(f.contacts.some(k=>key(k)===key(a)))continue;
     let limit=null,verdict='UNKNOWN';
     const row=Object.hasOwn(result.checks,key(a))?result.checks[key(a)]:null;
-    const def=row?.definition,th=def&&Object.hasOwn(m.thermal,key(def))?m.thermal[key(def)]:null;
+    const def=row?.definition,th=def&&Object.hasOwn(m.thermal,addressKey(def))?m.thermal[addressKey(def)]:null;
     // R8 admits only individually defined external wires, not cable assemblies
     // or other conductive device sections with no short-circuit witness.
     const thermalSourceStatus=th?parameterSourceStatus(p,'thermal',profile,def,th,admittedRows):'MISSING';
@@ -363,39 +364,8 @@ function replacementSkeleton(t){
  return q
 }
 function assertDeviceReplacement(p,type,skeleton){
- if(!isDeepStrictEqual(skeleton,replacementSkeleton(get(p.moduleTypes,type))))fail('DEVICE_REPLACEMENT_INTERFACE')
+ if(!equivalent(skeleton,replacementSkeleton(get(p.moduleTypes,type))))fail('DEVICE_REPLACEMENT_INTERFACE')
 }
-function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new Map(),admittedRows=new Map(),protection=null){
- db.assertJson(p);db.assertJson(candidates);
- const entries=dict(candidates).sort(([a],[b])=>a<b?-1:a>b?1:0);
- if(!entries.length||entries.length>64)fail('DEVICE_ALTERNATIVE_COUNT');
- // Validate the original carrier before any detached replacement.
- const baseline=evaluateFaultCases(p,scenario,req,model,choices,admittedRows);
- const path=req.group.poles[0].contact.slice(1,-1);
- if(path.length!==1)fail('DEVICE_REPLACEMENT_OCCURRENCE');
- const node=path[0],original=get(p.nodes,node).type,old=get(p.moduleTypes,original),skeleton=replacementSkeleton(old);
- const alternatives=[];
- for(const [id,c] of entries){
-  shape(c,['type']);
-  assertDeviceReplacement(p,c.type,skeleton);
-  const q=clone(p);q.nodes[node].type=c.type;
-  // Do not copy impedance rows or use a cached electrical report.
-  const evaluation=c.type===original?baseline:evaluateFaultCases(q,scenario,req,model,choices,admittedRows);
-  const protectedResult=protection===null?null:applyGroupProtection(q,scenario,req,evaluation,protection,choices,admittedRows);
-  const byMode=new Map((protectedResult?.worlds||[]).map(w=>[key(Object.entries(w.modes).sort()),w]));
-  const worlds=evaluation.worlds.map(w=>{
-   const pr=byMode.get(key(Object.entries(w.modes).sort()));
-   const checks={faults:w.conditionalVerdict,attachments:w.group.attachmentVerdict,ratings:w.group.physicalRatingVerdict,...(pr?{protection:pr.conditionalVerdict}:{})};
-   const conditionalVerdict=limitConjunction(Object.values(checks));
-   return {...w,checks,...(pr?{protection:pr}:{}),conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}
-  });
-  const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
-  alternatives.push([id,{type:c.type,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}])
- }
- return {node:path,originalType:original,baseline,alternatives:Object.fromEntries(alternatives),selected:null,applied:false,verdict:alternatives.every(([,v])=>v.verdict==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-leaf-device-replacements-'+get(p.profiles,baseline.profile).currentKind.toLowerCase()}
-}
-// Joint, finite DC/AC1/AC3 alternatives over an identical set of individual wires.
-// Normal-mode impedance observations are independent of the fault model.
 function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,candidates,choices=new Map(),admittedRows=new Map()){
  db.assertJson(p);db.assertJson(normal);db.assertJson(candidates);
  const mode=get(p.profiles,get(p.scenarios,scenario).profile).currentKind,activeRoles=mode==='AC3'?['A','B','C']:['A'];
@@ -459,4 +429,37 @@ function evaluateJointAlternatives(p,scenario,req,faultModel,protection,normal,c
  if(alternatives.some(([,v])=>v.conditionalVerdict!=='FAIL'&&!admitted(v.nominalSourceStatus)))conditionalSelection.minimality='UNKNOWN';
  return {profile,node:path,targets,alternatives:Object.fromEntries(alternatives),conditionalSelection,selected:null,applied:false,verdict:conditionalSelection.verdict==='FAIL'?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-'+mode.toLowerCase()+'-uniform-joint-replacements'}
 }
-module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases};
+module.exports={evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseBoundary,phaseVoltage,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases};
+// NATIVE_RESEARCH_ONLY
+function evaluateDeviceAlternatives(p,scenario,req,model,candidates,choices=new Map(),admittedRows=new Map(),protection=null){
+ db.assertJson(p);db.assertJson(candidates);
+ const entries=dict(candidates).sort(([a],[b])=>a<b?-1:a>b?1:0);
+ if(!entries.length||entries.length>64)fail('DEVICE_ALTERNATIVE_COUNT');
+ // Validate the original carrier before any detached replacement.
+ const baseline=evaluateFaultCases(p,scenario,req,model,choices,admittedRows);
+ const path=req.group.poles[0].contact.slice(1,-1);
+ if(path.length!==1)fail('DEVICE_REPLACEMENT_OCCURRENCE');
+ const node=path[0],original=get(p.nodes,node).type,old=get(p.moduleTypes,original),skeleton=replacementSkeleton(old);
+ const alternatives=[];
+ for(const [id,c] of entries){
+  shape(c,['type']);
+  assertDeviceReplacement(p,c.type,skeleton);
+  const q=clone(p);q.nodes[node].type=c.type;
+  // Do not copy impedance rows or use a cached electrical report.
+  const evaluation=c.type===original?baseline:evaluateFaultCases(q,scenario,req,model,choices,admittedRows);
+  const protectedResult=protection===null?null:applyGroupProtection(q,scenario,req,evaluation,protection,choices,admittedRows);
+  const byMode=new Map((protectedResult?.worlds||[]).map(w=>[key(Object.entries(w.modes).sort()),w]));
+  const worlds=evaluation.worlds.map(w=>{
+   const pr=byMode.get(key(Object.entries(w.modes).sort()));
+   const checks={faults:w.conditionalVerdict,attachments:w.group.attachmentVerdict,ratings:w.group.physicalRatingVerdict,...(pr?{protection:pr.conditionalVerdict}:{})};
+   const conditionalVerdict=limitConjunction(Object.values(checks));
+   return {...w,checks,...(pr?{protection:pr}:{}),conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}
+  });
+  const vs=worlds.map(w=>w.conditionalVerdict),conditionalVerdict=vs.every(v=>v==='FAIL')?'FAIL':vs.every(v=>v==='PASS')?'PASS':'UNKNOWN';
+  alternatives.push([id,{type:c.type,worlds,conditionalVerdict,verdict:conditionalVerdict==='FAIL'?'FAIL':'UNKNOWN'}])
+ }
+ return {node:path,originalType:original,baseline,alternatives:Object.fromEntries(alternatives),selected:null,applied:false,verdict:alternatives.every(([,v])=>v.verdict==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-leaf-device-replacements-'+get(p.profiles,baseline.profile).currentKind.toLowerCase()}
+}
+// Joint, finite DC/AC1/AC3 alternatives over an identical set of individual wires.
+// Normal-mode impedance observations are independent of the fault model.
+Object.assign(module.exports,{evaluateDeviceAlternatives});

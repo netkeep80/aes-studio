@@ -8,7 +8,7 @@ function setup(){
  ph.places.R2={kind:'room',parent:'B',originUm:[6000000,500000,0],sizeUm:[3000000,3000000,3000000]};
  ph.places.DB3={kind:'board',parent:'R2',originUm:[100000,100000,1000000],sizeUm:[400000,300000,200000]};
  for(const [id,place,originUm] of [['T1','DB',[100000,50000,20000]],['T2','DB2',[100000,50000,20000]],['T3','DB3',[100000,50000,20000]],['O','R',[500000,140000,1010000]]]){
-  p.nodes[id]={type:'Pin'};ph.placements[id]={node:[id],place,originUm}
+  p.nodes[id]={type:'Pin'};ph.placements[gate.addressKey([id])]={place,originUm}
  }
  for(const [id,ends] of [['WR',[['T1','p'],['T2','p']]],['WB',[['T1','n'],['T3','p']]]]){
   p.conductors[id]={type:'Cu4',ends,lengthM:12};p.connections[id]={ends:clone(ends)}
@@ -31,7 +31,7 @@ function setup(){
  const b=gate.commonRouteCandidate(a,'B','WB','wire',bauto);expected.physical.conductorRoutes.WB={frame:'B',pointsMm:bauto};eq(b,expected);
  const local=clone(p);delete local.physical.places.R.originUm;eq(gate.autoCommonRoute(local,'R','WR','wire',null),auto);
  assert.throws(()=>gate.autoCommonRoute(local,'B','WB','wire',null),/ROUTE_COORDINATES_UNKNOWN/);
- const nonmm=clone(p);nonmm.physical.placements.T1.originUm[0]+=1;assert.throws(()=>gate.autoCommonRoute(nonmm,'R','WR','wire',null),/ROUTE_MM_EXACT/);
+ const nonmm=clone(p);nonmm.physical.placements['/T1'].originUm[0]+=1;assert.throws(()=>gate.autoCommonRoute(nonmm,'R','WR','wire',null),/ROUTE_MM_EXACT/);
  for(const args of [['R','WB','wire',direct],['R2','WR','wire',direct],['DB','WR','wire',direct],['R','WP1','wire',direct],['R','WR','wire',[[200,150,1020],[900,151,1020]]],['R','WR','wire',[[200,150,1020],[900,150,1020],[5001,150,1020]]]])assert.throws(()=>gate.commonRouteCandidate(p,...args));
  assert.throws(()=>gate.autoCommonRoute(a,'B','WR','wire',null),/ROUTE_OTHER_FRAME/);
  const foreign=clone(p);
@@ -73,5 +73,20 @@ function setup(){
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
  eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);eq(p,original);
  console.log('S6C4EC3-04 cancel, stale, no-op, isolation and history PASS');
+ const newKey='Cable/~new',assignments={p:{ends:[['T1','p'],['T2','p']]},n:{ends:[['T1','n'],null]}};
+ const path=gate.newCablePath(p,'R',shell),newCable=gate.cableEditCandidate(p,'R','create',newKey,'DC2',null,assignments,path),newExpected=clone(p);
+ newExpected.cables[newKey]={type:'DC2',lengthM:null,assignments};newExpected.physical.cableRoutes[newKey]={frame:'R',pointsMm:path};eq(newCable,newExpected);eq(p,original);
+ assert.throws(()=>gate.cableEditCandidate(p,'R','create',newKey,'DC2',null,{p:{ends:[['T1','p'],['T3','p']]}},path),/ROUTE_TERMINAL_PLACE/);
+ assert.throws(()=>gate.cableEditCandidate(p,'R','create',newKey,'DC2',null,{p:{ends:[null,null]}},path),/CORE_ASSIGNMENT/);
+ assert.throws(()=>gate.cableEditCandidate(p,'R','create','C0','DC2',null,{},path),/CABLE_ID/);
+ const vv=await gate.readView(api),ss=db.snapshot(store);cancel=true;
+ await assert.rejects(gate.changeCable(api,vv,'P1','R','create',newKey,'DC2',null,assignments,path),/CANCEL/);eq(db.snapshot(store),ss);cancel=false;
+ await gate.changeCable(api,vv,'P1','R','create',newKey,'DC2',null,assignments,path);
+ eq(db.readState(store,head).projects.P1,gate.cableEditCandidate(b,'R','create',newKey,'DC2',null,assignments,path));eq(db.readState(store,head).projects.Peer,p);
+ console.log('UI-R2 new common cable shell and independent core assignments, atomic cancellation and exact scope PASS');
+ const changedCore=gate.cableEditCandidate(newCable,'R','edit',newKey,'DC2',null,{n:{ends:[null,['T2','n']]}},null);
+ eq(changedCore.cables[newKey].assignments,{n:{ends:[null,['T2','n']]}});eq(changedCore.physical,newCable.physical);eq(changedCore.connections,newCable.connections);
+ assert.throws(()=>gate.cableEditCandidate(newCable,'B','edit',newKey,'DC2',null,{},null),/ROUTE_OTHER_FRAME/);
+ console.log('UI-R2 edit existing core assignments preserves independent shell and intentions PASS');
  console.log('S6-C4e-C3 native common route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

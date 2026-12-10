@@ -25,9 +25,9 @@ function profile(m){
  if(Object.keys(m.b.inputs).length||Object.keys(m.b.contacts||{}).length)fail('TIME_AUTONOMOUS_PROFILE');
  for(const k of Object.keys(m.env))if(k!=='t'&&!own(m.params,k)&&!own(m.states,k))fail('TIME_AUTONOMOUS_PROFILE');
  for(const [,mode] of dict(m.b.modes)){
-  if(mode.constraints.length)fail('TIME_CONSTRAINT_PROFILE');
+  if(Object.keys(mode.constraints).length)fail('TIME_CONSTRAINT_PROFILE');
   const seen=new Set();
-  for(const e of mode.equations){
+  for(const e of Object.values(mode.equations)){
    if(e[0]!=='eq'||e[1][0]!=='d'||!own(m.states,e[1][1])||seen.has(e[1][1]))fail('TIME_DERIVATIVE_PROFILE');
    seen.add(e[1][1]);constant(e[2],m)
   }
@@ -73,7 +73,7 @@ function trace(m,initial,t,end,maxEvents=64){
   }
   if(cmp(t,end)===0n)return finish('DONE');
   if(Object.values(s.x).some(v=>v===null))return finish('UNKNOWN');
-  const mode=get(m.b.modes,s.q),rates=Object.fromEntries(mode.equations.map(eq=>[eq[1][1],evalExpr(eq[2],params)]));
+  const mode=get(m.b.modes,s.q),rates=Object.fromEntries(Object.values(mode.equations).map(eq=>[eq[1][1],evalExpr(eq[2],params)]));
   if(Object.values(rates).some(v=>v===null))return finish('UNKNOWN');
   let delta=sub(end,t);
   for(const c of candidates){const h=firstHit(c.tr.guard[0],c.d,slope(c.tr.guard,rates));if(h!==null&&cmp(h,delta)<0n)delta=h}
@@ -93,7 +93,7 @@ module.exports={run,trace};
 if(require.main===module)(async()=>{
  const p=db.parseJson(key(F));
  test('D01 continuous flow and reset',()=>{const r=runA(p);assert.equal(r.status,'DONE');assert.deepEqual(r.events.map(e=>e.time),[R(5),R(10),R(15)]);assert.deepEqual(r.events.map(e=>e.transition),['hot','cold','hot']);assert.deepEqual(r.events[0].before.x,{T:R(80),Tprevious:R(55),Tsample:R(60)});assert.deepEqual(r.events[0].after.x,{T:R(80),Tprevious:R(60),Tsample:R(80)});assert.equal(r.state.q,'cool');assert.deepEqual(r.state.x.T,R(80));assert.deepEqual(r.state.x.Tprevious,R(80));assert.deepEqual(runA(p,12).state.x.T,R(74))});
- test('D02 exact non-dyadic event',()=>{const x=mut(x=>behavior(x).modes.heat.equations[0][2][1][1]=3),r=runA(x,4);assert.deepEqual(r.events[0].time,R(10,3));assert.deepEqual(r.events[0].before.x.T,R(80));assert.deepEqual(r.state.x.T,R(236,3));assert.equal(r.status,'DONE')});
+ test('D02 exact non-dyadic event',()=>{const x=mut(x=>behavior(x).modes.heat.equations.T[2][1][1]=3),r=runA(x,4);assert.deepEqual(r.events[0].time,R(10,3));assert.deepEqual(r.events[0].before.x.T,R(80));assert.deepEqual(r.state.x.T,R(236,3));assert.equal(r.status,'DONE')});
  test('D03 start/end and time guard',()=>{const x=mut(x=>x.initial.A.parts.K.state.x.T=80);assert.deepEqual(runA(x,0).events[0].time,R(0));assert.equal(runA(x,0).state.q,'cool');assert.equal(runA(p,5).state.q,'cool');assert.equal(runA(p,4).state.q,'heat');
   const y=mut(x=>behavior(x).transitions.hot.guard=['eq',['ref','t'],['num',3,'s']]);assert.deepEqual(runA(y,4,2).events[0].time,R(3));assert.deepEqual(runA(y,4,2).events[0].before.x.T,R(72));assert.equal(runA(y,4,4).events.length,0);
   const z=mut(x=>behavior(x).transitions.hot.guard=['le',['ref','hotThreshold'],['ref','T']]);assert.deepEqual(runA(z,5).events[0].time,R(5))
@@ -101,17 +101,17 @@ if(require.main===module)(async()=>{
  test('D04 ambiguity and unknown',()=>{const x=mut(x=>behavior(x).transitions.other={from:'heat',to:'heat',guard:['ge',['ref','T'],['ref','hotThreshold']]});const r=runA(x,10);assert.equal(r.status,'AMBIGUOUS');assert.deepEqual(r.time,R(5));assert.equal(r.state.q,'heat');assert.equal(r.events.length,0);const rev=mut(x=>{behavior(x).transitions={other:clone(behavior(F).transitions.hot),...behavior(x).transitions};behavior(x).transitions.other.to='heat'});assert.deepEqual(runA(rev,10),r);
   const y=mut(x=>x.initial.A.parts.K.parameters={hotThreshold:null});assert.equal(runA(y).status,'UNKNOWN');assert.deepEqual(runA(y).time,R(0));
   const z=mut(x=>{behavior(x).parameters.unknown={unit:'degC',value:1};x.initial.A.parts.K.parameters={unknown:null};behavior(x).transitions.hot.reset.Tsample=['ref','unknown']});const u=runA(z);assert.equal(u.status,'UNKNOWN');assert.deepEqual(u.time,R(5));assert.equal(u.state.q,'heat');assert.equal(u.events.length,0);assert.deepEqual(u.state.x.Tsample,R(60));
-  const v=mut(x=>{behavior(x).parameters.speed={unit:'1',value:2};x.initial.A.parts.K.parameters={speed:null};behavior(x).modes.heat.equations[0][2]=['mul',['ref','speed'],['div',['num',1,'K'],['num',1,'s']]]});assert.equal(runA(v).status,'UNKNOWN');assert.deepEqual(runA(v).time,R(0))
+  const v=mut(x=>{behavior(x).parameters.speed={unit:'1',value:2};x.initial.A.parts.K.parameters={speed:null};behavior(x).modes.heat.equations.T[2]=['mul',['ref','speed'],['div',['num',1,'K'],['num',1,'s']]]});assert.equal(runA(v).status,'UNKNOWN');assert.deepEqual(runA(v).time,R(0))
  });
  test('D05 zero-time cycle and event budget',()=>{const x=mut(x=>{delete behavior(x).transitions.hot.reset;behavior(x).transitions.cold.guard=['ge',['ref','T'],['ref','hotThreshold']]});const r=runA(x);assert.equal(r.status,'ZERO_CYCLE');assert.deepEqual(r.time,R(5));assert.equal(r.events.length,2);assert.equal(r.state.q,'heat');assert.deepEqual(r.events.map(e=>e.time),[R(5),R(5)]);
   const b=runA(p,20,0,1);assert.equal(b.status,'EVENT_LIMIT');assert.deepEqual(b.time,R(10));assert.equal(b.events.length,1);assert.equal(b.state.q,'cool');assert.equal(runA(p,7,0,1).status,'DONE')
  });
  test('D06 admission of temporal subprofile',()=>{const rejected=(fn,re)=>bad(()=>runA(mut(fn)),re);
   rejected(x=>behavior(x).transitions.hot.guard[0]='gt',/TIME_GUARD_PROFILE/);
-  rejected(x=>behavior(x).modes.heat.equations.pop(),/TIME_DERIVATIVE_PROFILE/);
-  rejected(x=>behavior(x).modes.heat.equations.push(clone(behavior(x).modes.heat.equations[0])),/TIME_DERIVATIVE_PROFILE/);
-  rejected(x=>behavior(x).modes.heat.equations[0][2]=['div',['sub',['ref','T'],['num',0,'degC']],['num',1,'s']],/TIME_RATE_PROFILE/);
-  rejected(x=>behavior(x).modes.cool.constraints=[['ge',['ref','T'],['num',0,'degC']]],/TIME_CONSTRAINT_PROFILE/);
+  rejected(x=>delete behavior(x).modes.heat.equations.Tprevious,/TIME_DERIVATIVE_PROFILE/);
+  rejected(x=>behavior(x).modes.heat.equations.duplicate=clone(behavior(x).modes.heat.equations.T),/TIME_DERIVATIVE_PROFILE/);
+  rejected(x=>behavior(x).modes.heat.equations.T[2]=['div',['sub',['ref','T'],['num',0,'degC']],['num',1,'s']],/TIME_RATE_PROFILE/);
+  rejected(x=>behavior(x).modes.cool.constraints={minimumT:['ge',['ref','T'],['num',0,'degC']]},/TIME_CONSTRAINT_PROFILE/);
   rejected(x=>behavior(x).inputs.cmd={unit:'1'},/TIME_AUTONOMOUS_PROFILE/);bad(()=>runA(p,0,1),/TIME_WINDOW/)
  });
  test('D07 shared time, isolation and continuation',()=>{const before=key(p),a=run(p,A,0,15),b=run(p,B,0,15);assert.deepEqual(b.events[0].time,R(7,2));assert.deepEqual(b.events[0].after.x.T,R(82));assert.deepEqual(a.events[0].time,R(5));assert.equal(key(p),before);const x=mut(x=>x.initial.B.parts.K.parameters.hotThreshold=85);assert.deepEqual(run(x,B,0,5).events[0].time,R(5));assert.deepEqual(run(x,A,0,5).events[0].after.x.T,R(80));assert.deepEqual(run(x,B,0,5).events[0].after.x.T,R(85));

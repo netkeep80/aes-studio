@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: netkeep80/repo-guard
-          ref: b5510bd75bd99ee630f18fda863df349196358aa
+          ref: e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb
           path: toolchain
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -31,8 +31,8 @@ jobs:
         working-directory: toolchain
         run: |
           set -eu
-          test "$(git rev-parse HEAD)" = 'b5510bd75bd99ee630f18fda863df349196358aa'
-          test "$(git rev-parse HEAD^{tree})" = '286c71ecad5ab538c832a76f81f2477b0ce6a289'
+          test "$(git rev-parse HEAD)" = 'e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb'
+          test "$(git rev-parse HEAD^{tree})" = 'ed444e1756503363ba1d14db0c8d471afdf49434'
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Exact causal check
         working-directory: subject
@@ -42,6 +42,7 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$RG_HEAD"
+          test "$(git rev-parse HEAD:.agents/skills/repo-guard-requirements)" = "$(git -C "$GITHUB_WORKSPACE/toolchain" rev-parse HEAD:.agents/skills/repo-guard-requirements)"
           git rev-parse "$RG_BASE^{tree}" "$RG_HEAD^{tree}"
           node "$GITHUB_WORKSPACE/toolchain/dist/repo-guard.mjs" --repo-root "$PWD" check --base "$RG_BASE" --head "$RG_HEAD" --format json > "$RUNNER_TEMP/rg.json" || status=$?
           cat "$RUNNER_TEMP/rg.json"

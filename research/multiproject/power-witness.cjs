@@ -2,20 +2,15 @@
 // Exact power evidence. Inputs are finite JSON numbers or null, not stored results.
 const {binary,rat,zero,add,sub,mul,cmp,serial,rational}=require('./hybrid-arithmetic.cjs');
 const fail=code=>{throw Error(code)};
-const val=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('NUMBER');
 const z=x=>x!==null&&cmp(x,zero)===0n;
 const product=(a,b)=>z(a)||z(b)?zero:a===null||b===null?null:mul(a,b);
 const plus=(a,b)=>a===null||b===null?null:add(a,b);
 const minus=(a,b)=>a===null||b===null?null:sub(a,b);
 const square=x=>product(x,x);
 const scale=(n,x)=>product(rat(BigInt(n)),x);
-const pair=x=>Array.isArray(x)&&x.length===2&&Object.hasOwn(x,0)&&Object.hasOwn(x,1)?x.map(val):fail('PHASOR');
 const phases=m=>m==='AC1'?1:m==='AC3'?3:fail('AC_PROFILE');
-const sign=x=>x===null?null:cmp(x,zero)>0n?1:cmp(x,zero)<0n?-1:0;
-const rms=x=>{const a=val(x);if(a!==null&&cmp(a,zero)<0n)fail('RMS');return a};
 const report=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,serial(v)]));
 function dcExact(u,i){return report({activeW:product(u,i)})}
-function dc(u,i){return dcExact(val(u),val(i))}
 function phasorExact(mode,[a,b],[c,d]){
  const k=phases(mode);
  const p=scale(k,plus(product(a,c),product(b,d)));
@@ -24,6 +19,13 @@ function phasorExact(mode,[a,b],[c,d]){
  return report({activeW:p,reactiveVar:q,apparentVA2:scale(k*k,product(u2,i2)),
   voltageRmsV2:scale(k,u2),currentRmsA2:i2});
 }
+module.exports={dcExact,phasorExact};
+// NATIVE_RESEARCH_ONLY
+const val=x=>x===null?null:typeof x==='number'&&Number.isFinite(x)?binary(x):fail('NUMBER');
+const pair=x=>Array.isArray(x)&&x.length===2&&Object.hasOwn(x,0)&&Object.hasOwn(x,1)?x.map(val):fail('PHASOR');
+const sign=x=>x===null?null:cmp(x,zero)>0n?1:cmp(x,zero)<0n?-1:0;
+const rms=x=>{const a=val(x);if(a!==null&&cmp(a,zero)<0n)fail('RMS');return a};
+function dc(u,i){return dcExact(val(u),val(i))}
 function phasor(mode,u,i){return phasorExact(mode,pair(u),pair(i))}
 function magnitudes(mode,u,i,f){
  const k=phases(mode),v=rms(u),a=rms(i),pf=val(f),one=rat(1n);
@@ -53,4 +55,4 @@ function comparePowerEvidence(mode,u,i,uRms,iRms,pf){
  const values=Object.values(checks);
  return {checks,verdict:values.includes('FAIL')?'FAIL':values.every(x=>x==='PASS')?'PASS':'UNKNOWN'}
 }
-module.exports={dc,phasor,magnitudes,dcExact,phasorExact,comparePowerEvidence};
+Object.assign(module.exports,{dc,phasor,magnitudes,comparePowerEvidence});

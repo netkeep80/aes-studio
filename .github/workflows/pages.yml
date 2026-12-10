@@ -62,18 +62,20 @@ jobs:
           node designer/studio5-marking-test.cjs platform
           node designer/studio5-global-network-test.cjs platform
           node designer/studio5-detail-network-test.cjs platform
+          node designer/studio5-network-layout-test.cjs platform
           echo "PASS single deterministic /5 publication"
       - name: Native browser and offline regressions
         run: |
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py dist/index.html "$(python3 designer/build.py --version)"
+          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py dist/index.html "$(python3 designer/build.py --version)"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py dist/index.html
@@ -87,6 +89,17 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py dist/index.html
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py dist/index.html
+
+      - name: Candidate HTML and actual browser screenshots
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aes-studio-candidate-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            dist/index.html
+            ${{ runner.temp }}/aes-ui/*.png
+          if-no-files-found: error
+          retention-days: 7
 
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b

@@ -8,12 +8,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -81,8 +81,8 @@
         },
         "modes": {
           "charge": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -121,7 +121,7 @@
                   ]
                 ]
               ],
-              [
+              "powerBalance": [
                 "eq",
                 [
                   "mul",
@@ -153,9 +153,9 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": [
-              [
+            },
+            "constraints": {
+              "Uin": [
                 "gt",
                 [
                   "ref",
@@ -167,7 +167,7 @@
                   "V"
                 ]
               ],
-              [
+              "Uout": [
                 "gt",
                 [
                   "ref",
@@ -179,11 +179,11 @@
                   "V"
                 ]
               ]
-            ]
+            }
           },
           "protect": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -222,7 +222,7 @@
                   ]
                 ]
               ],
-              [
+              "Iout": [
                 "eq",
                 [
                   "ref",
@@ -234,8 +234,8 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": []
+            },
+            "constraints": {}
           }
         },
         "transitions": {

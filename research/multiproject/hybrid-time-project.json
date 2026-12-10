@@ -40,8 +40,8 @@
         "inputs": {},
         "modes": {
           "heat": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -61,7 +61,7 @@
                   ]
                 ]
               ],
-              [
+              "Tsample": [
                 "eq",
                 [
                   "d",
@@ -81,7 +81,7 @@
                   ]
                 ]
               ],
-              [
+              "Tprevious": [
                 "eq",
                 [
                   "d",
@@ -101,12 +101,12 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": []
+            },
+            "constraints": {}
           },
           "cool": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -126,7 +126,7 @@
                   ]
                 ]
               ],
-              [
+              "Tsample": [
                 "eq",
                 [
                   "d",
@@ -146,7 +146,7 @@
                   ]
                 ]
               ],
-              [
+              "Tprevious": [
                 "eq",
                 [
                   "d",
@@ -166,8 +166,8 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": []
+            },
+            "constraints": {}
           }
         },
         "transitions": {

@@ -1,32 +1,21 @@
 'use strict';
 // Exact finite multi-terminal boundaries and declared mode laws; not a solver.
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
-const {dcExact,phasorExact}=require('./power-witness.cjs');
-const key=JSON.stringify,sort=xs=>[...xs].sort(),bag=x=>x===undefined?{}:x;
-const z=x=>x!==null&&cmp(x,zero)===0n;
-const plus=(a,b)=>a===null||b===null?null:add(a,b),minus=(a,b)=>a===null||b===null?null:sub(a,b);
-const product=(a,b)=>z(a)||z(b)?zero:a===null||b===null?null:mul(a,b),scale=(x,n,d=1)=>product(x,rat(BigInt(n),BigInt(d)));
-const opposite=x=>x===null?null:neg(x),sum=xs=>xs.reduce(plus,zero),square=x=>product(x,x);
-const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
-const eq=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
-const pairEq=(a,b)=>combine(a.map((x,i)=>eq(x,b[i])));
-const serialize=x=>x.map(serial),prefix=(path,a)=>a.length>path.length&&path.every((k,i)=>a[i]===k);
+const {memberKeys}=require('./identity.cjs');
+const bag=x=>x===undefined?{}:x;
 const leaf=t=>!['parts','fixed','bindings','wires','internalCables'].some(k=>Object.keys(t[k]||{}).length)&&!Object.keys(t.behavior?.contacts||{}).length;
-function validateGroups(p,q){
+function validateGroups(p){
  for(const [id,t] of dict(p.moduleTypes)){
-  const dst=get(q.moduleTypes,id);delete dst.powerBoundaries;
   for(const [k,d] of dict(bag(t.quantities)))if(own(d,'acCoordinate')){
    if(!['real','imag','a','b'].includes(d.acCoordinate)||!(d.unit==='V'&&own(d,'across')||d.unit==='A'&&own(d,'through')))fail('AC_COORDINATE');
-   delete dst.quantities[k].acCoordinate
   }
   if(!own(t,'powerBoundaries'))continue;
   if(!leaf(t))fail('POWER_BOUNDARY_OWNER');
   const used=new Set();
   for(const [,g] of dict(t.powerBoundaries)){
    shape(g,['terminals'],['phaseOrder']);
-   const ts=g.terminals;
-   if(!Array.isArray(ts)||ts.length<2||new Set(ts).size!==ts.length)fail('POWER_BOUNDARY_TERMINALS');
+   const ts=memberKeys(g.terminals,'POWER_BOUNDARY_TERMINALS');
+   if(ts.length<2)fail('POWER_BOUNDARY_TERMINALS');
    for(const k of ts){get(t.terminals,k);if(used.has(k))fail('POWER_BOUNDARY_OVERLAP');used.add(k)}
    if(own(g,'phaseOrder')){
     const a=g.phaseOrder;
@@ -36,6 +25,18 @@ function validateGroups(p,q){
   if(used.size!==Object.keys(t.terminals).length||!used.size)fail('POWER_BOUNDARY_COVERAGE')
  }
 }
+module.exports={validateGroups};
+const {rat,binary,zero,neg,add,sub,mul,cmp,serial,rational,relation}=require('./hybrid-arithmetic.cjs');
+const {dcExact,phasorExact}=require('./power-witness.cjs');
+const key=JSON.stringify,sort=xs=>[...xs].sort();
+const z=x=>x!==null&&cmp(x,zero)===0n;
+const plus=(a,b)=>a===null||b===null?null:add(a,b),minus=(a,b)=>a===null||b===null?null:sub(a,b);
+const product=(a,b)=>z(a)||z(b)?zero:a===null||b===null?null:mul(a,b),scale=(x,n,d=1)=>product(x,rat(BigInt(n),BigInt(d)));
+const opposite=x=>x===null?null:neg(x),sum=xs=>xs.reduce(plus,zero),square=x=>product(x,x);
+const combine=xs=>xs.includes('FAIL')?'FAIL':xs.length&&xs.every(x=>x==='PASS')?'PASS':'UNKNOWN';
+const eq=(a,b)=>a===null||b===null?'UNKNOWN':cmp(a,b)===0n?'PASS':'FAIL';
+const pairEq=(a,b)=>combine(a.map((x,i)=>eq(x,b[i])));
+const serialize=x=>x.map(serial),prefix=(path,a)=>a.length>path.length&&path.every((k,i)=>a[i]===k);
 function occurrences(p,fn){
  function walk(path,id,initial){
   const t=get(p.moduleTypes,id);fn(path,t,initial);
@@ -76,7 +77,7 @@ function multiPower(p,e,vs,axes){
   if(!own(t,'powerBoundaries'))return;
   const groups=[];
   for(const id of sort(Object.keys(t.powerBoundaries))){
-   const g=t.powerBoundaries[id],ts=sort(g.terminals),ref=own(g,'phaseOrder')?ts.find(k=>!g.phaseOrder.includes(k)):ts[0];
+   const g=t.powerBoundaries[id],ts=memberKeys(g.terminals,'POWER_BOUNDARY_TERMINALS'),ref=own(g,'phaseOrder')?ts.find(k=>!g.phaseOrder.includes(k)):ts[0];
    const voltage=k=>vs.map(v=>v.get(key([...path,k]),key([...path,ref]))),current=k=>axes.map(v=>opposite(v.inj(key([...path,k]))));
    const balance=combine([0,1].map(i=>eq(sum(ts.map(k=>current(k)[i])),zero)));
    const sym=own(g,'phaseOrder')?(e.mode==='AC3'?symmetry(g,voltage,current):'NOT_APPLICABLE'):'NOT_APPLICABLE';
@@ -121,9 +122,9 @@ function modeLaws(p,e,vs,axes,g,assignment){
    const val=selected(e.mode,d,v);env[k]=val;Object.defineProperty(quantities,k,{value:{unit:d.unit,value:serial(val)},enumerable:true})
   }
   const derivative=x=>Array.isArray(x)&&(x[0]==='d'||x.slice(1).some(derivative));
-  const equations=m.equations.map(x=>({kind:derivative(x)?'differential':'algebraic',verdict:relation(x,env)})),constraints=m.constraints.map(x=>relation(x,env));
-  rows.push([id,{mode:q,quantities,equations,constraints,verdict:combine([...equations.filter(x=>x.kind==='algebraic').map(x=>x.verdict),...constraints])}])
+  const equations=Object.fromEntries(dict(m.equations).map(([id,x])=>[id,{kind:derivative(x)?'differential':'algebraic',verdict:relation(x,env)}])),constraints=Object.fromEntries(dict(m.constraints).map(([id,x])=>[id,relation(x,env)]));
+  rows.push([id,{mode:q,quantities,equations,constraints,verdict:combine([...Object.values(equations).filter(x=>x.kind==='algebraic').map(x=>x.verdict),...Object.values(constraints)])}])
  });
  return Object.fromEntries(rows.sort(([a],[b])=>a<b?-1:a>b?1:0))
 }
-module.exports={validateGroups,multiPower,modeLaws,obliquePower,obliqueNorm,rotate};
+Object.assign(module.exports,{multiPower,modeLaws,obliquePower,obliqueNorm,rotate});

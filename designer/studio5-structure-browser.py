@@ -29,13 +29,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         candidate=page.locator("#tx-candidate").text_content().split(": ",1)[1]
         assert candidate!=previous,(candidate,previous)
-        page.locator("#tx-confirm").click()
+        # Diagnostic only: a real pointer click, no retry/force/evaluate click.
+        page.evaluate("""() => {
+            window.__txTrace={events:[],abort:new AbortController()};
+            const t=window.__txTrace;
+            for(const type of ['pointerdown','pointerup','click','focusin'])
+                document.addEventListener(type,e=>{
+                    const b=document.getElementById('tx-confirm'),r=b?.getBoundingClientRect();
+                    t.events.push({type,target:e.target.id||e.target.tagName,active:document.activeElement?.id,
+                      trusted:e.isTrusted,x:e.clientX??null,y:e.clientY??null,scroll:[scrollX,scrollY],
+                      button:r?[r.x,r.y,r.width,r.height]:null});
+                },{capture:true,signal:t.abort.signal});
+        }""")
         try:
+            page.locator("#tx-confirm").click()
             expect(page.locator("#head")).to_have_value(candidate,timeout=20000)
             expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
             expect(page.locator("#tx-preview")).not_to_be_visible()
         except AssertionError as exc:
-            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible()})) from exc
+            raise AssertionError((str(exc),{"source":previous,"candidate":candidate,"actual":head(),"host_status":page.locator("#status").text_content(),"entry_status":frame.locator("#studio-status").text_content(),"dialogs":dialogs,"page_errors":errors,"preview_visible":page.locator("#tx-preview").is_visible(),"confirm_events":page.evaluate("window.__txTrace.events")})) from exc
+        finally:
+            page.evaluate("window.__txTrace.abort.abort();delete window.__txTrace")
     frame=launch(source)
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
@@ -44,13 +58,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     def project():
         return json.loads(doc.text_content())
     peer=project()
+    frame.locator("#studio-nav-project").click()
     frame.locator("#studio-new-id").fill("Structure")
     frame.locator("#studio-new-name").fill("Конструкция")
     frame.locator("#studio-create").click()
     confirm()
     expect(select).to_have_value("Structure")
     p=project()
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-nav-physical").click()
     frame.locator("#studio-structure summary").click()
     mode=frame.locator("#studio-structure-mode")
     kind=frame.locator("#studio-structure-kind")
@@ -122,7 +137,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-project").select_option("Structure")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-nav-physical").click()
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     assert not errors,errors
     print("S6C4DA-B03 project isolation, offline reopen PASS")

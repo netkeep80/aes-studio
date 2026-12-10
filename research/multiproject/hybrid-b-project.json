@@ -42,12 +42,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -129,8 +129,8 @@
         },
         "modes": {
           "charge": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -169,7 +169,7 @@
                   ]
                 ]
               ],
-              [
+              "powerBalance": [
                 "eq",
                 [
                   "mul",
@@ -201,7 +201,7 @@
                   ]
                 ]
               ],
-              [
+              "Tsample": [
                 "eq",
                 [
                   "d",
@@ -221,7 +221,7 @@
                   ]
                 ]
               ],
-              [
+              "Tprevious": [
                 "eq",
                 [
                   "d",
@@ -241,9 +241,9 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": [
-              [
+            },
+            "constraints": {
+              "Uin": [
                 "gt",
                 [
                   "ref",
@@ -255,7 +255,7 @@
                   "V"
                 ]
               ],
-              [
+              "Uout": [
                 "gt",
                 [
                   "ref",
@@ -267,11 +267,11 @@
                   "V"
                 ]
               ]
-            ]
+            }
           },
           "protect": {
-            "equations": [
-              [
+            "equations": {
+              "T": [
                 "eq",
                 [
                   "d",
@@ -310,7 +310,7 @@
                   ]
                 ]
               ],
-              [
+              "Iout": [
                 "eq",
                 [
                   "ref",
@@ -322,7 +322,7 @@
                   "A"
                 ]
               ],
-              [
+              "Tsample": [
                 "eq",
                 [
                   "d",
@@ -342,7 +342,7 @@
                   ]
                 ]
               ],
-              [
+              "Tprevious": [
                 "eq",
                 [
                   "d",
@@ -362,8 +362,8 @@
                   ]
                 ]
               ]
-            ],
-            "constraints": []
+            },
+            "constraints": {}
           }
         },
         "transitions": {
@@ -422,12 +422,12 @@
     },
     "Relay": {
       "ports": {
-        "left": [
-          "a"
-        ],
-        "right": [
-          "b"
-        ]
+        "left": {
+          "a": true
+        },
+        "right": {
+          "b": true
+        }
       },
       "terminals": {
         "a": {},
@@ -468,8 +468,8 @@
         },
         "modes": {
           "open": {
-            "equations": [
-              [
+            "equations": {
+              "I": [
                 "eq",
                 [
                   "ref",
@@ -481,16 +481,16 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": [],
-            "closedContacts": []
+            },
+            "constraints": {},
+            "closedContacts": {}
           },
           "closed": {
-            "equations": [],
-            "constraints": [],
-            "closedContacts": [
-              "K"
-            ]
+            "equations": {},
+            "constraints": {},
+            "closedContacts": {
+              "K": true
+            }
           }
         },
         "transitions": {

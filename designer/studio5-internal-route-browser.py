@@ -51,7 +51,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     peer=project()
     select.select_option("P1")
     p=project()
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-nav-physical").click()
     scope=frame.locator("#studio-physical-scope")
     owner=frame.locator("#studio-route-owner")
     scope.select_option("owner");owner.select_option('["X","H","L"]')
@@ -74,13 +74,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     manual=[[10,11,10],[10,5,10],[40,5,10],[40,11,10]]
     fill(manual);apply.click();expect(page.locator("#tx-preview")).to_be_visible()
     page.locator("#tx-cancel").click();expect(status).to_contain_text("Отменено");assert head()==before and project()==p
-    apply.click();confirm(before);p["physical"]["internalRoutes"]["XW"]["pointsMm"]=manual
+    apply.click();confirm(before);p["physical"]["internalRoutes"]["/internal/X/H/L/W"]["pointsMm"]=manual
     assert project()==p
     owner.select_option('["Y","H","L"]');wire.select_option("W")
     expect(points).to_have_value("")
     auto.click();before=head();apply.click();confirm(before)
-    target=["internal","Y","H","L","W"];key=json.dumps(target,separators=(",",":"))
-    p["physical"]["internalRoutes"][key]={"target":target,"pointsMm":[[10,11,10],[40,11,10]]}
+    key="/internal/Y/H/L/W"
+    p["physical"]["internalRoutes"][key]={"pointsMm":[[10,11,10],[40,11,10]]}
     assert project()==p
     print("S6C4EC2-B01 exact owner selection, independent occurrence, auto, cancel and commit PASS")
     owner.select_option('["X","H"]');kind.select_option("cable");wire.select_option("C")
@@ -94,7 +94,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(info).to_contain_text("Перемещён сегмент");dragged=parsed()
     assert dragged[0]==detour[0] and dragged[-1]==detour[-1] and dragged[1][1]>170 and dragged[1][1]==dragged[2][1]
     assert all(pt[2]==20 for pt in dragged) and head()==before and project()==p
-    apply.click();confirm(before);p["physical"]["internalRoutes"]["XC"]["pointsMm"]=dragged
+    apply.click();confirm(before);p["physical"]["internalRoutes"]["/internalCable/X/H/C"]["pointsMm"]=dragged
     assert project()==p
     expect(frame.locator('[data-physical-cable="C"]')).to_contain_text("NOT_APPLICABLE")
     expect(frame.locator('[data-physical-cable="C"]')).to_contain_text("0.8 м")
@@ -110,10 +110,55 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(saved)
     frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-physical > summary").click()
+    frame.locator("#studio-nav-physical").click()
     frame.locator("#studio-physical-scope").select_option("owner")
     frame.locator("#studio-route-owner").select_option('["X","H"]')
     expect(frame.locator('[data-board-cable="C"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC2-B03 no-op, scope switch, isolation and offline reopen PASS")
+    frame.locator("#studio-route-owner").select_option('["X","H","L"]')
+    frame.locator("#studio-wire-create > summary").click()
+    frame.locator("#studio-wire-create-key").fill("New/~wire")
+    frame.locator("#studio-wire-create-type").select_option("Cu4")
+    for addr in ('["X","H","L","K","p"]','["X","H","L","J","p"]'):
+        frame.locator("#studio-wire-create-terminal").select_option(addr)
+        frame.locator("#studio-wire-pick").click()
+    frame.locator("#studio-wire-create-length").fill("0.12")
+    frame.locator("#studio-wire-create-preview").click()
+    expect(frame.locator("[data-new-wire-draft]")).to_have_count(1)
+    expect(frame.locator("#studio-wire-create-apply")).to_be_disabled()
+    frame.locator("#studio-wire-type-scope").check()
+    frame.locator("#studio-wire-create-apply").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    assert project()==p and head()==before
+    frame.locator("#studio-wire-create-apply").click();confirm(before)
+    actual=project();key="/internal/X/H/L/New~1~0wire"
+    assert actual["moduleTypes"]["PinBox"]["wires"]["New/~wire"]=={"type":"Cu4","ends":[["K","p"],["J","p"]]}
+    assert actual["physical"]["internalLengths"][key]=={"lengthM":0.12}
+    assert actual["physical"]["internalRoutes"][key]["pointsMm"][0]==[10,10,10]
+    del actual["moduleTypes"]["PinBox"]["wires"]["New/~wire"]
+    del actual["physical"]["internalLengths"][key];del actual["physical"]["internalRoutes"][key]
+    assert actual==p
+    print("UI-R2 actual internal wire, explicit type scope and occurrence-local geometry PASS")
+    frame.locator("#studio-route-owner").select_option('["X","H"]')
+    before=head();old=project()
+    frame.locator("#studio-cable-create > summary").click()
+    frame.locator("#studio-cable-create-key").fill("New/~cable")
+    frame.locator("#studio-cable-create-type").select_option("DC2")
+    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option('["X","H","L","K","p"]')
+    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option('["X","H","R","K","p"]')
+    frame.locator("#studio-cable-create-start").fill("0,150,20")
+    frame.locator("#studio-cable-create-end").fill("400,150,20")
+    frame.locator("#studio-cable-create-preview").click()
+    expect(frame.locator("[data-new-cable-draft]")).to_have_count(1)
+    expect(frame.locator("#studio-cable-create-apply")).to_be_disabled()
+    frame.locator("#studio-cable-type-scope").check()
+    frame.locator("#studio-cable-create-apply").click();confirm(before)
+    key="/internalCable/X/H/New~1~0cable";actual=project()
+    type_name=old["moduleTypes"][old["nodes"]["X"]["type"]]["parts"]["H"]["type"]
+    old["moduleTypes"][type_name]["internalCables"]["New/~cable"]={"type":"DC2","lengthM":None,"assignments":{"p":{"ends":[["L","K","p"],["R","K","p"]]}}}
+    old["physical"]["internalRoutes"][key]={"pointsMm":[[0,150,20],[400,150,20]]}
+    assert actual==old
+    print("UI-R2 actual internal cable creation, relative assignments and local shell PASS")
     browser.close()

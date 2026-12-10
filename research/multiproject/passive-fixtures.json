@@ -1,12 +1,16 @@
 {
   "A": {
-    "format": "AES/research-s2b",
+    "format": "AES/research-b2c-1",
     "name": "Щит A",
     "moduleTypes": {
       "T": {
         "ports": {
-          "L": "l",
-          "N": "n"
+          "L": {
+            "l": true
+          },
+          "N": {
+            "n": true
+          }
         },
         "terminals": {
           "l": {},
@@ -22,14 +26,20 @@
           "d": {}
         },
         "fixed": {
-          "F": [
-            "a",
-            "b"
-          ],
-          "G": [
-            "c",
-            "d"
-          ]
+          "F": {
+            "ends": [
+              "a",
+              "b"
+            ],
+            "limits": null
+          },
+          "G": {
+            "ends": [
+              "c",
+              "d"
+            ],
+            "limits": null
+          }
         }
       }
     },
@@ -45,145 +55,184 @@
       }
     },
     "connections": {
-      "L": [
-        [
-          "S",
-          "L"
-        ],
-        [
-          "H",
-          "L"
+      "L": {
+        "ends": [
+          [
+            "S",
+            "L"
+          ],
+          [
+            "H",
+            "L"
+          ]
         ]
-      ],
-      "N": [
-        [
-          "S",
-          "N"
-        ],
-        [
-          "H",
-          "N"
+      },
+      "N": {
+        "ends": [
+          [
+            "S",
+            "N"
+          ],
+          [
+            "H",
+            "N"
+          ]
         ]
-      ]
+      }
     },
     "separate": {
-      "LN": [
-        [
-          "S",
-          "L"
-        ],
-        [
-          "S",
-          "N"
+      "LN": {
+        "ends": [
+          [
+            "S",
+            "L"
+          ],
+          [
+            "S",
+            "N"
+          ]
         ]
-      ]
+      }
     },
     "cables": {
       "C": {
         "cores": {
-          "1": {},
-          "2": {}
+          "1": {
+            "type": "Cu"
+          },
+          "2": {
+            "type": "Cu"
+          }
         },
-        "lengthM": 12
+        "lengthM": 12,
+        "assignments": {
+          "1": {
+            "ends": [
+              [
+                "S",
+                "l"
+              ],
+              [
+                "J",
+                "a"
+              ]
+            ]
+          },
+          "2": {
+            "ends": [
+              [
+                "S",
+                "n"
+              ],
+              [
+                "J",
+                "c"
+              ]
+            ]
+          }
+        }
       },
       "D": {
         "cores": {
-          "1": {},
-          "2": {}
+          "1": {
+            "type": "Cu"
+          },
+          "2": {
+            "type": "Cu"
+          }
         },
-        "lengthM": null
+        "lengthM": null,
+        "assignments": {
+          "1": {
+            "ends": [
+              [
+                "J",
+                "b"
+              ],
+              [
+                "H",
+                "l"
+              ]
+            ]
+          },
+          "2": {
+            "ends": [
+              [
+                "J",
+                "d"
+              ],
+              [
+                "H",
+                "n"
+              ]
+            ]
+          }
+        }
       }
     },
-    "conductors": {
-      "W1": {
-        "ends": [
-          [
-            "S",
-            "l"
-          ],
-          [
-            "J",
-            "a"
-          ]
-        ],
-        "cable": "C",
-        "core": "1"
-      },
-      "W2": {
-        "ends": [
-          [
-            "J",
-            "b"
-          ],
-          [
-            "H",
-            "l"
-          ]
-        ],
-        "cable": "D",
-        "core": "1"
-      },
-      "W3": {
-        "ends": [
-          [
-            "S",
-            "n"
-          ],
-          [
-            "J",
-            "c"
-          ]
-        ],
-        "cable": "C",
-        "core": "2"
-      },
-      "W4": {
-        "ends": [
-          [
-            "J",
-            "d"
-          ],
-          [
-            "H",
-            "n"
-          ]
-        ],
-        "cable": "D",
-        "core": "2"
+    "conductors": {},
+    "profiles": {},
+    "conductorTypes": {
+      "Cu": {
+        "material": "Cu",
+        "sectionMm2": 4,
+        "limits": null
       }
     },
-    "cableRoutes": {
-      "C": [
-        [
-          0,
-          0,
-          0
-        ],
-        [
-          3000,
-          0,
-          0
-        ],
-        [
-          3000,
-          4000,
-          0
-        ]
-      ]
+    "physical": {
+      "places": {
+        "B": {
+          "kind": "building"
+        }
+      },
+      "rails": {},
+      "placements": {},
+      "cableRoutes": {
+        "C": {
+          "frame": "B",
+          "pointsMm": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              3000,
+              0,
+              0
+            ],
+            [
+              3000,
+              4000,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "scenarios": {
+      "M1": {
+        "profile": null,
+        "topologyComplete": true,
+        "injectionsComplete": false,
+        "injectionsMa": {},
+        "voltages": {}
+      }
     }
   },
   "B": {
-    "format": "AES/research-s2b",
+    "format": "AES/research-b2c-1",
     "name": "Сеть B",
     "moduleTypes": {
       "T": {
         "ports": {
-          "p": "t"
+          "p": {
+            "t": true
+          }
         },
         "terminals": {
           "t": {}
-        },
-        "ratingA": 20
+        }
       }
     },
     "nodes": {
@@ -213,52 +262,60 @@
       }
     },
     "connections": {
-      "E1": [
-        [
-          "A",
-          "p"
-        ],
-        [
-          "B",
-          "p"
+      "E1": {
+        "ends": [
+          [
+            "A",
+            "p"
+          ],
+          [
+            "B",
+            "p"
+          ]
         ]
-      ],
-      "E2": [
-        [
-          "A",
-          "p"
-        ],
-        [
-          "C",
-          "p"
+      },
+      "E2": {
+        "ends": [
+          [
+            "A",
+            "p"
+          ],
+          [
+            "C",
+            "p"
+          ]
         ]
-      ]
+      }
     },
     "separate": {},
     "cables": {
       "C": {
         "cores": {
-          "1": {},
-          "2": {}
+          "1": {
+            "type": "Cu"
+          },
+          "2": {
+            "type": "Cu"
+          }
         },
-        "lengthM": null
+        "lengthM": null,
+        "assignments": {
+          "1": {
+            "ends": [
+              [
+                "A",
+                "t"
+              ],
+              [
+                "J",
+                "t"
+              ]
+            ]
+          }
+        }
       }
     },
     "conductors": {
-      "W1": {
-        "ends": [
-          [
-            "A",
-            "t"
-          ],
-          [
-            "J",
-            "t"
-          ]
-        ],
-        "cable": "C",
-        "core": "1"
-      },
       "W2": {
         "ends": [
           [
@@ -269,7 +326,8 @@
             "B",
             "t"
           ]
-        ]
+        ],
+        "type": "Cu"
       },
       "W3": {
         "ends": [
@@ -281,25 +339,68 @@
             "C",
             "t"
           ]
-        ]
+        ],
+        "type": "Cu"
       }
     },
-    "cableRoutes": {}
+    "profiles": {},
+    "conductorTypes": {
+      "Cu": {
+        "material": "Cu",
+        "sectionMm2": 4,
+        "limits": null
+      }
+    },
+    "physical": {
+      "places": {
+        "B": {
+          "kind": "building"
+        }
+      },
+      "rails": {},
+      "placements": {},
+      "cableRoutes": {}
+    },
+    "scenarios": {
+      "M1": {
+        "profile": null,
+        "topologyComplete": true,
+        "injectionsComplete": false,
+        "injectionsMa": {},
+        "voltages": {}
+      }
+    }
   },
   "expected": {
     "A": {
       "L": {
         "verdict": "PASS",
         "wires": [
-          "W1",
-          "W2"
+          [
+            "core",
+            "C",
+            "1"
+          ],
+          [
+            "core",
+            "D",
+            "1"
+          ]
         ]
       },
       "N": {
         "verdict": "PASS",
         "wires": [
-          "W3",
-          "W4"
+          [
+            "core",
+            "C",
+            "2"
+          ],
+          [
+            "core",
+            "D",
+            "2"
+          ]
         ]
       }
     },
@@ -307,15 +408,29 @@
       "E1": {
         "verdict": "PASS",
         "wires": [
-          "W1",
-          "W2"
+          [
+            "core",
+            "C",
+            "1"
+          ],
+          [
+            "external",
+            "W2"
+          ]
         ]
       },
       "E2": {
         "verdict": "PASS",
         "wires": [
-          "W1",
-          "W3"
+          [
+            "core",
+            "C",
+            "1"
+          ],
+          [
+            "external",
+            "W3"
+          ]
         ]
       }
     },
@@ -323,20 +438,49 @@
       "E1": {
         "verdict": "PASS",
         "wires": [
-          "W1",
-          "W2",
-          "W4",
-          "W5"
+          [
+            "core",
+            "C",
+            "1"
+          ],
+          [
+            "external",
+            "W2"
+          ],
+          [
+            "external",
+            "W4"
+          ],
+          [
+            "external",
+            "W5"
+          ]
         ]
       },
       "E2": {
         "verdict": "PASS",
         "wires": [
-          "W1",
-          "W2",
-          "W3",
-          "W4",
-          "W5"
+          [
+            "core",
+            "C",
+            "1"
+          ],
+          [
+            "external",
+            "W2"
+          ],
+          [
+            "external",
+            "W3"
+          ],
+          [
+            "external",
+            "W4"
+          ],
+          [
+            "external",
+            "W5"
+          ]
         ]
       }
     }

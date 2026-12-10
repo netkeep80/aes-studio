@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {fixture}=require('./studio5-fixture.cjs'),{clone}=require('../research/multiproject/hybrid-witness.cjs');
 const {assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
-const {admitProject,admitCollection,parseProject,readView,planReplacement,replaceProject}=require('./studio5-gate.cjs');
+const {admitProject,admitCollection,admitShared,parseProject,readView,planReplacement,replaceProject}=require('./studio5-gate.cjs');
 const key=JSON.stringify,eq=assert.deepEqual,mut=(p,fn)=>{const q=clone(p);fn(q);return q};
 const p=fixture(),before=key(p),choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
 const empty={format:p.format,name:'Пустой проект',profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},cableTypes:{},sources:{},initial:{}};
@@ -18,25 +18,32 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const z=mut(p,q=>q.scenarios['@structural']=clone(q.scenarios.M1)),saved=key(z);eq(admitProject(z),true);eq(key(z),saved)
  });
  test('S6B-03 full structural links, unused types and cable ownership',()=>{
-  assert.throws(()=>admitProject(mut(p,q=>q.conductors.WP0.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
+  assert.throws(()=>admitProject(mut(p,q=>q.cables.C0.assignments.p.ends[0]=['Missing','x'])),/REFERENCE|SCOPE/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Unused={ports:{},terminals:{},parts:{x:{type:'Unused'}}})),/TYPE_CYCLE/);
-  assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate=clone(q.conductors.WP0))),/CORE_COLLISION/);
-  assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes.XC.target=['internalCable','X','H','absent'])),/REFERENCE|ROUTE_TARGET/);
+  assert.throws(()=>admitProject(mut(p,q=>q.conductors.Duplicate={core:['C0','p'],ends:clone(q.cables.C0.assignments.p.ends)})),/SHAPE/);
+  assert.throws(()=>admitProject(mut(p,q=>q.physical.internalRoutes['/internalCable/X/H/absent']=q.physical.internalRoutes['/internalCable/X/H/C'])),/REFERENCE|ROUTE_TARGET/);
   assert.throws(()=>admitProject(mut(p,q=>q.moduleTypes.Cross.fixed.F0.limits.L1.profile='Missing')),/REFERENCE/)
  });
  test('S6B-04 every scenario including AC observations and sectional conditions',()=>{
   const q=mut(p,x=>{
    x.profiles.ac={currentKind:'AC1',description:'Контрольный AC1',source:'synthetic',frequencyHz:50};
    x.profiles.three={currentKind:'AC3',description:'Контрольный AC3',source:'synthetic',frequencyHz:50};
-   for(const [id,profile] of [['AC','ac'],['T','three']])x.scenarios[id]={profile,topologyComplete:false,injectionsComplete:false,injectionsA:{S:{terminal:['S','BAT+'],value:[1,null]}},voltages:{}}
+   for(const [id,profile] of [['AC','ac'],['T','three']])x.scenarios[id]={profile,topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[1,null]},voltages:{}}
   });
   eq(admitProject(q),true);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA.S.terminal=['S','missing'])),/ELECTRICAL_TERMINAL/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA.S.value=[1])),/AC_PHASOR/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.C0.target=['cable','missing'])),/CONDITION_TARGET|REFERENCE/);
-  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions.section={target:['terminal','S','BAT+'],sectionMm2:999})),/SECTION_CONFLICT/)
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.T.injectionsA['/S/missing']=[1,null])),/ELECTRICAL_TERMINAL/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.AC.injectionsA['/S/BAT+']=[1])),/AC_PHASOR/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/cable/missing']=x.scenarios.M2.conditions['/cable/C0'])),/CONDITION_TARGET|REFERENCE/);
+  assert.throws(()=>admitProject(mut(q,x=>x.scenarios.M2.conditions['/terminal/S/BAT+']={sectionMm2:999})),/SECTION_CONFLICT/)
  });
  test('S6B-05 strict JSON and project-local identity',()=>{
+  const lib={moduleTypes:{Pin:clone(p.moduleTypes.Pin)},sources:{SYN:clone(p.sources.SYN)}};
+  assert.equal(admitShared({display:'synthetic'},lib),true);
+  assert.throws(()=>admitShared({display:['synthetic']},lib),/DICT/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes=[{id:'Pin',...x.moduleTypes.Pin}])),/DICT/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.id='Pin')),/SHAPE/);
+  assert.throws(()=>admitShared({},mut(lib,x=>delete x.sources.SYN)),/REFERENCE/);
+  assert.throws(()=>admitShared({},mut(lib,x=>x.moduleTypes.Pin.ports.p=['p'])),/IDENTITY_SET|DICT|PORT/);
   const valid=key({projects:Object.fromEntries([['__proto__',p]])}),x=parseProject(valid);eq(x.id,'__proto__');eq(x.project,p);
   for(const raw of ['{"projects":{"A":{},"A":{}}}','{"projects":{"A":{},"\\u0041":{}}}'])assert.throws(()=>parseProject(raw),/duplicate/i);
   assert.throws(()=>parseProject(key({projects:{P:p,Q:p}})),/PROJECT_ENVELOPE/);
@@ -51,8 +58,9 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
    ...Object.keys(p.physical).map(k=>['physical',k]),
    ['moduleTypes','Box','parts'],['moduleTypes','Box','bindings'],['moduleTypes','Box','ports'],['moduleTypes','Box','terminals'],
    ['moduleTypes','Relay','behavior','contacts'],['moduleTypes','Relay','behavior','modes'],['moduleTypes','Relay','behavior','transitions'],
-   ['cableTypes','DC2','cores'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
-   ['scenarios','M1','conditions'],['scenarios','M1','cableVoltages']
+   ['cableTypes','DC2','cores'],['cables','C0','assignments'],['moduleTypes','Cross','fixed'],['moduleTypes','Cross','fixed','F0','limits'],
+   ...['conditions','cableVoltages','internalCableVoltages','injectionsMa','voltages'].map(k=>['scenarios','M1',k]),
+   ...['cableVoltages','internalCableVoltages'].flatMap(g=>Object.entries(p.scenarios.M1[g]).flatMap(([k,v])=>Object.keys(v).map(f=>['scenarios','M1',g,k,f])))
   ];
   for(const path of paths){
    const q=clone(p),owner=path.slice(0,-1).reduce((o,k)=>o[k],q),k=path.at(-1),v=owner[k];
@@ -72,10 +80,42 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const a=clone(p);a.nodes=Object.fromEntries([...Object.entries(a.nodes),['id',{type:'Pin'}],['__proto__',{type:'Pin'}],['constructor',{type:'Pin'}]]);
   assert.equal(admitProject(a),true);eq(parseProject(key({projects:{P:a}})).project,a);
  });
+ // Membership and laws are map-native even when empty. Tuples stay tuples.
+ test('KVM-02 unordered members and named laws reject all former array forms',()=>{
+  const sets=[];
+  for(const [id,t] of Object.entries(p.moduleTypes)){
+   const prefix=['moduleTypes',id];
+   for(const port of Object.keys(t.ports||{}))sets.push([...prefix,'ports',port]);
+   for(const k of ['mountAccess','innerMountAccess'])if(t[k]!=null)sets.push([...prefix,k]);
+   for(const [k,v] of Object.entries(t.terminals||{}))if(v.attachment?.materials!=null)sets.push([...prefix,'terminals',k,'attachment','materials']);
+   for(const [k,v] of Object.entries(t.contactGroups||{}))sets.push([...prefix,'contactGroups',k,'members']);
+   for(const [k,v] of Object.entries(t.behavior?.modes||{}))if(v.closedContacts!=null)sets.push([...prefix,'behavior','modes',k,'closedContacts']);
+  }
+  assert(sets.length>0);
+  for(const path of sets){
+   const q=clone(p),owner=path.slice(0,-1).reduce((o,k)=>o[k],q),k=path.at(-1),v=owner[k];
+   assert(v&&typeof v==='object'&&!Array.isArray(v),key(path));
+   for(const bad of [[],Object.keys(v),{...v,'@not-a-member':false}]){
+    owner[k]=bad;
+    assert.throws(()=>admitProject(q),undefined,'membership '+key(path));
+    assert.throws(()=>parseProject(key({projects:{P:q}})),undefined,'import membership '+key(path));
+   }
+  }
+  for(const field of ['equations','constraints']){
+   const q=clone(p),mode=q.moduleTypes.Relay.behavior.modes.open;
+   const good=mode[field];assert(good&&typeof good==='object'&&!Array.isArray(good));
+   for(const bad of [[],Object.values(good)]){
+    mode[field]=bad;assert.throws(()=>admitProject(q));assert.throws(()=>parseProject(key({projects:{P:q}})))
+   }
+  }
+  const rev=o=>Array.isArray(o)?o.map(rev):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,rev(v)])):o;
+  eq(admitProject(rev(p)),true);eq(assessProject(rev(p),'M2',choices),assessProject(p,'M2',choices));
+  console.log('KVM membership dictionaries checked '+sets.length);
+ });
  const peer=mut(p,q=>q.cables.C0.lengthM=7),root={entry:null,settings:{display:'synthetic'},library:{},projects:Object.fromEntries([['P/1~x',p],['__proto__',peer]])},store=db.newStore(),g=await db.genesis(store,root,{publish:true});db.commit(store,g.stage);
  let head=g.head,calls=0;
  const api={getHead:async()=>head,read:async path=>db.readState(store,head,path),patch:async ops=>{calls++;const res=await db.preparePatch(store,head,ops);head=db.commit(store,res.stage);return {head}}};
- const view=await readView(api),oldSnapshot=db.snapshot(store),oldRev=db.revision(store),bad=mut(p,q=>{q.name='Не сохранять';q.conductors.WP0.ends[0]=['Missing','x']});
+ const view=await readView(api),oldSnapshot=db.snapshot(store),oldRev=db.revision(store),bad=mut(p,q=>{q.name='Не сохранять';q.cables.C0.assignments.p.ends[0]=['Missing','x']});
  await assert.rejects(replaceProject(api,view,'P/1~x',bad),/REFERENCE|SCOPE/);
  test('S6B-06 invalid detached replacement rejected before any transaction',()=>{
   eq(calls,0);eq(head,g.head);eq(db.revision(store),oldRev);eq(db.snapshot(store),oldSnapshot);eq(db.readState(store,head),root)
@@ -94,5 +134,115 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(db.readState(store,head),expected);eq(db.readState(store,head,'/projects/__proto__'),peer);eq(db.snapshot(store),saved);
   eq(db.readState(historical,g.head),root);eq(key(p),before)
  });
- assert.equal(n,9);console.log('S6-B and KVM native subject gate 9/9 PASS')
+ test('KVM direct frozen subject and source admission boundary',()=>{
+  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
+  const subject=freeze(clone(p)),raw=key(subject);eq(admitProject(subject),true);eq(key(subject),raw);
+  const empty=freeze(mut(p,q=>q.scenarios={}));eq(admitProject(empty),true);eq(Object.keys(empty.scenarios),[]);
+  const doc={kind:'document',reference:'Контрольный источник',revision:'R1',locator:'1',sha256:'1'.repeat(64)};
+  const observed=mut(p,q=>{q.sources.DOC=doc;q.physical.observations={'/external/W':{source:'DOC',present:true}}});
+  assert.throws(()=>admitProject(observed),/REFERENCE DOC/);
+  const wrong=mut(p,q=>{q.moduleTypes.Pin.unrecognized=true});assert.throws(()=>admitProject(wrong),/SHAPE/)
+ });
+ test('KVM one physical admission per candidate snapshot',()=>{
+  const core=require('../research/multiproject/physical-rating-witness.cjs'),gatePath=require.resolve('./studio5-gate.cjs');
+  const original=core.validatedPhysical,loaded=require.cache[gatePath];let calls=0;
+  try{
+   core.validatedPhysical=(...args)=>{calls++;return original(...args)};
+   delete require.cache[gatePath];const gate=require(gatePath);
+   const count=(expected,fn)=>{calls=0;const result=fn();eq(calls,expected);return result};
+   const board=p.physical.places.DB,changed={...board,sizeUm:[450000,350000,200000]};
+   const next=count(2,()=>gate.structureCandidate(p,'places','edit','DB',changed));
+   eq(next.physical.places.DB,changed);
+   eq(count(1,()=>gate.structureCandidate(next,'places','edit','DB',changed)),next);
+   const detached=count(2,()=>gate.placementCandidate(p,'remove','DB','/P/N',null));
+   assert(!ownPlacement(detached,'/P/N'));
+   function ownPlacement(project,k){return Object.hasOwn(project.physical.placements,k)}
+   const marked=count(2,()=>gate.markingCandidate(p,['external','W'],{role:'PE',color:'pe'}));
+   eq(marked.physical.markings['/external/W'],{role:'PE',color:'pe'});
+   eq(count(1,()=>gate.markingCandidate(marked,['external','W'],{role:'PE',color:'pe'})),marked);
+   eq(key(p),before)
+  }finally{core.validatedPhysical=original;require.cache[gatePath]=loaded}
+ });
+ test('KVM direct carrier including layout, exact physical and electrical invariance',()=>{
+  const core=require('../research/multiproject/physical-rating-witness.cjs'),gate=require('./studio5-gate.cjs');
+  const q=mut(p,x=>x.layout={positions:{},routes:{},colors:{E1:'#123abc'}});
+  const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
+  freeze(q);const raw=key(q);
+  eq(gate.admitProject(q),true);eq(core.validatedPhysical(q),core.validatedPhysical(p));
+  eq(assessProject(q,'M2',choices),assessProject(p,'M2',choices));eq(key(q),raw);
+  assert.throws(()=>gate.admitProject({...q,unrecognized:true}),/SHAPE/);
+  assert.throws(()=>gate.admitProject({...q,layout:null}));
+  assert.throws(()=>gate.admitProject({...q,layout:{positions:{},routes:{},colors:{Missing:'#123abc'}}}));
+  const orig=core.validatedPhysical,gatePath=require.resolve('./studio5-gate.cjs'),loaded=require.cache[gatePath];
+  try{
+   core.validatedPhysical=(input)=>{assert.equal(input,q);return orig(input)};
+   delete require.cache[gatePath];const direct=require(gatePath);
+   eq(direct.admitProject(q),true);direct.physicalView(q);direct.globalPhysicalNetwork(q,'board');direct.detailedPhysicalNetwork(q,'board')
+  }finally{core.validatedPhysical=orig;require.cache[gatePath]=loaded}
+ });
+ test('KVM inventory items without unused native aggregation',()=>{
+  const {validatedPhysical}=require('../research/multiproject/physical-rating-witness.cjs'),{deriveInventory}=require('../research/multiproject/inventory-witness.cjs'),{validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
+  const actual=validatedPhysical(p).inventory,full=deriveInventory(p,validateElectrical(p,true).base.base);
+  eq(Object.keys(actual),['nodes','cables','wires']);for(const k of Object.keys(actual))eq(actual[k],full[k]);
+  const {inventorySummary}=require('../research/multiproject/inventory-witness.cjs'),{inventoryView}=require('./studio5-gate.cjs');
+  eq(inventorySummary(actual),{totals:full.totals,byType:full.byType});eq(inventoryView(p).summary,inventorySummary(actual));
+  assert(!Object.hasOwn(validatedPhysical(p),'summary'));eq(key(p),before)
+ });
+ test('KVM structural admission excludes mode reports',()=>{
+  const {admitElectricalStructure,validateElectrical}=require('../research/multiproject/electrical-witness.cjs');
+  const structure=admitElectricalStructure(p),full=validateElectrical(p,true);
+  eq(structure.geometry,full.geometry);eq(structure.base.attachments,full.base.attachments);
+  assert(!Object.hasOwn(structure.base,'groups'));assert(!Object.hasOwn(structure.base.base,'network'));
+  for(const [k,v] of Object.entries(structure.base.base.internalCables)){
+   const old=full.base.base.internalCables[k];eq(v.address,old.address);eq(v.type,old.type);eq(v.lengthM,old.lengthM);
+   for(const [id,c] of Object.entries(v.cores)){eq(c.address,old.cores[id].address);eq(c.ends,old.cores[id].ends)}
+  }
+  eq(key(p),before)
+ });
+ test('KVM rejects historical scalar and inline cable profiles',()=>{
+  const bad=fn=>assert.throws(()=>admitProject(mut(p,fn)),/SHAPE|DICT|REFERENCE|QUANTITY_UNIT/);
+  const cableId=Object.keys(p.cables)[0],typeId=p.cables[cableId].type;
+  bad(x=>{x.cables[cableId].cores=x.cableTypes[typeId].cores;delete x.cables[cableId].type});
+  bad(x=>{delete x.cableTypes[typeId].limits;x.cableTypes[typeId].currentLimits=null;x.cableTypes[typeId].insulationLimits=null});
+  bad(x=>{x.scenarios[Object.keys(x.scenarios)[0]].cableConditions={}});
+  bad(x=>{x.conductorTypes[Object.keys(x.conductorTypes)[0]].limits={profile:Object.keys(x.profiles)[0],maxCurrentA:32}});
+  eq(key(p),before)
+ });
+ test('UI-R2 explicit parameter regime, shared evidence and read-only input',()=>{
+  const gate=require('./studio5-gate.cjs'),core=require('../research/multiproject/physical-rating-witness.cjs');
+  const input=gate.calculationInputs(p),chosen=Object.fromEntries([...choices].map(([k,qs])=>[gate.addressKey(JSON.parse(k)),Object.fromEntries(qs.map(q=>[q,true]))]));
+  assert(input.scenarios.some(x=>x.key==='M2'));assert(input.occurrences.some(x=>x.address==='/A/K'));
+  const r=gate.calculateScenario(p,'M2',chosen);eq(r.verdict,'FAIL');eq(r.worlds.map(w=>w.ratings),assessProject(p,'M2',choices).worlds);eq(r.completeElectricalAssessment,false);eq(key(p),before);
+  const original=core.assessProject,gatePath=require.resolve('./studio5-gate.cjs'),loaded=require.cache[gatePath];let calls=0;
+  try{core.assessProject=(...args)=>{calls++;return original(...args)};delete require.cache[gatePath];const g=require(gatePath);g.admitProject(p);g.physicalView(p);g.inventoryView(p);g.calculationInputs(p);eq(calls,0);g.calculateScenario(p,'M2',chosen);eq(calls,1)}
+  finally{core.assessProject=original;require.cache[gatePath]=loaded}
+ });
+ test('UI-R2 structured scenario and mode parameter overrides preserve source snapshot',()=>{
+  const gate=require('./studio5-gate.cjs'),q=mut(p,x=>{x.moduleTypes.Relay.behavior.parameters.R={unit:'1',value:1}});
+  const snap=key(q),input=gate.calculationInputs(q),s=q.scenarios.M2,values={topologyComplete:s.topologyComplete,injectionsComplete:false,injectionsMa:{...s.injectionsMa,'/S/BAT+':null},voltages:clone(s.voltages)};
+  assert(input.terminals.includes('/S/BAT+'));eq(input.occurrences.find(x=>x.address==='/A/K').parameters.R,{unit:'1',value:1});
+  const overrides={'/A/K':{parameters:{R:2}}},candidate=gate.calculationCandidate(q,'M2',values,overrides),expected=clone(q);
+  expected.scenarios.M2={...expected.scenarios.M2,...values};expected.initial.A.parts.K.parameters={R:2};
+  eq(candidate,expected);eq(key(q),snap);
+  const chosen=Object.fromEntries([...choices].map(([k,qs])=>[gate.addressKey(JSON.parse(k)),Object.fromEntries(qs.map(q=>[q,true]))]));
+  eq(gate.calculateScenario(q,'M2',chosen,{values,overrides}),gate.calculateScenario(candidate,'M2',chosen));
+  assert.throws(()=>gate.calculationCandidate(q,'M2',{...values,injectionsMa:{'/S/missing':0}},{}),/REFERENCE|ELECTRICAL_TERMINAL/);
+  assert.throws(()=>gate.calculationCandidate(q,'M2',values,{'/S':{parameters:{R:2}}}),/PARAMETER_OWNER/);
+  const ac=mut(q,x=>{x.profiles.ac={currentKind:'AC1',description:'AC1',source:'synthetic',frequencyHz:50};x.scenarios.AC={profile:'ac',topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[1,null]},voltages:{}}});
+  const v={topologyComplete:false,injectionsComplete:false,injectionsA:{'/S/BAT+':[null,2]},voltages:{}};
+  eq(gate.calculationCandidate(ac,'AC',v,{}).scenarios.AC.injectionsA,v.injectionsA);
+  assert.throws(()=>gate.calculationCandidate(ac,'AC',{...v,injectionsA:{'/S/BAT+':[1]}},{}),/AC_PHASOR/);eq(key(q),snap)
+ });
+ test('UI-R2 canonical impedance model and same S5 path/coordination',()=>{
+  const gate=require('./studio5-gate.cjs'),{evaluatePath}=require('../research/multiproject/physical-sizing-witness.cjs');
+  const q=clone(empty);q.profiles=clone(p.profiles);q.sources=clone(p.sources);q.conductorTypes={Cu4:clone(p.conductorTypes.Cu4)};q.moduleTypes={T:{ports:{},terminals:{p:{},n:{}}}};q.nodes={S:{type:'T'},L:{type:'T'}};
+  q.conductors={P:{type:'Cu4',ends:[['S','p'],['L','p']],lengthM:20},N:{type:'Cu4',ends:[['S','n'],['L','n']],lengthM:10}};
+  const req={source:[['S','p'],['S','n']],receiving:[['L','p'],['L','n']],outgoing:[['external','P']],returning:[['external','N']],budgetV:3,budgetKind:'magnitude'};
+  q.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/S/p':10000,'/S/n':-10000,'/L/p':-10000,'/L/n':10000},voltages:{[gate.pairKey(['S','p'],['S','n'])]:-48,[gate.pairKey(['L','p'],['L','n'])]:-45}};
+  const model={profile:'dc-test',impedances:{'/conductorTypes/Cu4':{kind:'perM',value:[{n:'1',d:'100'},0],when:{},source:'SYN'}}},snap=key(q);
+  const x=gate.calculatePath(q,'D',{},null,req,model);eq(x,evaluatePath(q,'D',req,model));eq(x.worlds[0].drop.differenceV,[{n:'3',d:'1'},{n:'0',d:'1'}]);eq(key(q),snap);
+  const y=gate.calculateCoordination(q,'D',{},null,'/external/P',{nominalA:16,conventionalTripA:20,breakingCapacityA:6000,faultCurrentA:1000,faultKind:'upperBound'},1.45);
+  eq(y.worlds[0].result.checks.loadToNominal,'PASS');eq(y.worlds[0].result.checks.breakingCapacity,'PASS');eq(y.completeProtectionAssessment,false);eq(key(q),snap)
+ });
+ assert.equal(n,19);console.log('S6-B and KVM native subject gate 19/19 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

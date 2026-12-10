@@ -9,14 +9,14 @@ assert.match(version,/^2\.2\.\d+$/);
 const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
 assert.equal(createHash('sha256').update(base).digest('hex'),'d55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
 const {clone}=require('../research/multiproject/hybrid-witness.cjs'),{assessProject}=require('../research/multiproject/physical-rating-witness.cjs');
-const {fixture}=require('./studio5-fixture.cjs'),{admitCollection}=require('./studio5-gate.cjs'),{bundle}=require('./studio5-bundle.cjs');
+const {fixture}=require('./studio5-fixture.cjs'),{admitCollection,admitShared}=require('./studio5-gate.cjs'),{bundle}=require('./studio5-bundle.cjs');
 async function main(){
  const p=fixture(),q=clone(p),z=clone(p);q.cables.C0.lengthM=3;z.name='Третий проект';z.cables.C0.lengthM=7;
  const choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
  for(const x of [p,q,z])assessProject(x,'M2',choices);
  const source=bundle(platform,version);
- const S={entry:{type:'application/javascript',export:'main',source},settings:{display:'synthetic'},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)}},projects:Object.fromEntries([['P1',p],['P/2~x',q],['__proto__',z]])};
- admitCollection(S.projects);
+ const S={entry:{type:'application/javascript',export:'main',source},settings:{display:'synthetic'},library:{moduleTypes:{Pin:clone(p.moduleTypes.Pin)},sources:{SYN:clone(p.sources.SYN)}},projects:Object.fromEntries([['P1',p],['P/2~x',q],['__proto__',z]])};
+ admitCollection(S.projects);admitShared(S.settings,S.library);
  const store=db.newStore(),g=await db.genesis(store,S,{publish:true,timestamp:'2026-01-01T00:00:00.000Z'});db.commit(store,g.stage);
  const reopened=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(reopened,g.head)).status,'complete');assert.deepEqual(db.readState(reopened,g.head),S);
  const pattern=/<script id="db-store" type="application\/json">[\s\S]*?<\/script>/g,html=base.toString('utf8');

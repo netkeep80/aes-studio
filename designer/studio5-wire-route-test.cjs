@@ -5,8 +5,8 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
 function setup(){
  const p=fixture();
  p.nodes.T1={type:'Pin'};p.nodes.T2={type:'Pin'};
- p.physical.placements.T1={node:['T1'],place:'DB',originUm:[200000,150000,20000]};
- p.physical.placements.T2={node:['T2'],place:'DB',originUm:[300000,200000,40000]};
+ p.physical.placements['/T1']={place:'DB',originUm:[200000,150000,20000]};
+ p.physical.placements['/T2']={place:'DB',originUm:[300000,200000,40000]};
  p.conductors.WRoute={type:'Cu4',ends:[['T1','p'],['T2','n']],lengthM:0.5};
  p.connections.Trace={ends:[['T1','p'],['T2','n']]};
  return p
@@ -56,5 +56,23 @@ function setup(){
  const reopened=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(reopened,gen.head)).status,'complete');eq(db.readState(reopened,gen.head),root);
  eq((await db.openDatabase(reopened,head)).status,'complete');eq(db.readState(reopened,head),after);
  console.log('S6C4EA-04 real transaction, cancel, stale, no-op, isolation and history PASS');
+ const ends=[['T1','p'],['T2','n']],key='New/~wire';
+ eq(gate.newWirePath(p,'DB',ends),auto);
+ const via=gate.newWirePath(p,'DB',ends,[[200,220,20],[300,220,20]]);
+ eq(via,manual);eq(gate.createRoutedWireCandidate(p,'DB',key,'Cu4',ends,null,via).physical.conductorRoutes[key].pointsMm,manual);
+ assert.throws(()=>gate.newWirePath(p,'DB',ends,[[401,150,20]]),/ROUTE_WAYPOINT/);
+ assert.throws(()=>gate.newWirePath(p,'DB',ends,[[200,220,null]]),/ROUTE_WAYPOINT/);
+ eq(p,original);
+ const next=gate.createRoutedWireCandidate(p,'DB',key,'Cu4',ends,null,auto),expectedNew=clone(p);
+ expectedNew.conductors[key]={type:'Cu4',ends,lengthM:null};expectedNew.physical.conductorRoutes={...(expectedNew.physical.conductorRoutes??{}),[key]:{frame:'DB',pointsMm:auto}};eq(next,expectedNew);eq(p,original);
+ for(const args of [['DB','WRoute','Cu4',ends,null,auto],['R',key,'Cu4',ends,null,auto],['DB',key,'NoType',ends,null,auto],['DB',key,'Cu4',[ends[0],ends[0]],null,auto],['DB',key,'Cu4',ends,-1,auto],['DB',key,'Cu4',ends,null,[[200,150,20],[300,150,20]]]])
+  assert.throws(()=>gate.createRoutedWireCandidate(p,...args));
+ const v=await gate.readView(api),beforeCreate=db.snapshot(store),previousHead=head;cancel=true;
+ await assert.rejects(gate.createRoutedWire(api,v,'P1','DB',key,'Cu4',ends,null,auto),/CANCEL/);
+ eq(head,previousHead);eq(db.snapshot(store),beforeCreate);cancel=false;
+ await gate.createRoutedWire(api,v,'P1','DB',key,'Cu4',ends,null,auto);
+ const afterCreate=clone(after);afterCreate.projects.P1=gate.createRoutedWireCandidate(b,'DB',key,'Cu4',ends,null,auto);
+ eq(db.readState(store,head),afterCreate);
+ console.log('UI-R2 new physical wire and route atomic creation, refusal, cancellation, unchanged intentions and isolation PASS');
  console.log('S6-C4e-A native wire route 4/4 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -11,12 +11,12 @@
   "moduleTypes": {
     "SolarController": {
       "ports": {
-        "p": [
-          "BAT+"
-        ],
-        "n": [
-          "BAT-"
-        ]
+        "p": {
+          "BAT+": true
+        },
+        "n": {
+          "BAT-": true
+        }
       },
       "terminals": {
         "PV+": {},
@@ -59,36 +59,28 @@
           "role": "state"
         }
       },
-      "mountAccess": [
-        [
-          "PV+"
-        ],
-        [
-          "PV-"
-        ],
-        [
-          "BAT+"
-        ],
-        [
-          "BAT-"
-        ]
-      ]
+      "mountAccess": {
+        "/PV+": true,
+        "/PV-": true,
+        "/BAT+": true,
+        "/BAT-": true
+      }
     },
     "Cross": {
       "ports": {
-        "in": [
-          "a",
-          "j"
-        ],
-        "out1": [
-          "b"
-        ],
-        "out2": [
-          "c"
-        ],
-        "alias": [
-          "a"
-        ]
+        "in": {
+          "a": true,
+          "j": true
+        },
+        "out1": {
+          "b": true
+        },
+        "out2": {
+          "c": true
+        },
+        "alias": {
+          "a": true
+        }
       },
       "terminals": {
         "a": {
@@ -204,44 +196,34 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "j"
-        ],
-        [
-          "b"
-        ],
-        [
-          "c"
-        ],
-        [
-          "PE"
-        ]
-      ]
+      "mountAccess": {
+        "/a": true,
+        "/j": true,
+        "/b": true,
+        "/c": true,
+        "/PE": true
+      }
     },
     "Cabinet": {
       "ports": {
-        "pIn": [
-          "pIn"
-        ],
-        "p1": [
-          "p1"
-        ],
-        "p2": [
-          "p2"
-        ],
-        "nIn": [
-          "nIn"
-        ],
-        "n1": [
-          "n1"
-        ],
-        "n2": [
-          "n2"
-        ]
+        "pIn": {
+          "pIn": true
+        },
+        "p1": {
+          "p1": true
+        },
+        "p2": {
+          "p2": true
+        },
+        "nIn": {
+          "nIn": true
+        },
+        "n1": {
+          "n1": true
+        },
+        "n2": {
+          "n2": true
+        }
       },
       "terminals": {
         "pIn": {},
@@ -357,57 +339,41 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "pIn"
-        ],
-        [
-          "p1"
-        ],
-        [
-          "p2"
-        ],
-        [
-          "nIn"
-        ],
-        [
-          "n1"
-        ],
-        [
-          "n2"
-        ]
-      ]
+      "mountAccess": {
+        "/pIn": true,
+        "/p1": true,
+        "/p2": true,
+        "/nIn": true,
+        "/n1": true,
+        "/n2": true
+      }
     },
     "Load": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},
         "n": {}
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      }
     },
     "Relay": {
       "ports": {
-        "left": [
-          "a"
-        ],
-        "right": [
-          "b"
-        ]
+        "left": {
+          "a": true
+        },
+        "right": {
+          "b": true
+        }
       },
       "terminals": {
         "a": {},
@@ -448,8 +414,8 @@
         },
         "modes": {
           "open": {
-            "equations": [
-              [
+            "equations": {
+              "I": [
                 "eq",
                 [
                   "ref",
@@ -461,16 +427,16 @@
                   "A"
                 ]
               ]
-            ],
-            "constraints": [],
-            "closedContacts": []
+            },
+            "constraints": {},
+            "closedContacts": {}
           },
           "closed": {
-            "equations": [],
-            "constraints": [],
-            "closedContacts": [
-              "K"
-            ]
+            "equations": {},
+            "constraints": {},
+            "closedContacts": {
+              "K": true
+            }
           }
         },
         "transitions": {
@@ -508,23 +474,19 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "a"
-        ],
-        [
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/a": true,
+        "/b": true
+      }
     },
     "Box": {
       "ports": {
-        "left": [
-          "L"
-        ],
-        "right": [
-          "R"
-        ]
+        "left": {
+          "L": true
+        },
+        "right": {
+          "R": true
+        }
       },
       "terminals": {
         "L": {},
@@ -569,44 +531,30 @@
           }
         }
       },
-      "mountAccess": [
-        [
-          "L"
-        ],
-        [
-          "R"
-        ],
-        [
-          "K",
-          "a"
-        ],
-        [
-          "K",
-          "b"
-        ]
-      ]
+      "mountAccess": {
+        "/L": true,
+        "/R": true,
+        "/K/a": true,
+        "/K/b": true
+      }
     },
     "Pin": {
       "ports": {
-        "p": [
-          "p"
-        ],
-        "n": [
-          "n"
-        ]
+        "p": {
+          "p": true
+        },
+        "n": {
+          "n": true
+        }
       },
       "terminals": {
         "p": {},
         "n": {}
       },
-      "mountAccess": [
-        [
-          "p"
-        ],
-        [
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/p": true,
+        "/n": true
+      }
     },
     "PinBox": {
       "ports": {},
@@ -616,16 +564,10 @@
           "type": "Pin"
         }
       },
-      "mountAccess": [
-        [
-          "K",
-          "p"
-        ],
-        [
-          "K",
-          "n"
-        ]
-      ]
+      "mountAccess": {
+        "/K/p": true,
+        "/K/n": true
+      }
     },
     "Harness": {
       "ports": {},
@@ -638,7 +580,7 @@
           "type": "PinBox"
         }
       },
-      "mountAccess": [],
+      "mountAccess": {},
       "internalCables": {
         "C": {
           "type": "DC3",
@@ -684,7 +626,7 @@
           "type": "Harness"
         }
       },
-      "mountAccess": []
+      "mountAccess": {}
     }
   },
   "conductorTypes": {
@@ -882,114 +824,96 @@
   "cables": {
     "C0": {
       "lengthM": 12,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "S",
+              "BAT+"
+            ],
+            [
+              "P",
+              "pIn"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "S",
+              "BAT-"
+            ],
+            [
+              "P",
+              "nIn"
+            ]
+          ]
+        }
+      }
     },
     "C1": {
       "lengthM": 12,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "P",
+              "p1"
+            ],
+            [
+              "H1",
+              "p"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "P",
+              "n1"
+            ],
+            [
+              "H1",
+              "n"
+            ]
+          ]
+        }
+      }
     },
     "C2": {
       "lengthM": null,
-      "type": "DC2"
+      "type": "DC2",
+      "assignments": {
+        "p": {
+          "ends": [
+            [
+              "P",
+              "p2"
+            ],
+            [
+              "H2",
+              "p"
+            ]
+          ]
+        },
+        "n": {
+          "ends": [
+            [
+              "P",
+              "n2"
+            ],
+            [
+              "H2",
+              "n"
+            ]
+          ]
+        }
+      }
     }
   },
   "conductors": {
-    "WP0": {
-      "core": [
-        "C0",
-        "p"
-      ],
-      "ends": [
-        [
-          "S",
-          "BAT+"
-        ],
-        [
-          "P",
-          "pIn"
-        ]
-      ]
-    },
-    "WN0": {
-      "core": [
-        "C0",
-        "n"
-      ],
-      "ends": [
-        [
-          "S",
-          "BAT-"
-        ],
-        [
-          "P",
-          "nIn"
-        ]
-      ]
-    },
-    "WP1": {
-      "core": [
-        "C1",
-        "p"
-      ],
-      "ends": [
-        [
-          "P",
-          "p1"
-        ],
-        [
-          "H1",
-          "p"
-        ]
-      ]
-    },
-    "WN1": {
-      "core": [
-        "C1",
-        "n"
-      ],
-      "ends": [
-        [
-          "P",
-          "n1"
-        ],
-        [
-          "H1",
-          "n"
-        ]
-      ]
-    },
-    "WP2": {
-      "core": [
-        "C2",
-        "p"
-      ],
-      "ends": [
-        [
-          "P",
-          "p2"
-        ],
-        [
-          "H2",
-          "p"
-        ]
-      ]
-    },
-    "WN2": {
-      "core": [
-        "C2",
-        "n"
-      ],
-      "ends": [
-        [
-          "P",
-          "n2"
-        ],
-        [
-          "H2",
-          "n"
-        ]
-      ]
-    },
     "W": {
       "type": "Cu4",
       "ends": [
@@ -1027,44 +951,24 @@
       }
     },
     "placements": {
-      "MP": {
-        "node": [
-          "P"
-        ],
+      "/P": {
         "place": "DB"
       },
-      "MM": {
-        "node": [
-          "P",
-          "M"
-        ],
+      "/P/M": {
         "rail": "R1",
         "startUm": 0
       },
-      "MN": {
-        "node": [
-          "P",
-          "N"
-        ],
+      "/P/N": {
         "rail": "R1",
         "startUm": 35000
       },
-      "MS": {
-        "node": [
-          "S"
-        ],
+      "/S": {
         "place": "R"
       },
-      "MH1": {
-        "node": [
-          "H1"
-        ],
+      "/H1": {
         "place": "R"
       },
-      "MH2": {
-        "node": [
-          "H2"
-        ],
+      "/H2": {
         "place": "R"
       }
     },
@@ -1091,7 +995,7 @@
       }
     },
     "observations": {
-      "W": {
+      "/external/W": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1107,7 +1011,7 @@
           ]
         ]
       },
-      "WP0": {
+      "/core/C0/p": {
         "source": "SYN",
         "present": true,
         "ends": [
@@ -1118,7 +1022,7 @@
           null
         ]
       },
-      "WP1": {
+      "/core/C1/p": {
         "source": "SYN",
         "present": false
       }
@@ -1130,160 +1034,24 @@
       "topologyComplete": true,
       "injectionsComplete": true,
       "injectionsMa": {
-        "SP": {
-          "terminal": [
-            "S",
-            "BAT+"
-          ],
-          "value": 32000
-        },
-        "SN": {
-          "terminal": [
-            "S",
-            "BAT-"
-          ],
-          "value": -32000
-        },
-        "H1P": {
-          "terminal": [
-            "H1",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H1N": {
-          "terminal": [
-            "H1",
-            "n"
-          ],
-          "value": 16000
-        },
-        "H2P": {
-          "terminal": [
-            "H2",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H2N": {
-          "terminal": [
-            "H2",
-            "n"
-          ],
-          "value": 16000
-        },
-        "XLp": {
-          "terminal": [
-            "X",
-            "H",
-            "L",
-            "K",
-            "p"
-          ],
-          "value": 32000
-        },
-        "XRp": {
-          "terminal": [
-            "X",
-            "H",
-            "R",
-            "K",
-            "p"
-          ],
-          "value": -32000
-        },
-        "XLn": {
-          "terminal": [
-            "X",
-            "H",
-            "L",
-            "K",
-            "n"
-          ],
-          "value": -32000
-        },
-        "XRn": {
-          "terminal": [
-            "X",
-            "H",
-            "R",
-            "K",
-            "n"
-          ],
-          "value": 32000
-        },
-        "YLp": {
-          "terminal": [
-            "Y",
-            "H",
-            "L",
-            "K",
-            "p"
-          ],
-          "value": 16000
-        },
-        "YRp": {
-          "terminal": [
-            "Y",
-            "H",
-            "R",
-            "K",
-            "p"
-          ],
-          "value": -16000
-        },
-        "YLn": {
-          "terminal": [
-            "Y",
-            "H",
-            "L",
-            "K",
-            "n"
-          ],
-          "value": -16000
-        },
-        "YRn": {
-          "terminal": [
-            "Y",
-            "H",
-            "R",
-            "K",
-            "n"
-          ],
-          "value": 16000
-        }
+        "/S/BAT+": 32000,
+        "/S/BAT-": -32000,
+        "/H1/p": -16000,
+        "/H1/n": 16000,
+        "/H2/p": -16000,
+        "/H2/n": 16000,
+        "/X/H/L/K/p": 32000,
+        "/X/H/R/K/p": -32000,
+        "/X/H/L/K/n": -32000,
+        "/X/H/R/K/n": 32000,
+        "/Y/H/L/K/p": 16000,
+        "/Y/H/R/K/p": -16000,
+        "/Y/H/L/K/n": -16000,
+        "/Y/H/R/K/n": 16000
       },
       "voltages": {
-        "VM": {
-          "ends": [
-            [
-              "P",
-              "M",
-              "a"
-            ],
-            [
-              "P",
-              "M",
-              "PE"
-            ]
-          ],
-          "valueV": 48
-        },
-        "VN": {
-          "ends": [
-            [
-              "P",
-              "N",
-              "a"
-            ],
-            [
-              "P",
-              "N",
-              "PE"
-            ]
-          ],
-          "valueV": 0
-        }
+        "/~1P~1M~1PE/~1P~1M~1a": -48,
+        "/~1P~1N~1PE/~1P~1N~1a": 0
       },
       "cableVoltages": {
         "C0": {
@@ -1298,11 +1066,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1320,11 +1084,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1342,11 +1102,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1354,69 +1110,33 @@
         }
       },
       "conditions": {
-        "C0": {
-          "target": [
-            "cable",
-            "C0"
-          ],
+        "/cable/C0": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C1": {
-          "target": [
-            "cable",
-            "C1"
-          ],
+        "/cable/C1": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C2": {
-          "target": [
-            "cable",
-            "C2"
-          ],
+        "/cable/C2": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "FM": {
-          "target": [
-            "fixed",
-            "P",
-            "M",
-            "F0"
-          ],
+        "/fixed/P/M/F0": {
           "ambientC": 30
         },
-        "FN": {
-          "target": [
-            "fixed",
-            "P",
-            "N",
-            "F0"
-          ],
+        "/fixed/P/N/F0": {
           "ambientC": 30
         },
-        "XCable": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "YCable": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
@@ -1424,13 +1144,7 @@
       },
       "conductorVoltages": {},
       "internalCableVoltages": {
-        "X": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -1442,23 +1156,13 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 110
             }
           }
         },
-        "Y": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -1470,11 +1174,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1487,174 +1187,26 @@
       "topologyComplete": true,
       "injectionsComplete": true,
       "injectionsMa": {
-        "SP": {
-          "terminal": [
-            "S",
-            "BAT+"
-          ],
-          "value": 32000
-        },
-        "SN": {
-          "terminal": [
-            "S",
-            "BAT-"
-          ],
-          "value": -32000
-        },
-        "H1P": {
-          "terminal": [
-            "H1",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H1N": {
-          "terminal": [
-            "H1",
-            "n"
-          ],
-          "value": 16000
-        },
-        "H2P": {
-          "terminal": [
-            "H2",
-            "p"
-          ],
-          "value": -16000
-        },
-        "H2N": {
-          "terminal": [
-            "H2",
-            "n"
-          ],
-          "value": 16000
-        },
-        "A": {
-          "terminal": [
-            "A",
-            "L"
-          ],
-          "value": 32000
-        },
-        "B": {
-          "terminal": [
-            "B",
-            "R"
-          ],
-          "value": -32000
-        },
-        "XLp": {
-          "terminal": [
-            "X",
-            "H",
-            "L",
-            "K",
-            "p"
-          ],
-          "value": 32000
-        },
-        "XRp": {
-          "terminal": [
-            "X",
-            "H",
-            "R",
-            "K",
-            "p"
-          ],
-          "value": -32000
-        },
-        "XLn": {
-          "terminal": [
-            "X",
-            "H",
-            "L",
-            "K",
-            "n"
-          ],
-          "value": -32000
-        },
-        "XRn": {
-          "terminal": [
-            "X",
-            "H",
-            "R",
-            "K",
-            "n"
-          ],
-          "value": 32000
-        },
-        "YLp": {
-          "terminal": [
-            "Y",
-            "H",
-            "L",
-            "K",
-            "p"
-          ],
-          "value": 16000
-        },
-        "YRp": {
-          "terminal": [
-            "Y",
-            "H",
-            "R",
-            "K",
-            "p"
-          ],
-          "value": -16000
-        },
-        "YLn": {
-          "terminal": [
-            "Y",
-            "H",
-            "L",
-            "K",
-            "n"
-          ],
-          "value": -16000
-        },
-        "YRn": {
-          "terminal": [
-            "Y",
-            "H",
-            "R",
-            "K",
-            "n"
-          ],
-          "value": 16000
-        }
+        "/S/BAT+": 32000,
+        "/S/BAT-": -32000,
+        "/H1/p": -16000,
+        "/H1/n": 16000,
+        "/H2/p": -16000,
+        "/H2/n": 16000,
+        "/A/L": 32000,
+        "/B/R": -32000,
+        "/X/H/L/K/p": 32000,
+        "/X/H/R/K/p": -32000,
+        "/X/H/L/K/n": -32000,
+        "/X/H/R/K/n": 32000,
+        "/Y/H/L/K/p": 16000,
+        "/Y/H/R/K/p": -16000,
+        "/Y/H/L/K/n": -16000,
+        "/Y/H/R/K/n": 16000
       },
       "voltages": {
-        "VM": {
-          "ends": [
-            [
-              "P",
-              "M",
-              "a"
-            ],
-            [
-              "P",
-              "M",
-              "PE"
-            ]
-          ],
-          "valueV": 48
-        },
-        "VN": {
-          "ends": [
-            [
-              "P",
-              "N",
-              "a"
-            ],
-            [
-              "P",
-              "N",
-              "PE"
-            ]
-          ],
-          "valueV": 0
-        }
+        "/~1P~1M~1PE/~1P~1M~1a": -48,
+        "/~1P~1N~1PE/~1P~1N~1a": 0
       },
       "cableVoltages": {
         "C0": {
@@ -1669,11 +1221,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1691,11 +1239,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1713,11 +1257,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }
@@ -1725,69 +1265,33 @@
         }
       },
       "conditions": {
-        "C0": {
-          "target": [
-            "cable",
-            "C0"
-          ],
+        "/cable/C0": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C1": {
-          "target": [
-            "cable",
-            "C1"
-          ],
+        "/cable/C1": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "C2": {
-          "target": [
-            "cable",
-            "C2"
-          ],
+        "/cable/C2": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "FM": {
-          "target": [
-            "fixed",
-            "P",
-            "M",
-            "F0"
-          ],
+        "/fixed/P/M/F0": {
           "ambientC": 30
         },
-        "FN": {
-          "target": [
-            "fixed",
-            "P",
-            "N",
-            "F0"
-          ],
+        "/fixed/P/N/F0": {
           "ambientC": 30
         },
-        "XCable": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
         },
-        "YCable": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "ambientC": 30,
           "installation": "tray",
           "groupedCables": 1
@@ -1795,13 +1299,7 @@
       },
       "conductorVoltages": {},
       "internalCableVoltages": {
-        "X": {
-          "target": [
-            "internalCable",
-            "X",
-            "H",
-            "C"
-          ],
+        "/internalCable/X/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -1813,23 +1311,13 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 110
             }
           }
         },
-        "Y": {
-          "target": [
-            "internalCable",
-            "Y",
-            "H",
-            "C"
-          ],
+        "/internalCable/Y/H/C": {
           "toEarth": {
             "p": {
               "kind": "exact",
@@ -1841,11 +1329,7 @@
             }
           },
           "betweenCores": {
-            "PN": {
-              "ends": [
-                "p",
-                "n"
-              ],
+            "/n/p": {
               "kind": "exact",
               "maxAbsV": 48
             }

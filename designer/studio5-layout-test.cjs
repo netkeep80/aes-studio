@@ -1,8 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.cjs');
 (async()=>{
+ const {arrangeElectrical}=require('./studio5-layout.cjs');
  const {electricalProjection,slideElectricalSegment,electricalSegments}=await import('./studio5-entry.mjs'),p=fixture(),before=JSON.stringify(p),initial=electricalProjection(p);
- const key=JSON.stringify(initial.modules[0].address),m=initial.modules[0],edge=initial.edges[0].id;
+ const key=require('../research/multiproject/identity.cjs').addressKey(initial.modules[0].address),m=initial.modules[0],edge=initial.edges[0].id;
  // Independent geometric oracle: each segment has zero intersection with the
  // open interior of every rectangle, including its endpoint's rectangle.
  function oracle(l){
@@ -26,6 +27,10 @@ const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.
   }
  }
  oracle(initial);
+ const arrangement=arrangeElectrical(initial.modules,224),compact=electricalProjection(p,arrangement,new Map(),224);oracle(compact);
+ assert.equal(arrangement.size,initial.modules.length);assert(new Set(compact.modules.map(m=>m.x)).size>1);assert(compact.height<initial.height);
+ assert(compact.modules.every(m=>m.width===224));assert.deepEqual(arrangeElectrical(initial.modules,224),arrangement);assert.deepEqual(compact.edges.map(e=>[e.id,e.ends]),initial.edges.map(e=>[e.id,e.ends]));
+ assert.equal(JSON.stringify(p),before);console.log('UI-R2 deterministic compact draft, exact endpoints, independent obstacle oracle PASS');
  const positions=new Map([[key,[m.x+80,m.y]]]),auto=electricalProjection(p,positions);oracle(auto);
  const manual=slideElectricalSegment(auto,edge,1,46),paths=new Map([[edge,manual]]);
  const moved=electricalProjection(p,positions,paths);oracle(moved);
@@ -47,11 +52,11 @@ const assert=require('node:assert/strict'),{fixture}=require('./studio5-fixture.
  assert.equal(JSON.stringify(p),before);
  console.log('S6C3B-02 unrestricted side-by-side placement and actual collision refusal PASS');
  const q={nodes:{A:{type:'Pin'},B:{type:'Pin'},C:{type:'Pin'}},moduleTypes:{Pin:p.moduleTypes.Pin},connections:{AB:{ends:[['A','p'],['B','p']]}}};
- const row=new Map([['["A"]',[12,12]],['["B"]',[1012,12]],['["C"]',[512,12]]]);
+ const row=new Map([['/A',[12,12]],['/B',[1012,12]],['/C',[512,12]]]);
  const routed=electricalProjection(q,row);oracle(routed);
  const e=routed.edges[0];assert(e.points.some(pt=>pt[1]!==e.points[0][1]),'must detour from blocked horizontal corridor');
  assert.deepEqual(routed,electricalProjection(q,row));
- const changedRow=new Map(row);changedRow.set('["A"]',[12,112]);
+ const changedRow=new Map(row);changedRow.set('/A',[12,112]);
  const stale=electricalProjection(q,changedRow,new Map([['AB',e.points]]));oracle(stale);
  assert(!stale.edges[0].manual);assert.notDeepEqual(stale.edges[0].points[0],e.points[0]);
  assert.deepEqual(electricalProjection(p),initial);assert.deepEqual([...positions],[[key,[m.x+80,m.y]]]);assert.deepEqual([...paths],[[edge,manual]]);

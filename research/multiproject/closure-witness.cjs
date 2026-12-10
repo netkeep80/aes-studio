@@ -8,7 +8,7 @@ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const entries=x=>{if(!obj(x)||Object.keys(x).some(k=>!k.length))fail('DICT');return Object.keys(x).sort().map(k=>[k,x[k]])};
 const bag=x=>x===undefined?{}:x, put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,writable:true,configurable:true});
 const kinds=['profiles','conductorTypes','moduleTypes'];
-const dictionaries=ks=>Object.fromEntries(ks.map(k=>[k,Object.create(null)]));
+const {planDefinitions}=require('./definition-closure.cjs');
 function blank(name='Новый проект'){
  return {format:'AES/research-b2c-1',name,profiles:{},moduleTypes:{},conductorTypes:{},nodes:{},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{}}
 }
@@ -27,36 +27,7 @@ function refs(kind,value){
  }
  return out
 }
-function equivalent(a,b){const aStrict=require('node:assert/strict');try{aStrict.deepEqual(a,b);return true}catch{return false}}
-function planDefinitions(local,source,rootKind,root,{kinds,blank,validate,refs,equal=equivalent}){
- // Explicit profile-specific references and admission, one collision planner.
- validate(local);
- const closure=dictionaries(kinds),order=[],active=new Set(),done=new Set();
- function visit(kind,id){const k=key([kind,id]);if(active.has(k))fail('TYPE_CYCLE');if(done.has(k))return;active.add(k);
-  const v=get(get(source,kind),id);for(const r of refs(kind,v))visit(r.kind,r.o[r.field]);active.delete(k);done.add(k);put(closure[kind],id,clone(v));order.push([kind,id])
- }
- visit(rootKind,root);
- validate({...blank(),...clone(closure)});
- const reserved=Object.fromEntries(kinds.map(k=>[k,new Set([...Object.keys(local[k]),...Object.keys(closure[k])])])),mapping=dictionaries(kinds),added=dictionaries(kinds),assigned=Object.fromEntries(kinds.map(k=>[k,new Set()]));
- for(const [kind,id] of order){
-  const v=clone(closure[kind][id]);
-  for(const r of refs(kind,v))r.o[r.field]=get(mapping[r.kind],r.o[r.field]);
-  let dst=id;
-  if(own(local[kind],id)){
-   if(equal(local[kind][id],v,kind)){put(mapping[kind],id,id);assigned[kind].add(id);continue}
-   // Reuse only an equal local collision suffix not reserved as another source key.
-   const prefix=id+'~', candidates=Object.keys(local[kind]).filter(k=>{
-    if(!k.startsWith(prefix)||own(closure[kind],k)||assigned[kind].has(k))return false;
-    const tail=k.slice(prefix.length),i=Number(tail);return Number.isSafeInteger(i)&&i>0&&String(i)===tail
-   }).sort((a,b)=>Number(a.slice(prefix.length))-Number(b.slice(prefix.length)));
-   const reuse=candidates.find(k=>equal(local[kind][k],v,kind));
-   if(reuse!==undefined){put(mapping[kind],id,reuse);assigned[kind].add(reuse);continue}
-   let i=1;while(reserved[kind].has(id+'~'+i))i++;dst=id+'~'+i;reserved[kind].add(dst)
-  }
-  assigned[kind].add(dst);put(mapping[kind],id,dst);put(added[kind],dst,v)
- }
- return {root:get(mapping[rootKind],root),mapping,added}
-}
+
 function include(local,source,root){return planDefinitions(local,source,'moduleTypes',root,{kinds,blank,validate:p=>inspect(p,null),refs})}
 function applyPlan(m,p,node){const q=clone(m);if(own(q.nodes,node))fail('NODE_OCCUPIED');for(const k of kinds)for(const [id,v] of entries(p.added[k])){if(own(q[k],id))fail('LOCAL_OCCUPIED');put(q[k],id,clone(v))}put(q.nodes,node,{type:p.root});inspect(q,null);return q}
 const mut=(fn,m=F)=>{const x=clone(m);fn(x);return x},bad=(fn,re)=>assert.throws(fn,re),e=(...p)=>key(p);
@@ -64,8 +35,8 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
 module.exports={planDefinitions,refs,blank};
 if(require.main===module)(async()=>{
  test('C2-01',()=>{const p=blank();assert.equal(inspect(p,null),true);assert.deepEqual(admit(key({projects:{P:p}})),['P',p]);bad(()=>inspect(p),/SCENARIO/)});
- test('C2-02',()=>{const p=mut(m=>{m.scenarios={};m.conductors.WP2.ends[1]=null});assert.equal(inspect(p,null),true);assert.deepEqual(admit(key({projects:{P:p}}))[1],p);bad(()=>admit(key({projects:{P:mut(m=>m.nodes.P.type='absent',p)}})),/REFERENCE absent/)});
- test('C2-03',()=>{const p=mut(m=>m.scenarios.Other={...clone(m.scenarios.M1),injectionsMa:{bad:{terminal:['S','missing'],value:1}}});bad(()=>inspect(p,null),/REFERENCE missing/);bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i)});
+ test('C2-02',()=>{const p=mut(m=>{m.scenarios={};m.cables.C2.assignments.p.ends[1]=null});assert.equal(inspect(p,null),true);assert.deepEqual(admit(key({projects:{P:p}}))[1],p);bad(()=>admit(key({projects:{P:mut(m=>m.nodes.P.type='absent',p)}})),/REFERENCE absent/)});
+ test('C2-03',()=>{const p=mut(m=>m.scenarios.Other={...clone(m.scenarios.M1),injectionsMa:{'/S/missing':1}});bad(()=>inspect(p,null),/REFERENCE missing/);bad(()=>admit('{"projects":{"P":{},"\\u0050":{}}}'),/duplicate/i)});
  test('C2-04',()=>{const p=include(blank(),L,'Pack');assert.deepEqual(Object.keys(p.added.profiles),['dc-test']);assert.deepEqual(Object.keys(p.added.conductorTypes),['Cu4']);assert.deepEqual(Object.keys(p.added.moduleTypes).sort(),['Cabinet','Cross','Jumper','Pack','Pin']);assert.equal(p.root,'Pack');assert.equal(p.added.moduleTypes.Jumper.wires.W.type,'Cu4')});
  let plan,installed;
  test('C2-05',()=>{plan=include(F,L,'Pack');assert.equal(plan.mapping.profiles['dc-test'],'dc-test~1');assert.equal(plan.mapping.conductorTypes.Cu4,'Cu4~1');assert.equal(plan.mapping.moduleTypes.Cross,'Cross~1');assert.equal(plan.mapping.moduleTypes.Cabinet,'Cabinet~1');assert.equal(plan.added.moduleTypes.Pack.parts.C.type,'Cabinet~1');assert.equal(plan.added.moduleTypes.Jumper.wires.W.type,'Cu4~1');assert.equal(plan.added.moduleTypes['Cross~1'].fixed.F0.limits.profile,'dc-test~1');assert.equal(plan.added.moduleTypes['Cross~1'].terminals.a.limits.profile,'dc-test~1');assert.equal(plan.added.moduleTypes['Cross~1'].insulation.D1.limits.profile,'dc-test~1');assert.equal(plan.added.moduleTypes['Cabinet~1'].bindings.pIn.limits.profile,'dc-test~1');assert.equal(plan.added.conductorTypes['Cu4~1'].limits.profile,'dc-test~1')});
@@ -75,10 +46,10 @@ if(require.main===module)(async()=>{
  test('C2-09',()=>{const x=clone(L),old=clone(F);delete x.profiles['dc-test'];bad(()=>include(F,x,'Pack'),/REFERENCE dc-test/);assert.deepEqual(F,old);const y=clone(L);delete y.conductorTypes.Cu4;bad(()=>include(F,y,'Pack'),/REFERENCE Cu4/);const z=clone(L);z.moduleTypes.Jumper.wires.W.ends[0]=['L','missing'];bad(()=>include(F,z,'Pack'),/REFERENCE missing/);assert.deepEqual(F,old)});
  test('C2-10',()=>{const x=clone(L);x.moduleTypes.Pin.parts={R:{type:'Pack'}};bad(()=>include(F,x,'Pack'),/TYPE_CYCLE/);bad(()=>applyPlan(F,plan,'P'),/NODE_OCCUPIED/);const y=clone(F);y.profiles['dc-test~1']=clone(F.profiles['dc-test']);bad(()=>applyPlan(y,plan,'Z'),/LOCAL_OCCUPIED/)});
  test('C2-11',()=>{const x=clone(L);for(const k of kinds)x[k]=Object.fromEntries(Object.entries(x[k]).reverse());for(const v of Object.values(x.moduleTypes))if(v.parts)v.parts=Object.fromEntries(Object.entries(v.parts).reverse());const p=include(F,x,'Pack');assert.deepEqual(p.mapping,plan.mapping);assert.deepEqual(p.added,plan.added)});
- test('C2-12',()=>{const r=inspect(mut(m=>{m.scenarios.M1.injectionsMa.SP.value=16000;m.scenarios.M1.injectionsMa.SN.value=-16000;m.scenarios.M1.injectionsMa.H2P.value=0;m.scenarios.M1.injectionsMa.H2N.value=0}));assert.equal(r.checked,'PASS');assert.equal(r.coverage.scope,'declared-limits-only');assert.equal(r.coverage.completeElectricalAssessment,false);assert.ok(r.coverage.unratedTerminals.some(p=>key(p)===e('S','BAT+')));assert.deepEqual(r.coverage.unknownCurrent,[]);const q=inspect(installed);assert.ok(q.coverage.unknownCurrent.some(p=>key(p)===e('internal','Z','W','W')))});
- test('C2-13',()=>{const p=mut(m=>{m.conductors.WP0.lengthM=1});bad(()=>inspect(p,null),/CORE_LENGTH/);const q=mut(m=>{m.physical.conductorRoutes={WP0:{frame:'B',pointsMm:[[0,0,0],[1,0,0]]}}});bad(()=>inspect(q,null),/CORE_ROUTE/)});
+ test('C2-12',()=>{const r=inspect(mut(m=>{m.scenarios.M1.injectionsMa['/S/BAT+']=16000;m.scenarios.M1.injectionsMa['/S/BAT-']=-16000;m.scenarios.M1.injectionsMa['/H2/p']=0;m.scenarios.M1.injectionsMa['/H2/n']=0}));assert.equal(r.checked,'PASS');assert.equal(r.coverage.scope,'declared-limits-only');assert.equal(r.coverage.completeElectricalAssessment,false);assert.ok(r.coverage.unratedTerminals.some(p=>key(p)===e('S','BAT+')));assert.deepEqual(r.coverage.unknownCurrent,[]);const q=inspect(installed);assert.ok(q.coverage.unknownCurrent.some(p=>key(p)===e('internal','Z','W','W')))});
+ test('C2-13',()=>{const p=mut(m=>{m.cables.C0.assignments.p.lengthM=1});bad(()=>inspect(p,null),/SHAPE/);const q=mut(m=>{m.physical.conductorRoutes={WP0:{frame:'B',pointsMm:[[0,0,0],[1,0,0]]}}});bad(()=>inspect(q,null),/REFERENCE WP0/)});
  test('C2-14',()=>{const p=mut(m=>{m.conductors.Loose={type:'Cu4',ends:[null,null],lengthM:2};m.physical.conductorRoutes={Loose:{frame:'B',pointsMm:[[0,0,0],[0,1000,0]]}}});const r=inspect(p);assert.equal(r.conductorLengths.Loose,1);assert.equal(p.conductors.Loose.lengthM,2);assert.equal(r.current[e('external','Loose')].verdict,'UNKNOWN');bad(()=>inspect(mut(m=>m.physical.conductorRoutes={absent:{frame:'B',pointsMm:[[0,0,0],[1,0,0]]}}),null),/REFERENCE absent/)});
- test('C2-15',()=>{const p=clone(installed);p.scenarios.Z={profile:'dc-test~1',topologyComplete:true,injectionsComplete:true,injectionsMa:{I:{terminal:['Z','a'],value:1000},O:{terminal:['Z','b'],value:-1000}},voltages:{}};p.connections.Z={ends:[['Z','a'],['Z','b']]};const r=inspect(p,'Z');assert.deepEqual(r.relations.Z.wires,[['internal','Z','W','W']]);assert.deepEqual(r.current[e('internal','Z','W','W')],{value:1,max:40,verdict:'PASS'});assert.equal(r.current[e('external','WP0')].verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
+ test('C2-15',()=>{const p=clone(installed);p.scenarios.Z={profile:'dc-test~1',topologyComplete:true,injectionsComplete:true,injectionsMa:{'/Z/a':1000,'/Z/b':-1000},voltages:{}};p.connections.Z={ends:[['Z','a'],['Z','b']]};const r=inspect(p,'Z');assert.deepEqual(r.relations.Z.wires,[['internal','Z','W','W']]);assert.deepEqual(r.current[e('internal','Z','W','W')],{value:1,max:40,verdict:'PASS'});assert.equal(r.current[e('core','C0','p')].verdict,'UNKNOWN');assert.equal(r.checked,'UNKNOWN')});
  const make=async root=>{const s=db.newStore(),g=await db.genesis(s,root,{publish:true});db.commit(s,g.stage);return [s,g.head]},stamp='2026-01-01T00:00:00.000Z',ptr=k=>k.replace(/~/g,'~0').replace(/\//g,'~1');
  const [s,h]=await make({entry:null,settings:{},library:L,projects:{P1:F,P2:blank('Другой проект')}});
  const ops=[{op:'test',path:'/projects/P1',value:F},{op:'test',path:'/library',value:L},...kinds.flatMap(k=>entries(plan.added[k]).map(([id,v])=>({op:'add',path:'/projects/P1/'+k+'/'+ptr(id),value:v}))),{op:'add',path:'/projects/P1/nodes/Z',value:{type:plan.root}}];
