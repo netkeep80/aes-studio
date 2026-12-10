@@ -34,6 +34,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-nav button")).to_have_count(3)
         expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
+        before_projection=app.locator("#studio-board-svg").get_attribute("viewBox")
+        before_projection_head=product.locator("#head").input_value()
+        app.locator('[data-board-view-mode="placement"]').click()
+        expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","placement")
+        expect(app.locator("#studio-board-svg")).to_have_attribute("viewBox",before_projection)
+        app.locator('[data-board-view-mode="wiring"]').click()
+        expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","wiring")
+        assert product.locator("#head").input_value()==before_projection_head
         expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
         expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
         expect(app.locator("#studio-physical-inspector #studio-device-inspect + #studio-physical-operations")).to_have_count(1)
@@ -63,7 +71,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             for w,h in ((1600,900),(1280,720)):
                 product.set_viewport_size({"width":w,"height":h})
                 for key in ("scheme","plan","network","calculation","inventory"):
-                    nav="network" if key=="plan" else key
+                    nav=key
                     app.locator("#studio-nav-"+nav).click()
                     expect(app.locator("#studio-nav-"+nav)).to_have_attribute("aria-pressed","true")
                     if key in ("plan","network"):

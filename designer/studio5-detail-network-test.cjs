@@ -12,6 +12,10 @@ function verify(m,project=p,source=expected){
  const coarse=gate.globalPhysicalNetwork(project,m.scale),membership=new Map(coarse.nodes.flatMap(g=>g.members.map(a=>[key(a),g.address])));
  for(const c of m.cards)eq(c.group,membership.get(key(c.address)));
  const ports=new Map(m.terminals.map(t=>[key(t.address),[t.x,t.y]]));
+ for(const c of m.cards){
+  assert(new Set(c.terminals.map(t=>key([t.x,t.y]))).size===c.terminals.length);
+  for(const t of c.terminals)assert(c.terminals.length<=12?t.dx===0&&((t.dy===-1&&t.y===c.y)||(t.dy===1&&t.y===c.y+c.height)):t.dx===1&&t.dy===0&&t.x===c.x+c.width);
+ }
  for(const w of m.conductors){
   const ends=w.ends??[null,null],known=ends.filter(x=>x!==null).length;
   if(!known){eq(w.points,null);continue}

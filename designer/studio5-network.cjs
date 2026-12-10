@@ -70,7 +70,7 @@ function aggregate(p,g,inventory,markingChoices,scale){
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
 const {arrangeCards}=require('./studio5-layout.cjs');
-const detailCardWidth=224;
+const detailCardWidth=180;
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
 function detailSubjects(p,g,inventory,markingChoices,scale){
@@ -86,7 +86,7 @@ function detailSubjects(p,g,inventory,markingChoices,scale){
  }
  const cards=coarse.nodes.flatMap(group=>group.members.map(address=>{
   const k=key(address),terminals=byNode.get(k)??[];
-  return {address,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,width:detailCardWidth,height:38+Math.max(1,terminals.length)*18,terminals}
+  return {address,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,width:detailCardWidth,height:terminals.length<=12?64:38+terminals.length*18,terminals}
  }));
  return {cards,subjects,terminalCount:allTerminals.length}
 }
@@ -97,27 +97,35 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  const {cards:specs,subjects,terminalCount}=detailSubjects(p,g,inventory,markingChoices,scale);
  if(!(positions instanceof Map))throw Error('NETWORK_POSITIONS');
  const cards=[],ports=new Map(),used=new Set();
- let y=12,xDefault=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
+ let y=36,xDefault=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
  for(const spec of specs){
    const {address:a,width,height,group}=spec,positionKey=addressKey(a),groupKey=key(group);
-   if(previousGroup!==null&&previousGroup!==groupKey){xDefault+=detailCardWidth+96;y=12}
+   if(previousGroup!==null&&previousGroup!==groupKey){xDefault+=detailCardWidth+96;y=36}
    previousGroup=groupKey;
    const pos=positions.get(positionKey)??[xDefault,y];
    if(!Array.isArray(pos)||pos.length!==2||!pos.every(v=>Number.isSafeInteger(v)&&v>=12&&v<=49000)||pos[0]+width>50000||pos[1]+height>50000)throw Error('NETWORK_POSITION');
    const [x,v]=pos;used.add(positionKey);
-   const terminals=spec.terminals.map((address,i)=>{
-    const t={address,x:x+width,y:v+38+18*i,pointKnown:g.terminals[key(address)].pointUm!==null};
+   // Screen-side convention only: use declared terminal Y order where available,
+   // split into two compact rows. Dense apparatus retain the same exact terminals
+   // along a taller side. No inference of input/output or conductive continuity.
+   const def=p.moduleTypes[spec.type],compact=spec.terminals.length<=12;
+   const ys=address=>def.terminals[address.at(-1)]?.pointUm?.[1]??Infinity;
+   const ordered=compact?[...spec.terminals].sort((a,b)=>{const u=ys(a),v=ys(b);return u===v?cmp(key(a),key(b)):u<v?-1:1}):spec.terminals;
+   const top=Math.ceil(ordered.length/2);
+   const terminals=ordered.map((address,i)=>{
+    const first=i<top,index=first?i:i-top,count=first?top:ordered.length-top;
+    const t={address,x:compact?x+Math.round(width*(index+1)/(count+1)):x+width,y:compact?v+(first?0:height):v+38+18*i,dx:compact?0:1,dy:compact?(first?-1:1):0,pointKnown:g.terminals[key(address)].pointUm!==null};
     ports.set(key(address),t);return t
    });
    cards.push({...spec,x,y:v,terminals});
-   right=Math.max(right,x+width);bottom=Math.max(bottom,v+height);y+=height+16
+   right=Math.max(right,x+width);bottom=Math.max(bottom,v+height);y+=height+40
  }
  for(const k of positions.keys())if(!used.has(k))throw Error('NETWORK_NODE_REFERENCE');
  if(ports.size!==terminalCount)throw Error('NETWORK_TERMINAL_REFERENCE');
  const boxes=cards.map(c=>({x:c.x,y:c.y,w:c.width,h:c.height}));
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(ortho.overlapCard(boxes[i],boxes[j],12))throw Error('NETWORK_OVERLAP');
  let far=right,low=bottom;
- const toPoint=t=>({x:t.x,y:t.y}),clear=(path,obstacles=boxes)=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,obstacles);
+ const toPoint=t=>({x:t.x,y:t.y}),lead=t=>({...toPoint(t),dx:t.dx,dy:t.dy}),clear=(path,obstacles=boxes)=>path.length>=2&&path.every(q=>Number.isSafeInteger(q.x)&&Number.isSafeInteger(q.y)&&q.x>=0&&q.y>=0&&q.x<=51000&&q.y<=51000)&&ortho.clearPath(path,obstacles);
  const groups=visualBuses(subjects,buses),tracks=new Map();
  // The bus corridor is outside all occurrence rectangles. Each conductor
  // traverses its own parallel track; the corridor is not a graph vertex.
@@ -139,20 +147,21 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
    let path;
    const track=tracks.get(key(s.address));
    if(track){
-    const left=ortho.orthogonalRoute({...u,dx:1,dy:0},{...track.a,dx:-1,dy:0},blocked,null,i),rightPath=ortho.orthogonalRoute({...track.b,dx:1,dy:0},{...v,dx:1,dy:0},blocked,null,i);
+    const left=ortho.orthogonalRoute(lead(a),{...track.a,dx:-1,dy:0},blocked,null,i),rightPath=ortho.orthogonalRoute({...track.b,dx:1,dy:0},lead(b),blocked,null,i);
     if(!clear(left,blocked)||!clear(rightPath,blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
     path=[...left, ...rightPath];
    }else if(a===b){
     // A real repeated endpoint, not an invented second terminal.
-    path=[u,{x:u.x+8,y:u.y},{x:u.x+8,y:u.y+5},{x:u.x,y:u.y+5},u]
+    const t={x:u.x+8*a.dx,y:u.y+8*a.dy},z={x:u.x+5*a.dy,y:u.y+5*a.dx};
+    path=[u,t,{x:t.x+5*a.dy,y:t.y+5*a.dx},z,u]
    }else{
     const preferred=ortho.cleanPath([u,{x:lane,y:u.y},{x:lane,y:v.y},v]);
-    path=clear(preferred,blocked)?preferred:ortho.orthogonalRoute({...u,dx:1,dy:0},{...v,dx:1,dy:0},blocked,null,i)
+    path=a.dx===1&&b.dx===1&&clear(preferred,blocked)?preferred:ortho.orthogonalRoute(lead(a),lead(b),blocked,null,i)
    }
    if(!clear(path,track?boxes:blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
    points=path.map(q=>[q.x,q.y])
   }else if(a||b){
-   const u=toPoint(a??b),v={x:u.x+8,y:u.y},path=a?[u,v]:[v,u];
+   const t=a??b,u=toPoint(t),v={x:u.x+8*t.dx,y:u.y+8*t.dy},path=a?[u,v]:[v,u];
    if(!clear(path,blocked))throw Error('NETWORK_NO_ROUTE '+key(s.address));
    points=path.map(q=>[q.x,q.y]);stub=true
   }
