@@ -149,19 +149,18 @@ function physicalView(project){
  });
  return {boards,unplaced,owners:internalOwnerViews(project,g),commonPlaces:commonPlaceViews(project,g),markingChoices,inventory}
 }
+// Independent read-only projections do not route the electrical drawing.
+// Complete layout admission remains in admittedPhysical/transaction validation.
 function globalPhysicalNetwork(project,scale){
  const {geometry,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  return network.aggregate(project,geometry,inventory,markingChoices,scale)
 }
 function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map()){
  const {geometry,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  return network.detailed(project,geometry,inventory,markingChoices,scale,positions,buses)
 }
 function arrangePhysicalNetwork(project,scale){
  const {geometry,inventory,markingChoices}=validatedPhysical(project);
- if(own(project,'layout'))layout.layoutState(project);
  return network.arrange(project,geometry,inventory,markingChoices,scale)
 }
 function networkLayoutCandidate(project,scale,value){

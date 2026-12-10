@@ -98,7 +98,7 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  const cards=[],ports=new Map(),used=new Set();
  let y=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
  for(const spec of specs){
-   const {address:a,width,height,group}=spec,k=key(a),positionKey=addressKey(a),groupKey=key(group);
+   const {address:a,width,height,group}=spec,positionKey=addressKey(a),groupKey=key(group);
    if(previousGroup!==null&&previousGroup!==groupKey)y+=18;
    previousGroup=groupKey;
    const pos=positions.get(positionKey)??[12,y];
