@@ -257,7 +257,7 @@ export async function main(db,mount){
  let workspace='scheme';
  for(const [key,panel] of Object.entries(panels)){panel.classList.add('studio-panel');panel.hidden=key!==workspace}
  const mark=el('span');mark.className='brandmark';mark.append(uiIcon('bolt'));
- heading.replaceChildren(document.createTextNode('AES '),el('em',null,'Studio'),el('strong',null,VERSION));heading.className='brand';
+ heading.replaceChildren(document.createTextNode('AES '),el('em',null,'Studio'),document.createTextNode(' '),el('strong',null,VERSION));heading.className='brand';
  const descriptor=el('span',null,'Конструктор электросистемы');descriptor.className='descriptor';
  brand.append(menuButton,mark,heading,descriptor,about);bar.append(withIcon(refresh,'sliders'),withIcon(discard,'undo'));
  top.append(brand,status,bar);occurrenceNav.append(el('h3',null,'Иерархия аппаратов'),occurrenceTree);
