@@ -29,7 +29,11 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   eq(free.buses[0].members.map(w=>w.address),[['core','C-RES','a'],['core','C-RES','b']]);
   assert(!demo.moduleTypes[demo.nodes.UPS1.type].fixed);assert(!demo.moduleTypes[demo.nodes.MP1.type].fixed);
   const modes=Object.fromEntries(gate.calculationInputs(demo).occurrences.map(o=>[o.address,{[o.initial]:true}]));
-  for(const k of ['AC','DC']){const result=gate.calculateScenario(demo,k,modes);eq(result.worlds.length,1);assert(result.worlds[0].electrical.multipoles['["UPS1"]']);assert(result.worlds[0].electrical.multipoles['["MP1"]'])}
+  for(const k of ['AC','DC']){const result=gate.calculateScenario(demo,k,modes);eq(result.worlds.length,1);assert(result.worlds[0].electrical.multipoles['["UPS1"]']);assert(result.worlds[0].electrical.multipoles['["MP1"]']);
+   const bounds=result.worlds[0].electrical.multipoles,exact=n=>({n:String(n),d:'1'});
+   if(k==='AC'){eq(bounds['["GS1"]'].groups.AC.power.activeW,exact(-1380));eq(bounds['["EL1"]'].groups.AC.power.activeW,exact(690));eq(bounds['["UPS1"]'].groups['AC-out'].power.activeW,exact(-1380))}
+   else {eq(bounds['["HL1"]'].groups.DC.power.activeW,exact(12));eq(bounds['["MP1"]'].groups.DC.power.activeW,exact(-36));eq(bounds['["UPS1"]'].groups['DC-in'].power.activeW,exact(48))}
+  }
  });
  test('S6B-02 empty projects and absent scenarios do not fabricate observations',()=>{
   eq(admitProject(empty),true);eq(admitCollection({}),true);

@@ -161,7 +161,7 @@ function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map
 }
 function arrangePhysicalNetwork(project,scale){
  const model=detailedPhysicalNetwork(project,scale);
- return layout.arrangeCards(model.cards,300,36)
+ return layout.arrangeCards(model.cards,network.detailCardWidth,36)
 }
 function networkLayoutCandidate(project,scale,value){
  admitProject(project);

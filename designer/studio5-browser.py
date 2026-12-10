@@ -80,13 +80,21 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                         app.locator("#studio-calculate").click()
                         expect(app.locator("#studio-calculation-result")).to_contain_text("Мощность на объявленных границах")
                         expect(app.locator("#studio-calculation-result")).to_contain_text("UPS1 / AC-out")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("P, Вт: 690")
                         product.screenshot(path=str(directory/f"demo-calculation-AC-{w}x{h}.png"),animations="disabled")
                         app.locator("#studio-scenario").select_option("DC")
                         app.locator("#studio-calculate").click()
                         expect(app.locator("#studio-calculation-result")).to_contain_text("MP1 / DC")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("P, Вт: 12")
                     if key=="inventory":
+                        app.locator('[data-inventory-tab="Кабели"]').click()
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_be_visible()
                         expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_contain_text("2 / 1 / 0")
+                        product.screenshot(path=str(directory/f"demo-inventory-cables-{w}x{h}.png"),animations="disabled")
+                        app.locator('[data-inventory-tab="Жилы"]').click()
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["core","C-RES","reserve"]\']')).to_be_visible()
                         expect(app.locator('#studio-inventory-table [data-inventory-address=\'["core","C-RES","reserve"]\']')).to_contain_text("Свободна")
+                        app.locator('[data-inventory-tab="Аппараты"]').click()
                     product.screenshot(path=str(directory/f"demo-{key}-{w}x{h}.png"),animations="disabled")
             assert product.locator("#head").input_value()==head
             if len(sys.argv)>4 and sys.argv[4]:

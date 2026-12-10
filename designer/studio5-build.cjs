@@ -21,7 +21,7 @@ async function main(){
  }else{
   assert.equal(process.argv[5],undefined);
   const p=require('./studio5-demo.cjs').demo();
-  S={entry,settings:{startWorkspace:'physical'},library:{moduleTypes:clone(p.moduleTypes),conductorTypes:clone(p.conductorTypes),sources:clone(p.sources)},projects:{demo:p}}
+  S={entry,settings:{startWorkspace:'physical'},library:{moduleTypes:clone(p.moduleTypes),conductorTypes:clone(p.conductorTypes),cableTypes:clone(p.cableTypes),profiles:clone(p.profiles),sources:clone(p.sources)},projects:{demo:p}}
  }
  admitCollection(S.projects);admitShared(S.settings,S.library);
  const store=db.newStore(),g=await db.genesis(store,S,{publish:true,timestamp:'2026-01-01T00:00:00.000Z'});db.commit(store,g.stage);

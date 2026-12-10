@@ -194,8 +194,17 @@ export async function main(db,mount){
  const libraryInitialLabel=labelled('Начальное состояние (JSON, если требуется)',libraryInitial),libraryLengthLabel=labelled('Заявленная длина, м',libraryLength);
  libraryFields.append(el('legend',null,'Новый экземпляр'),labelled('Группа',libraryKind),libraryKind,labelled('Шаблон',libraryType),libraryType,labelled('Ключ экземпляра',libraryKey),libraryKey,libraryInitialLabel,libraryInitial,libraryLengthLabel,libraryLength,libraryAdd,libraryInfo);
  libraryPanel.append(el('h2',null,'Библиотека оборудования'),libraryFields,el('h3',null,'Исходное определение'),libraryDefinition,libraryEdit);
- const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status');
- inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryStatus,inventoryTable);
+ const inventoryPanel=el('section','studio-inventory-panel'),inventoryTable=el('div','studio-inventory-table'),inventoryStatus=el('p','studio-inventory-status'),inventoryTabs=el('div','studio-inventory-tabs'),inventoryTotals=el('div','studio-inventory-totals');
+ let inventorySection='Аппараты';
+ inventoryPanel.append(el('h2',null,'Ведомость проекта'),inventoryTotals,inventoryTabs,inventoryTable,inventoryStatus);
+ function selectInventory(title){
+  inventorySection=title;
+  for(const n of inventoryTable.children)n.hidden=n.getAttribute('data-inventory-section')!==title;
+  for(const n of inventoryTabs.children)n.setAttribute('aria-pressed',String(n.textContent===title))
+ }
+ for(const title of ['Аппараты','Провода','Кабели','Жилы','Сводная ведомость']){
+  const b=el('button',null,title);b.setAttribute('data-inventory-tab',title);b.onclick=()=>selectInventory(title);inventoryTabs.append(b)
+ }
  const calcPanel=el('section','studio-calculation-panel'),scenarioSelect=el('select','studio-scenario'),modeFields=el('div','studio-mode-fields'),calculate=el('button','studio-calculate','Рассчитать'),calcStatus=el('p','studio-calculation-status'),worldSelect=el('select','studio-calculation-world'),calcResult=el('div','studio-calculation-result');
  const calcEvidence=el('details','studio-calculation-evidence'),calcTopology=el('input','studio-calc-topology'),calcComplete=el('input','studio-calc-complete'),calcTerminalA=el('select','studio-calc-terminal-a'),calcTerminalB=el('select','studio-calc-terminal-b'),calcAddI=el('button','studio-calc-add-injection','Добавить ток'),calcAddV=el('button','studio-calc-add-voltage','Добавить напряжение'),calcObservations=el('div','studio-calc-observations'),calcParameters=el('div','studio-calc-parameters'),calcSave=el('button','studio-calc-save','Сохранить исходные данные'),calcReset=el('button','studio-calc-reset','Сбросить временные значения');
  let calcDirty=false;
@@ -215,7 +224,10 @@ export async function main(db,mount){
  const admissionPanel=el('details','studio-admission'),admissionFile=el('input','studio-admission-file'),admissionLoad=el('button','studio-admission-load','Принять независимые свидетельства'),admissionClear=el('button','studio-admission-clear','Отозвать все свидетельства'),admissionInfo=el('p','studio-admission-info');
  admissionFile.type='file';admissionFile.accept='.json,application/json';admissionInfo.setAttribute('role','status');
  admissionPanel.append(el('summary',null,'Независимый допуск характеристик'),el('p',null,'Только внешний файл от доверенного проверяющего: ключ SHA-256 → точное утверждение C1A/S5. Отпечаток проверяет связь с данными, но не подлинность документа и не компетентность проверяющего. Допуск действует лишь в текущем сеансе проекта и не экспортируется.'),labelled('Файл свидетельств',admissionFile),admissionFile,admissionLoad,admissionClear,admissionInfo);
- calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,admissionPanel,pathPanel,coordinationPanel,faultPanel,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
+ const calcWork=el('div','studio-calc-work'),calcMain=el('div'),calcAdvanced=el('aside');
+ calcMain.append(labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
+ calcAdvanced.append(el('h3',null,'Инженерные проверки'),admissionPanel,pathPanel,coordinationPanel,faultPanel);
+ calcWork.append(calcMain,calcAdvanced);calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,calcWork);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
  for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
   const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
@@ -626,7 +638,7 @@ export async function main(db,mount){
   function table(title,heads,rows){calcResult.append(el('h3',null,title+' · '+rows.length));resultTable(calcResult,heads,rows.map(x=>x[1]),rows.map(x=>x[0]))}
   const e=w.electrical;
   calcResult.append(el('p',null,'Совместимость: '+displayLabel(e.compatibility)+' · Характеристики: '+displayLabel(w.ratings.verdict)+' · Существование режима не доказано.'));
-  const powerText=v=>v===null||v===undefined?'Неизвестно':Object.entries(v).map(([k,x])=>({activeW:'P, Вт',reactiveVar:'Q, вар',apparentVA2:'S², ВА²',activeW2:'P², Вт²',reactiveVar2:'Q², вар²'}[k]??k)+': '+exactValue(x)).join('; ');
+  const powerText=v=>v===null||v===undefined?'Неизвестно':Object.entries(v).map(([k,x])=>({activeW:'P, Вт',reactiveVar:'Q, вар',apparentVA2:'S², ВА²',activeW2:'P², Вт²',reactiveVar2:'Q², вар²',reactiveVarSqrt3:'Q/√3, вар',voltageRmsV2:'U², В²',currentRmsA2:'I², А²'}[k]??k)+': '+exactValue(x)).join('; ');
   const boundaryRows=Object.entries(e.multipoles).flatMap(([k,v])=>Object.entries(v.groups).map(([id,b])=>[k,[addressText(JSON.parse(k))+' / '+id,powerText(b.power),b.balance,b.powerCoverage]]));
   if(boundaryRows.length)table('Мощность на объявленных границах',['Аппарат / граница','Мощность (знак по входу)','Баланс токов','Полнота мощности'],boundaryRows);
   const terminalRows=Object.entries(e.boundaries).map(([k,v])=>[k,[addressText(JSON.parse(k)),v.voltageV.map(exactValue).join('; '),v.currentIntoA.map(exactValue).join('; '),powerText(v.power),v.balance]]);
@@ -911,14 +923,17 @@ export async function main(db,mount){
   }catch(e){libraryInfo.textContent=String(e.message||e)}
  };
  function refreshInventory(){
-  inventoryTable.replaceChildren();inventoryStatus.textContent='';
+  inventoryTable.replaceChildren();inventoryTotals.replaceChildren();inventoryStatus.textContent='';
   const p=selected();if(!p){inventoryStatus.textContent='Выберите проект';return}
   try{
    const {inventory,markingChoices,summary}=gate.inventoryView(p);
+   for(const [label,v] of [['Аппараты',summary.totals.nodes.count],['Провода',summary.totals.wires.count],['Кабели',summary.totals.cables.count],['Жилы',summary.totals.cores.count]]){
+    const tile=el('div');tile.append(el('strong',null,String(v)),el('span',null,label));inventoryTotals.append(tile)
+   }
    const marks=new Map(markingChoices.map(m=>[JSON.stringify(m.address),m.marking]));
    const address=a=>a===null?'—':a.join(' / '),ends=v=>v===null?'Не назначены':v.map(address).join(' → '),length=v=>v===null?'Неизвестно':String(v);
    function table(title,headers,rows,aggregate=false){
-    const box=el('section');box.className='studio-records';const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
+    const box=el('section');box.className='studio-records';box.setAttribute('data-inventory-section',title);const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
     for(const name of headers){const th=el('th',null,name);th.scope='col';head.append(th)}thead.append(head);
     for(const [key,values] of rows){const tr=el('tr');tr.setAttribute(aggregate?'data-inventory-summary':'data-inventory-address',key);for(const v of values){const td=el('td',null,typeof v==='object'?v.text:v);if(typeof v==='object')td.title=v.exact;tr.append(td)}tbody.append(tr)}
     t.append(thead,tbody);box.append(el('h3',null,title+' · '+rows.length),t);inventoryTable.append(box)
@@ -941,6 +956,7 @@ export async function main(db,mount){
    table('Провода',['Адрес','Тип','Длина, м','Концы','Цвет'],wires.map(([k,w])=>[k,[address(w.address),w.type,length(w.lengthM),ends(w.ends),mark(w.address)]]));
    table('Кабели',['Адрес','Тип','Длина, м','Жил','Назначено / свободно / неполно'],cables.map(([k,c])=>[k,[address(c.address),c.type,length(c.lengthM),String(Object.keys(c.cores).length),['ASSIGNED','FREE','INCOMPLETE'].map(a=>Object.values(c.cores).filter(x=>x.assignment===a).length).join(' / ')]]));
    table('Жилы',['Адрес','Тип','Назначение','Концы','Цвет'],cores.map(c=>[JSON.stringify(c.address),[address(c.address),c.type,({FREE:'Свободна',INCOMPLETE:'Неполное',ASSIGNED:'Назначена'})[c.assignment],ends(c.ends),mark(c.address)]]));
+   selectInventory(inventorySection);
    inventoryStatus.textContent='Проектные экземпляры, не закупочная или исполнительная ведомость. Жилы: '+summary.totals.cores.count+' (назначены '+summary.totals.cores.assigned+', неполные '+summary.totals.cores.incomplete+', свободные '+summary.totals.cores.free+'). Длина кабеля учитывается отдельно от жил. ≈ — округлённое отображение; точная рациональная величина доступна в подсказке.'
   }catch(e){inventoryStatus.textContent='Ведомость недоступна: '+String(e.message||e)}
  }
@@ -1895,12 +1911,15 @@ export async function main(db,mount){
     const id=globalKey(b.address),line=svg('polyline',{'data-global-bundle':id,points:b.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':2,tabindex:0,role:'button','aria-label':'Пучок '+id+' · '+b.members.length});
     line.style.cursor='pointer';line.append(svg('title',{},'Проводников: '+b.members.length));
     line.onclick=()=>choose(globalBundle,id,globalGroup);line.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();line.onclick()}};
-    globalSvg.append(line);globalBundle.append(option(id,id+' · '+b.members.length))
+    const segments=b.points.slice(1).map((q,i)=>({a:b.points[i],q,length:Math.abs(q[0]-b.points[i][0])+Math.abs(q[1]-b.points[i][1])})).sort((a,b)=>b.length-a.length);
+    const s=segments[0],x=(s.a[0]+s.q[0])/2,y=(s.a[1]+s.q[1])/2;
+    globalSvg.append(line,svg('text',{x,y:y-4,'text-anchor':'middle',fill:'#315f9c','font-size':11,'font-weight':700,stroke:'#edf1ed','stroke-width':3,'paint-order':'stroke','pointer-events':'none'},String(b.members.length)));
+    globalBundle.append(option(id,b.groups.map(a=>a.slice(1).join(' / ')).join(' — ')+' · '+b.members.length))
    }
    for(const n of globalModel.nodes){
     const id=globalKey(n.address),box=svg('rect',{'data-global-group':id,x:n.x,y:n.y,width:n.width,height:n.height,rx:4,fill:n.kind==='unplaced'?'#fef3c7':'#dbeafe',stroke:'#475569',tabindex:0,role:'button','aria-label':groupName(n)});
     box.style.cursor='pointer';box.onclick=()=>choose(globalGroup,id,globalBundle);box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();box.onclick()}};
-    globalSvg.append(box,svg('text',{x:n.x+8,y:n.y+18,fill:'#334155','font-size':11,'pointer-events':'none'},groupName(n).slice(0,34)),svg('text',{x:n.x+8,y:n.y+34,fill:'#334155','font-size':10,'pointer-events':'none'},'Аппаратов: '+n.members.length+' · внутри: '+n.internal.length));
+    globalSvg.append(box,svg('text',{x:n.x+8,y:n.y+18,fill:'#273a4b','font-size':14,'font-weight':700,'pointer-events':'none'},groupName(n).slice(0,29)),svg('text',{x:n.x+8,y:n.y+34,fill:'#334155','font-size':12,'pointer-events':'none'},'Аппаратов: '+n.members.length+' · внутри: '+n.internal.length));
     globalGroup.append(option(id,groupName(n)))
    }
    globalSelection()
@@ -1960,10 +1979,11 @@ export async function main(db,mount){
    const k=globalKey(c.address),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':c.groupKind==='board'?'#e1ece5':'#e6edf5',stroke:'#475569'});
    rect.append(svg('title',{},k+' · '+globalKey(c.group)));rect.style.cursor=detailLayout.value==='free'?'move':'default';
    rect.addEventListener('pointerdown',e=>startDetailDrag(e,c));detailSvg.append(rect);
-   detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#334155','font-size':11,'pointer-events':'none'},short(c.address.join(' / ')+' · '+c.type)),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},short(c.group.slice(1).join(' / '))));
+   detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#243630','font-size':13,'font-weight':700,'pointer-events':'none'},short(c.address.join(' / '))),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},c.type.length>31?c.type.slice(0,30)+'…':c.type));
+   const groupLabel=svg('title',{},c.group.slice(1).join(' / '));rect.append(groupLabel);
    for(const t of c.terminals){
     const id=globalKey(t.address);
-    detailSvg.append(svg('text',{x:t.x-9,y:t.y+4,'text-anchor':'end',fill:'#334155','font-size':10,'pointer-events':'none'},short(t.address.at(-1))));
+    detailSvg.append(svg('text',{x:t.x-9,y:t.y+4,'text-anchor':'end',fill:'#334155','font-size':11,'pointer-events':'none'},short(t.address.at(-1))));
     const dot=svg('circle',{'data-detail-terminal':id,cx:t.x,cy:t.y,r:3,fill:t.pointKnown?'#475569':'#f59e0b',stroke:'#334155',tabindex:0,role:'button','aria-label':id});
     activate(dot,()=>selectItem(detailTerminal,id,detailWire));dot.append(svg('title',{},id));detailSvg.append(dot)
    }

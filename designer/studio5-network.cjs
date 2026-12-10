@@ -65,6 +65,7 @@ function aggregate(p,g,inventory,markingChoices,scale){
 // and actual terminal addresses. Coordinates below are only screen units.
 const ortho=require('./ortho.js');
 const {arrangeCards}=require('./studio5-layout.cjs');
+const detailCardWidth=224;
 const {dict,shape}=require('../research/multiproject/hybrid-witness.cjs');
 const {addressKey,memberKeys}=require('../research/multiproject/identity.cjs');
 function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=new Map()){
@@ -80,14 +81,14 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
   byNode.get(k).push(a)
  }
  const cards=[],ports=new Map(),used=new Set();
- let y=12,right=312,bottom=80;
+ let y=12,right=12+detailCardWidth,bottom=80;
  for(const group of coarse.nodes){
   for(const a of group.members){
-   const k=key(a),positionKey=addressKey(a),pos=positions.get(positionKey)??[12,y],height=38+Math.max(1,byNode.get(k)?.length??0)*22,width=300;
+   const k=key(a),positionKey=addressKey(a),pos=positions.get(positionKey)??[12,y],height=38+Math.max(1,byNode.get(k)?.length??0)*18,width=detailCardWidth;
    if(!Array.isArray(pos)||pos.length!==2||!pos.every(v=>Number.isSafeInteger(v)&&v>=12&&v<=49000)||pos[0]+width>50000||pos[1]+height>50000)throw Error('NETWORK_POSITION');
    const [x,v]=pos;used.add(positionKey);
    const terminals=(byNode.get(k)??[]).map((address,i)=>{
-    const t={address,x:x+width,y:v+42+22*i,pointKnown:g.terminals[key(address)].pointUm!==null};
+    const t={address,x:x+width,y:v+38+18*i,pointKnown:g.terminals[key(address)].pointUm!==null};
     ports.set(key(address),t);return t
    });
    cards.push({address:a,type:inventory.nodes[k].type,group:group.address,groupKind:group.kind,x,y:v,width,height,terminals});
@@ -179,4 +180,4 @@ function networkScopeValue(positions,buses){
  return {positions:Object.fromEntries([...positions].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,v.slice()])),
  buses:Object.fromEntries([...buses].sort(([a],[b])=>cmp(a,b)).map(([k,v])=>[k,Object.fromEntries(dict(v).sort(([a],[b])=>cmp(a,b)))]))}
 }
-module.exports={aggregate,detailed,visualBuses,validateNetworkLayout,networkScopeValue};
+module.exports={detailCardWidth,aggregate,detailed,visualBuses,validateNetworkLayout,networkScopeValue};
