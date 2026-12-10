@@ -89,5 +89,20 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
  const reopened2=db.adoptStore(db.snapshot(store2));eq((await db.openDatabase(reopened2,h2)).status,'complete');eq(db.readState(reopened2,h2).projects.demo,local);
  eq((await db.openDatabase(reopened2,gen2.head)).status,'complete');eq(db.readState(reopened2,gen2.head),root2);
  console.log('GUI76 A3 connected same-board/cross-board placement, route migration, unchanged identity, cancellation, stale view and reopen PASS');
- console.log('S6-C4d-B native placement 5/5 PASS')
+ const obstacle=gate.emptyProject('GUI76 new obstacle');
+ obstacle.physical.places=clone(demo.physical.places);
+ obstacle.moduleTypes={'Клемма':clone(demo.moduleTypes['Клемма'])};
+ obstacle.conductorTypes=clone(demo.conductorTypes);
+ for(const [id,originUm] of [['T1',[10000,50000,20000]],['T2',[180000,50000,20000]],['O',[90000,140000,30000]]]){
+  obstacle.nodes[id]={type:'Клемма'};obstacle.physical.placements[gate.addressKey([id])]={place:main,originUm}
+ }
+ const direct=gate.createRoutedWireCandidate(obstacle,main,'W','Cu',[['T1','in'],['T2','in']],0.5,[[19,50,90],[189,50,90]]);
+ const detour=gate.placementCandidate(direct,'edit',main,'/O',{place:main,originUm:[90000,30000,30000]});
+ assert.notDeepEqual(detour.physical.conductorRoutes.W,direct.physical.conductorRoutes.W);
+ eq(detour.conductors,direct.conductors);
+ const route=gate.physicalBoards(detour).find(b=>b.id===main).routes[0];
+ eq([route.bounds,route.endpoints,route.obstacles],['PASS','PASS','PASS']);
+ eq(detour.physical.conductorRoutes.W.pointsMm[0],[19,50,90]);eq(detour.physical.conductorRoutes.W.pointsMm.at(-1),[189,50,90]);
+ console.log('GUI76 A3 unrelated wire obstructed by a new apparatus volume rerouted without changing ends or declared length PASS');
+ console.log('S6-C4d-B native placement 6/6 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});

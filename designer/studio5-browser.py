@@ -83,6 +83,62 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                         expect(control).to_have_class(re.compile(r"\bon\b"))
                         reference.screenshot(path=str(directory/f"reference-{key}-{w}x{h}.png"),animations="disabled")
                 reference.close()
+        # Real pointer drag of a connected device in the distributed demo.
+        product.set_viewport_size({"width":1600,"height":900})
+        app.locator("#studio-nav-physical").click()
+        app.locator("#studio-board").select_option("Главный щит")
+        graph=app.locator("#studio-board-svg")
+        device=graph.locator('[data-board-node=\'["node","QF1"]\'] > rect').first
+        rail=graph.locator('[data-rail-target=\'["rail","Главный щит / 2"]\']')
+        document=app.locator("#studio-document")
+        original=json.loads(document.text_content())
+        device.scroll_into_view_if_needed()
+        a=device.bounding_box();b=rail.bounding_box()
+        x,y=a["x"]+a["width"]/2,a["y"]+a["height"]/2
+        product.mouse.move(x,y);product.mouse.down()
+        product.mouse.move(b["x"]+b["width"]*.5+a["width"]/2,b["y"]+b["height"]/2+a["height"]/2,steps=10)
+        product.mouse.up()
+        expect(app.locator("#studio-mount-rail")).to_have_value("Главный щит / 2")
+        offset=int(app.locator("#studio-mount-offset").input_value())
+        assert abs(offset-108000)<=1000 and offset%1000==0
+        assert product.locator("#head").input_value()==head and json.loads(document.text_content())==original
+        apply=app.locator("#studio-mount-apply")
+        apply.click()
+        expect(product.locator("#tx-preview")).to_be_visible(timeout=20000)
+        product.locator("#tx-cancel").click()
+        expect(app.locator("#studio-status")).to_contain_text("Отменено")
+        assert product.locator("#head").input_value()==head and json.loads(document.text_content())==original
+        apply.click()
+        expect(product.locator("#tx-preview")).to_be_visible(timeout=20000)
+        candidate=product.locator("#tx-candidate").text_content().split(": ",1)[1]
+        assert candidate!=head
+        product.locator("#tx-confirm").click()
+        expect(product.locator("#head")).to_have_value(candidate,timeout=20000)
+        expect(app.locator("#studio-status")).to_contain_text("Сохранено")
+        changed=json.loads(document.text_content())
+        assert changed["physical"]["placements"]["/QF1"]=={"rail":"Главный щит / 2","startUm":offset}
+        for field in ("nodes","moduleTypes","connections","conductors","cables","initial","scenarios","layout"):
+            assert changed[field]==original[field],field
+        for key in ("W1","W1N","AC1L","AC1N"):
+            assert changed["physical"]["conductorRoutes"][key]!=original["physical"]["conductorRoutes"][key],key
+        assert changed["physical"]["conductorRoutes"]["W7"]==original["physical"]["conductorRoutes"]["W7"]
+        expect(app.locator('[data-physical-wire="W1"]')).to_contain_text("концы: PASS; препятствия: PASS")
+        if os.environ.get("AES_UI_CAPTURE_DIR"):
+            device.click()
+            product.screenshot(path=str(directory/"demo-QF1-moved-1600x900.png"),animations="disabled")
+        saved=Path(tmp)/"demo-moved.html"
+        with product.expect_download() as download:
+            product.locator("#save").click()
+        download.value.save_as(saved)
+        product.goto(saved.as_uri())
+        product.wait_for_function("document.getElementById('head').value.length===64")
+        product.once("dialog",lambda d:d.accept())
+        product.locator("#launch-entry").click()
+        app=product.frame_locator("#entry-area iframe")
+        expect(app.locator("#studio-board")).to_have_value("Главный щит")
+        assert product.locator("#head").input_value()==candidate and json.loads(app.locator("#studio-document").text_content())==changed
+        expect(app.locator('[data-physical-wire="W1"]')).to_contain_text("концы: PASS; препятствия: PASS")
+        print("GUI76 A3 actual connected drag, cancellation, atomic route commit and offline reopen PASS")
         product.close()
     page.goto(source.as_uri())
     page.wait_for_function("document.getElementById('head').value.length===64")
