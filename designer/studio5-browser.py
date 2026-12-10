@@ -70,11 +70,28 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                     if key=="network":
                         app.locator("#studio-detail-layout").select_option("vertical")
                         expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
+                        expect(app.locator("#studio-detail-svg [data-detail-group-label]")).to_have_count(6)
                         product.screenshot(path=str(directory/f"demo-network-vertical-{w}x{h}.png"),animations="disabled")
                         app.locator("#studio-detail-layout").select_option("free")
                         expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
                         expect(app.locator("#studio-detail-svg [data-detail-bus]")).to_have_count(1)
                         assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
+                        expect(app.locator("#studio-detail-svg [data-detail-group-label]")).not_to_have_count(0)
+                        before_layout=app.locator("#studio-document").text_content()
+                        app.locator("#studio-detail-reset").click()
+                        expect(app.locator("#studio-detail-discard")).to_be_enabled()
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==1
+                        app.locator("#studio-detail-arrange").click()
+                        expect(app.locator("#studio-detail-status")).to_contain_text("Авторасстановка")
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
+                        assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==before_layout
+                        if app.locator("#studio-detail-discard").is_enabled():
+                            app.locator("#studio-detail-discard").click()
+                        expect(app.locator("#studio-detail-save")).to_be_disabled()
+                        terminal=app.locator("#studio-detail-terminal")
+                        terminal.select_option('["QF1","L-out"]')
+                        expect(app.locator('#studio-detail-svg [data-detail-wire=\'["external","W1"]\']')).to_have_attribute("stroke-width","5")
+                        terminal.select_option("")
                     if key=="calculation":
                         app.locator("#studio-scenario").select_option("AC")
                         app.locator("#studio-calculate").click()
@@ -87,7 +104,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                         expect(app.locator("#studio-calculation-result")).to_contain_text("MP1 / DC")
                         expect(app.locator("#studio-calculation-result")).to_contain_text("P, Вт: 12")
                     if key=="inventory":
-                        app.locator('[data-inventory-tab="Кабели"]').click()
+                        tab=app.locator('[data-inventory-tab="Кабели"]')
+                        tab.click();tab.hover()
+                        assert tab.evaluate("(e)=>getComputedStyle(e).backgroundColor")=="rgb(38, 54, 51)"
                         expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_be_visible()
                         expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_contain_text("2 / 1 / 0")
                         product.screenshot(path=str(directory/f"demo-inventory-cables-{w}x{h}.png"),animations="disabled")

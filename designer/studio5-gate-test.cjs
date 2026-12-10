@@ -26,6 +26,22 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const inventory=gate.inventoryView(demo),global=gate.globalPhysicalNetwork(demo,'board'),free=gate.detailedPhysicalNetwork(demo,'board',new Map(Object.entries(demo.layout.network.board.positions)),new Map(Object.entries(demo.layout.network.board.buses)));
   eq(Object.keys(demo.nodes).length,28);eq(Object.keys(inventory.inventory.cables).length,4);eq(inventory.summary.totals.cores,{count:12,assigned:8,incomplete:0,free:4});
   eq(global.total,free.total);assert(new Set(global.nodes.map(n=>n.x)).size>1);assert(new Set(free.cards.map(c=>c.x)).size>1);
+  // Audit the actual public document, not only the adversarial fixture.
+  eq(gate.parseProject(gate.encodeProject('demo',demo)).project,demo);
+  const physical=gate.physicalView(demo);
+  for(const f of [...physical.boards,...physical.commonPlaces])for(const w of f.routes){
+   eq(w.bounds,'PASS');eq(w.obstacles,'PASS');eq(w.endpoints,w.kind==='cable'?'NOT_APPLICABLE':'PASS')
+  }
+  const collected=global.edges.flatMap(b=>b.members).concat(global.internal,global.incomplete,global.free);
+  eq(collected.map(w=>key(w.address)).sort(),free.conductors.map(w=>key(w.address)).sort());
+  eq(new Set(free.conductors.map(w=>key(w.address))).size,free.total);
+  eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions);
+  const ortho=require('./ortho.js'),oldRoute=ortho.orthogonalRoute;
+  try{ortho.orthogonalRoute=()=>{throw Error('UNNECESSARY_ROUTING')};eq(Object.fromEntries(gate.arrangePhysicalNetwork(demo,'board')),demo.layout.network.board.positions)}finally{ortho.orthogonalRoute=oldRoute}
+  for(const k of ['nodes','connections','moduleTypes','conductors','cables','cableTypes','scenarios','profiles','initial','sources']){
+   assert(!Array.isArray(demo[k]));assert(Object.values(demo[k]).every(v=>!Object.hasOwn(v,'id')));
+   const malformed=clone(demo);malformed[k]=Object.entries(demo[k]).map(([id,v])=>({id,...v}));assert.throws(()=>admitProject(malformed))
+  }
   eq(free.buses[0].members.map(w=>w.address),[['core','C-RES','a'],['core','C-RES','b']]);
   assert(!demo.moduleTypes[demo.nodes.UPS1.type].fixed);assert(!demo.moduleTypes[demo.nodes.MP1.type].fixed);
   const modes=Object.fromEntries(gate.calculationInputs(demo).occurrences.map(o=>[o.address,{[o.initial]:true}]));

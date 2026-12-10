@@ -160,8 +160,9 @@ function detailedPhysicalNetwork(project,scale,positions=new Map(),buses=new Map
  return network.detailed(project,geometry,inventory,markingChoices,scale,positions,buses)
 }
 function arrangePhysicalNetwork(project,scale){
- const model=detailedPhysicalNetwork(project,scale);
- return layout.arrangeCards(model.cards,network.detailCardWidth,36)
+ const {geometry,inventory,markingChoices}=validatedPhysical(project);
+ if(own(project,'layout'))layout.layoutState(project);
+ return network.arrange(project,geometry,inventory,markingChoices,scale)
 }
 function networkLayoutCandidate(project,scale,value){
  admitProject(project);

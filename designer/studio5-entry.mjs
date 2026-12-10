@@ -1938,7 +1938,8 @@ export async function main(db,mount){
   }
   for(const node of detailSvg.querySelectorAll('[data-detail-wire]')){
    const k=node.getAttribute('data-detail-wire'),highlight=k===detailWire.value||!!members?.has(k);
-   node.setAttribute('stroke-width',highlight?5:2);node.setAttribute('data-bus-selected',String(!!members?.has(k)))
+   const incident=!!terminal&&rows.some(w=>globalKey(w.address)===k);
+   node.setAttribute('stroke-width',highlight||incident?5:2);node.setAttribute('opacity',wire||terminal||members?highlight||incident?'1':'.22':'1');node.setAttribute('data-bus-selected',String(!!members?.has(k)))
   }
   for(const node of detailSvg.querySelectorAll('[data-detail-bus]'))node.setAttribute('stroke-width',node.getAttribute('data-detail-bus')===busSelect.value?3:1);
   for(const node of detailSvg.querySelectorAll('[data-detail-terminal]'))node.setAttribute('r',node.getAttribute('data-detail-terminal')===detailTerminal.value?5:3);
@@ -1975,12 +1976,18 @@ export async function main(db,mount){
    if(w.marking?.color==='pe')detailSvg.append(svg('polyline',{points,fill:'none',stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5','pointer-events':'none'}));
    if(w.stub){const q=w.ends[0]===null?w.points[0]:w.points.at(-1);detailSvg.append(svg('circle',{cx:q[0],cy:q[1],r:3,fill:'white',stroke:'#64748b','pointer-events':'none'}))}
   }
+  let previousGroup=null;
   for(const c of model.cards){
-   const k=globalKey(c.address),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':c.groupKind==='board'?'#e1ece5':'#e6edf5',stroke:'#475569'});
-   rect.append(svg('title',{},k+' · '+globalKey(c.group)));rect.style.cursor=detailLayout.value==='free'?'move':'default';
+   const k=globalKey(c.address),group=globalKey(c.group),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':c.groupKind==='board'?'#e1ece5':'#e6edf5',stroke:'#475569'});
+   rect.append(svg('title',{},c.address.join(' / ')+' · '+c.type+' · '+c.group.slice(1).join(' / ')));rect.style.cursor=detailLayout.value==='free'?'move':'default';
+   if(detailLayout.value==='vertical'&&previousGroup!==group)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x,y:c.y-3,fill:'#475569','font-size':11,'font-weight':700,'pointer-events':'none'},c.group.slice(1).join(' / ')));
+   previousGroup=group;
    rect.addEventListener('pointerdown',e=>startDetailDrag(e,c));detailSvg.append(rect);
    detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#243630','font-size':13,'font-weight':700,'pointer-events':'none'},short(c.address.join(' / '))),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},c.type.length>31?c.type.slice(0,30)+'…':c.type));
-   const groupLabel=svg('title',{},c.group.slice(1).join(' / '));rect.append(groupLabel);
+   if(detailLayout.value==='free'){
+    const label=c.group.slice(1).join(' / '),name=c.address.join(' / ');
+    if(name.length<=13)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x+c.width-7,y:c.y+14,'text-anchor':'end',fill:'#475569','font-size':9,'pointer-events':'none'},label.length>19?label.slice(0,18)+'…':label))
+   }
    for(const t of c.terminals){
     const id=globalKey(t.address);
     detailSvg.append(svg('text',{x:t.x-9,y:t.y+4,'text-anchor':'end',fill:'#334155','font-size':11,'pointer-events':'none'},short(t.address.at(-1))));
@@ -2028,7 +2035,10 @@ export async function main(db,mount){
  for(const event of ['pointercancel','lostpointercapture'])detailSvg.addEventListener(event,e=>{if(detailDrag?.pointerId===e.pointerId){cancelDetailDrag();detailStatus.textContent='Перемещение отменено'}});
  detailLayout.onchange=()=>{cancelDetailDrag();loadNetworkScope();refreshDetail();controls();detailStatus.textContent='Раскладка загружена'};
  detailArrange.onclick=()=>{if(detailArrange.disabled)return;try{const positions=gate.arrangePhysicalNetwork(selected(),globalScale.value),model=gate.detailedPhysicalNetwork(selected(),globalScale.value,positions,detailBuses);detailPositions=positions;paintDetail(model);detailStatus.textContent='Авторасстановка — черновик';controls()}catch(e){detailStatus.textContent=String(e.message||e)}};
- detailReset.onclick=()=>{if(detailReset.disabled)return;cancelDetailDrag();detailPositions=new Map();refreshDetail();controls();detailStatus.textContent='Автоматическая раскладка (черновик)'};
+ detailReset.onclick=()=>{if(detailReset.disabled)return;cancelDetailDrag();try{
+  const positions=new Map(),model=gate.detailedPhysicalNetwork(selected(),globalScale.value,positions,detailBuses);
+  detailPositions=positions;paintDetail(model);controls();detailStatus.textContent='Вертикальная раскладка (черновик)'
+ }catch(e){detailStatus.textContent=String(e.message||e)}};
  detailDiscard.onclick=()=>{if(detailDiscard.disabled)return;cancelDetailDrag();loadNetworkScope();refreshDetail();controls();detailStatus.textContent='Черновик отменён'};
  detailSave.onclick=()=>{if(detailSave.disabled)return;const value=draftNetworkScope(),scale=globalScale.value;return commit(()=>gate.changeNetworkLayout(db,view,id,scale,value))};
  function chooseBus(){
