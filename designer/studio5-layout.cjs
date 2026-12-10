@@ -65,15 +65,15 @@ function arrangeElectrical(modules,cardWidth=defaultCardWidth){
  return arrangeCards(modules,cardWidth)
 }
 // Shared screen-only packing; callers provide actual card heights.
-function arrangeCards(modules,cardWidth){
+function arrangeCards(modules,cardWidth,origin=12){
  if(!modules.length)return new Map();
  const gap=96,width=cardWidth+gap;
  const total=modules.reduce((h,m)=>h+m.height+24,0);
  const columns=Math.max(1,Math.min(modules.length,Math.ceil(Math.sqrt(1.5*total/width))));
- const bottoms=Array(columns).fill(12),positions=new Map();
+ const bottoms=Array(columns).fill(origin),positions=new Map();
  for(const m of modules){
   const column=bottoms.indexOf(Math.min(...bottoms));
-  positions.set(addressKey(m.address),[12+column*width,bottoms[column]]);
+  positions.set(addressKey(m.address),[origin+column*width,bottoms[column]]);
   bottoms[column]+=m.height+24
  }
  return positions

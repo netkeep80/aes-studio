@@ -65,6 +65,28 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                     expect(app.locator("#studio-nav-"+nav)).to_have_attribute("aria-pressed","true")
                     if key in ("plan","network"):
                         app.locator("#studio-global-mode").select_option("aggregate" if key=="plan" else "detail")
+                    if key=="plan":
+                        expect(app.locator("#studio-global-svg [data-global-group]")).not_to_have_count(0)
+                    if key=="network":
+                        app.locator("#studio-detail-layout").select_option("vertical")
+                        expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
+                        product.screenshot(path=str(directory/f"demo-network-vertical-{w}x{h}.png"),animations="disabled")
+                        app.locator("#studio-detail-layout").select_option("free")
+                        expect(app.locator("#studio-detail-svg [data-detail-card]")).to_have_count(28)
+                        expect(app.locator("#studio-detail-svg [data-detail-bus]")).to_have_count(1)
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
+                    if key=="calculation":
+                        app.locator("#studio-scenario").select_option("AC")
+                        app.locator("#studio-calculate").click()
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("Мощность на объявленных границах")
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("UPS1 / AC-out")
+                        product.screenshot(path=str(directory/f"demo-calculation-AC-{w}x{h}.png"),animations="disabled")
+                        app.locator("#studio-scenario").select_option("DC")
+                        app.locator("#studio-calculate").click()
+                        expect(app.locator("#studio-calculation-result")).to_contain_text("MP1 / DC")
+                    if key=="inventory":
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["cable","C-RES"]\']')).to_contain_text("2 / 1 / 0")
+                        expect(app.locator('#studio-inventory-table [data-inventory-address=\'["core","C-RES","reserve"]\']')).to_contain_text("Свободна")
                     product.screenshot(path=str(directory/f"demo-{key}-{w}x{h}.png"),animations="disabled")
             assert product.locator("#head").input_value()==head
             if len(sys.argv)>4 and sys.argv[4]:

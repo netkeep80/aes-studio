@@ -48,7 +48,7 @@ function aggregate(p,g,inventory,markingChoices,scale){
  for(const b of bs)for(const a of b.groups)groups.get(key(a)).bundles.push(b.address);
  // Compact placement uses the same packer as the electrical workspace.
  const width=244,cards=ns.map(n=>({...n,width,height:Math.max(66,40+14*n.bundles.length)}));
- const positions=arrangeCards(cards,width);
+ const positions=arrangeCards(cards,width,36);
  const nodes=cards.map(n=>{const [x,y]=positions.get(addressKey(n.address));return {...n,x,y}});
  const lookup=new Map(nodes.map(n=>[key(n.address),n])),boxes=nodes.map(n=>({x:n.x,y:n.y,w:n.width,h:n.height}));
  let right=Math.max(300,...nodes.map(n=>n.x+n.width+24)),bottom=Math.max(80,...nodes.map(n=>n.y+n.height+24));
