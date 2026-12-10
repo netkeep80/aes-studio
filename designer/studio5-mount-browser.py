@@ -44,6 +44,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     initial=head()
     expect(doc).to_contain_text('"DB2"')
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     boards=frame.locator("#studio-board")
     graph=frame.locator("#studio-board-svg")
     mounts=frame.locator("#studio-mount-node")
@@ -96,9 +97,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(boards).to_have_value("DB2")
     expect(graph.locator("[data-board-node]")).to_have_count(2)
     final=head()
-    mounts.select_option('/P/M');apply.click()
-    expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
-    assert head()==final
+    mounts.select_option('/P/M')
+    expect(apply).to_be_disabled()
+    expect(frame.locator("#studio-mount-discard")).to_be_disabled()
+    assert head()==final and project()==expected
     boards.select_option("DB")
     expect(graph.locator("[data-board-node]")).to_have_count(0)
     select.select_option(peer_id);assert project()==peer and head()==final
@@ -114,6 +116,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-project").select_option("P1")
     assert head()==final and project()==expected
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     frame.locator("#studio-board").select_option("DB2")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
     assert not errors,errors

@@ -70,12 +70,6 @@ jobs:
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/control.html"
           reference=
           if test "$GITHUB_EVENT_NAME" = pull_request; then
             git worktree add --detach "$RUNNER_TEMP/aes-reference" e0baef55fe857408a2f64334bebb75871ee88d66
@@ -85,6 +79,12 @@ jobs:
             git worktree remove "$RUNNER_TEMP/aes-reference"
           fi
           AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/control.html" "$(python3 designer/build.py --version)" dist/index.html ${reference:+"$reference"}
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/control.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/control.html"

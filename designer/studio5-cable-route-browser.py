@@ -40,6 +40,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm(before)
     assert project()==p,(project(),p)
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     frame.locator("#studio-wire-routes > summary").click()
     kind=frame.locator("#studio-route-kind")
     wire=frame.locator("#studio-wire-route")
@@ -108,6 +109,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     expect(frame.locator('[data-board-cable="C1"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC1-B03 no-op, kind switch, isolation and offline reopen PASS")

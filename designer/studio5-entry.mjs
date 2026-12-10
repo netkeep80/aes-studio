@@ -1300,7 +1300,7 @@ export async function main(db,mount){
   mountSelect.value=mountNewNode.value='';mountChoice()
  };
  mountSelect.onchange=mountNewNode.onchange=mountChoice;
- mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=placementChanged();controls()};
+ mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=placementChanged();if(!mountDirty)mountChoice();controls()};
  mountDiscard.onclick=()=>{if(mountDiscard.disabled)return;mountDirty=false;mountChoice();controls()};
  mountApply.onclick=()=>{
   if(mountApply.disabled||busy||otherPending())return;
@@ -1700,7 +1700,7 @@ export async function main(db,mount){
     const attrs={points:w.points.map(q=>q.join(',')).join(' '),fill:'none','data-route-diagnostic':w.diagnostic,'vector-effect':'non-scaling-stroke'};
     const decoration={...attrs,'data-board-decoration-address':address,'data-board-route-decoration':w.address[0]==='external'?w.address[1]:address,'pointer-events':'none'};
     if(w.diagnostic==='FAIL'||w.marking?.color==='white')boardSvg.append(svg('polyline',{...decoration,stroke:w.diagnostic==='FAIL'?'#b91c1c':'#475569','stroke-width':5}));
-    const line=svg('polyline',{...attrs,'data-board-conductor':address,...(w.address[0]==='external'?{'data-board-wire':w.address[1]}:{}),stroke:w.marking?gate.markingPalette[w.marking.color][1]:'#2563eb','stroke-width':2,tabindex:0,role:'button','aria-label':caption,'pointer-events':'stroke'});
+    const line=svg('polyline',{...attrs,'data-board-conductor':address,'data-marking':w.marking?.color??'UNKNOWN',...(w.address[0]==='external'?{'data-board-wire':w.address[1]}:{}),stroke:w.marking?gate.markingPalette[w.marking.color][1]:'#2563eb','stroke-width':2,tabindex:0,role:'button','aria-label':caption,'pointer-events':'stroke'});
     line.append(svg('title',{},caption));line.style.cursor='pointer';line.addEventListener('click',choose);line.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});boardSvg.append(line);
     if(w.marking?.color==='pe')boardSvg.append(svg('polyline',{...decoration,'data-marking-stripe':address,stroke:'#f2d848','stroke-width':1.5,'stroke-dasharray':'6 5'}))
    }
@@ -1712,7 +1712,7 @@ export async function main(db,mount){
   }
   if(model.conductors.some(w=>!w.points))boardSvg.append(svg('text',{x:25,y:Math.max(12,model.height-8),fill:'#a11b1b','font-size':11},'Не построены некоторые условные линии; точные связи доступны в инспекторе.'));
   for(const t of model.terminals)boardTerminal(t.address,t.x,t.y,t.pointKnown);
-  boardInfo.textContent=b.id+' · '+model.cards.length+' аппаратов · '+model.conductors.length+' проводников и жил · '+model.exits.length+' внешних отводов · условная схема';
+  boardInfo.textContent=b.id+' · '+(b.frame.sizeUm?b.frame.sizeUm.map(v=>Number(v)/1000).join(' × ')+' мм':'Размеры неизвестны')+' · '+model.cards.length+' аппаратов · '+model.conductors.length+' проводников и жил · '+model.exits.length+' внешних отводов · условная схема';
  }
  function drawPhysical(repaint=false){
   boardSvg.replaceChildren();boardList.replaceChildren();routeScale=null;

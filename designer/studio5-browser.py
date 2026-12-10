@@ -75,6 +75,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                 expect(app.locator("#studio-device-name")).to_have_text("QD1")
                 if mode=="wiring":
                     expect(app.locator("#studio-board-svg [data-board-conductor].studio-device-wire")).to_have_count(8)
+                    if os.environ.get("AES_UI_CAPTURE_DIR"):
+                        capture_dir=Path(os.environ["AES_UI_CAPTURE_DIR"]);capture_dir.mkdir(parents=True,exist_ok=True)
+                        product.screenshot(path=str(capture_dir/f"demo-QD1-wiring-{w}x{h}.png"),animations="disabled")
                     for key in ("EL1N","EL2N","EL3N"):
                         exit=app.locator(f'[data-board-exit=\'["external","{key}"]\']')
                         expect(exit).to_contain_text(key)
@@ -432,6 +435,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert page.locator("#head").input_value() == initial
     # S6-C4b: actual SVG and explicit unknowns, no transaction.
     frame.locator('[data-studio-board-nav="DB"]').click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     expect(frame.locator("#studio-board")).to_have_value("DB")
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
