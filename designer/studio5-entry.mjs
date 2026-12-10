@@ -252,7 +252,10 @@ export async function main(db,mount){
  calcTopology.type=calcComplete.type='checkbox';
  const checkLabel=(control,title)=>{const label=el('label');label.append(control,document.createTextNode(' '+title));return label};
  calcEvidence.append(el('summary',null,'Исходные данные и параметры'),el('p',null,'Расчёт использует временные значения. Запись — только отдельной командой. Пустое числовое поле означает неизвестное значение, не ноль.'),checkLabel(calcTopology,'Топология полна'),checkLabel(calcComplete,'Вводы токов полны'),labelled('Клемма A',calcTerminalA),calcTerminalA,labelled('Клемма B',calcTerminalB),calcTerminalB,calcAddI,calcAddV,calcObservations,calcParameters,calcSave,calcReset);
- const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calcEvidence,calculate);
+ const modeDetails=el('details','studio-calculation-modes'),modeSummary=el('summary',null,'Состояния аппаратов');
+ modeDetails.append(modeSummary,modeFields);
+ const calcFields=el('fieldset');const calcBar=el('div');calcBar.className='studio-section-tools';calcBar.append(labelled('Сценарий',scenarioSelect),scenarioSelect,calculate);
+ calcFields.append(el('legend',null,'Параметрический режим'),calcBar,modeDetails,calcEvidence);
  const pathPanel=el('details','studio-path-calculation'),pathTerminals=['Источник + / первый','Источник − / второй','Приёмник + / первый','Приёмник − / второй'].map((title,i)=>({title,control:el('select','studio-path-terminal-'+i)})),pathParts=el('div','studio-path-parts'),impedanceFields=el('div','studio-path-impedances'),pathBudget=el('input','studio-path-budget'),pathBudgetKind=el('select','studio-path-budget-kind'),pathRun=el('button','studio-path-run','Рассчитать падение напряжения'),pathResult=el('div','studio-path-result');
  pathBudget.type='number';pathBudget.min='0';pathBudget.step='any';pathBudget.placeholder='Неизвестен';pathBudgetKind.append(option('magnitude','Разность модулей'),option('phasor','Модуль разности координат'));
  pathPanel.append(el('summary',null,'Падение напряжения и импедансы'),el('p',null,'Сначала рассчитайте выбранный режим. Задайте прямой и обратный физические пути в порядке от источника к приёмнику. Импедансы — временные данные, не паспорт оборудования.'),...pathTerminals.flatMap(x=>[labelled(x.title,x.control),x.control]),pathParts,impedanceFields,labelled('Допустимая разность, В',pathBudget),pathBudget,labelled('Критерий',pathBudgetKind),pathBudgetKind,pathRun,pathResult);
@@ -470,9 +473,13 @@ export async function main(db,mount){
   for(const x of calcInputs?.occurrences??[]){
    const label=el('label',null,gate.addressSegments(x.address).join(' / ')),input=el('select');input.multiple=true;input.size=Math.min(4,x.modes.length);input.setAttribute('data-calculation-occurrence',x.address);
    input.append(...x.modes.map(m=>option(m,({closed:'Замкнут',open:'Разомкнут',intact:'Цел',off:'Отключён',A:'Источник A',B:'Источник B'})[m]??m)));for(const o of input.options)o.selected=o.value===x.initial;
-   input.onchange=clearCalculation;label.append(input);modeFields.append(label)
+   input.onchange=()=>{summarizeModes();clearCalculation()};label.append(input);modeFields.append(label)
   }
-  refreshCalculationEvidence();clearCalculation()
+  summarizeModes();refreshCalculationEvidence();clearCalculation()
+ }
+ function summarizeModes(){
+  const controls=[...modeFields.querySelectorAll('select')],selected=controls.reduce((n,x)=>n+x.selectedOptions.length,0);
+  modeSummary.textContent='Состояния аппаратов · '+controls.length+' аппаратов · '+selected+' выбранных состояний';
  }
  let pathRows={outgoing:[],returning:[]},pathSubjects=new Map(),impedanceRows=new Map();
  function modeChoices(){return Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]))}
@@ -1643,7 +1650,7 @@ export async function main(db,mount){
    if(local){
     boardSvg.append(svg('rect',{x:23,y:23,width:Math.max(0,w*scale-6),height:Math.max(0,h*scale-6),rx:3,fill:'none',stroke:'#f9faf4','stroke-width':1,'pointer-events':'none'}));
     if(w*scale>36&&h*scale>36)for(const [x,y] of [[29,29],[11+w*scale,29],[29,11+h*scale],[11+w*scale,11+h*scale]])boardSvg.append(svg('circle',{cx:x,cy:y,r:3.5,fill:'url(#railMetal)',stroke:'#849189','pointer-events':'none',class:'cabinet-screw'}));
-    boardSvg.append(svg('text',{x:24,y:15,fill:'#334155','font-size':11,'font-weight':650},b.id+' · '+w/1000+' × '+h/1000+' мм'))
+    // Name and dimensions are already in the visible cabinet header.
    }
   }
   for(const x of b.places??[]){
@@ -1661,9 +1668,10 @@ export async function main(db,mount){
     const x1=20+u*scale,x2=20+(u+len)*scale,y=20+v*scale;
     const line=svg('line',{'data-board-rail':id,x1,x2,y1:y,y2:y,stroke:'url(#railMetal)','stroke-width':10});line.append(svg('title',{},id+' · '+len/1000+' мм'));boardSvg.append(line);
     boardSvg.append(svg('line',{x1,x2,y1:y,y2:y,stroke:'#cbd5e1','stroke-width':1,'pointer-events':'none'}));
-    boardSvg.append(svg('text',{x:x1,y:y-13,fill:'#334155','font-size':10,'font-weight':600,class:'board-rail-caption','pointer-events':'none'},'DIN '+x.address[1].split(' / ').at(-1)+' · '+len/1000+' мм'));
+    const railLabel=x.address[1].startsWith(b.id+' / ')?x.address[1].slice(b.id.length+3):x.address[1];
+    if(x1>55&&railLabel.length<=6)boardSvg.append(svg('text',{x:x1-7,y:y+3,'text-anchor':'end',fill:'#334155','font-size':9,'font-weight':600,class:'board-rail-caption','pointer-events':'none'},railLabel));
    if(local&&len%18000===0&&len/18000<=48)for(let i=0;i<len/18000;i++){
-    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-3,'text-anchor':'middle','font-size':8,fill:'#52636b',class:'board-rail-caption','pointer-events':'none'},String(i+1)))
+    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-20,'text-anchor':'middle','font-size':8,fill:'#52636b',class:'board-rail-caption','pointer-events':'none'},String(i+1)))
    }
     if(local){
      const hit=svg('line',{'data-rail-target':id,x1,x2,y1:y,y2:y,stroke:'transparent','stroke-width':14,'pointer-events':'stroke'});

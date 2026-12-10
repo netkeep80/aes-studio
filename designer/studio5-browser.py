@@ -303,6 +303,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-nav-calculation").click()
     expect(frame.locator("#studio-calculation-result table")).to_have_count(0)
     frame.locator("#studio-scenario").select_option("M2")
+    modes=frame.locator("#studio-calculation-modes")
+    if not modes.evaluate("n=>n.open"):
+        modes.locator("summary").click()
     for address in ("/A/K","/B/K"):
         frame.locator('[data-calculation-occurrence="'+address+'"]').select_option("closed")
     frame.locator("#studio-calculate").click()
@@ -567,6 +570,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     before_fault=page.locator("#head").input_value()
     frame.locator("#studio-nav-calculation").click()
     frame.locator("#studio-scenario").select_option("D")
+    modes=frame.locator("#studio-calculation-modes")
+    if not modes.evaluate("n=>n.open"):
+        modes.locator("summary").click()
     frame.locator('[data-calculation-occurrence="/R"]').select_option("closed")
     frame.locator("#studio-calculate").click()
     expect(frame.locator("#studio-calculation-result table")).to_have_count(2)
