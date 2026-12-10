@@ -125,7 +125,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         assert float(visible_routes.first.evaluate("n=>getComputedStyle(n).opacity"))==1
         app.locator("#studio-focus-wires").click()
         assert product.locator("#head").input_value()==head
-        app.locator("#studio-device-links button").filter(has_text="SA1").first.click()
+        app.locator("#studio-device-links button.linkchip").filter(has_text="SA1").first.click()
         expect(app.locator("#studio-device-name")).to_have_text("SA1")
         app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
         assert product.locator("#head").input_value()==head
