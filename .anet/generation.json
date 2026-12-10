@@ -1,13 +1,13 @@
 {
   "schema": "anet-github-library-generation/research-1",
   "scope": "netkeep80/aes-studio",
-  "generation": 116,
-  "predecessor_commit": "5624a9cab9530e567dd0ecc626f3876705f4c276",
+  "generation": 117,
+  "predecessor_commit": "d2c423b8ab676d2cb67967c1972b80ad9dae6596",
   "root": {
-    "path": "/aes-studio/anet/g00000000000000000116/summary-G116.json",
-    "file_id": "file_00000000b5c8821088297ea1e6475db8",
-    "size_bytes": 583129,
-    "sha256": "28fcba4264de591c02f087f908967d90ad375e6da13de0e0471c280ad72ebeba"
+    "path": "/aes-studio/anet/g00000000000000000117/summary-G117.json",
+    "file_id": "file_00000000d3f88210b2c9df298ea6a9c2",
+    "size_bytes": 586315,
+    "sha256": "d88466392fd743ba096447bf30ecc8373fe3afd7cf41478af29a4b0fbd3f65a2"
   },
   "application_effects_allowed": false
 }
