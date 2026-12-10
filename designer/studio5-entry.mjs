@@ -148,7 +148,7 @@ export async function main(db,mount){
   const panel=el('div',id),tools=el('div'),wide=el('button',id+'-wide','Развернуть полотно'),minus=el('button',id+'-out','−'),plus=el('button',id+'-in','+'),fit=el('button',id+'-fit','Вписать'),fitWidth=el('button',id+'-fit-width','По ширине'),actual=el('button',id+'-actual','1:1'),percent=el('span',id+'-percent','100%');
   panel.className='studio-drawing';tools.className='studio-drawing-tools panelhead';minus.setAttribute('aria-label','Уменьшить масштаб');plus.setAttribute('aria-label','Увеличить масштаб');
   let zoom=1,autoFit=svgNode===boardSvg;
-  const verticalRatio=()=>svgNode===boardSvg&&boardSvg.dataset.boardView==='wiring'?.55:1;
+  const verticalRatio=()=>svgNode===boardSvg&&boardSvg.dataset.boardView==='wiring'?wiringRatio:1;
   function scale(value){const box=svgNode.viewBox.baseVal;if(!box.width||!box.height)return;zoom=Math.max(.1,Math.min(4,value));svgNode.style.width=box.width*zoom+'px';svgNode.style.height=box.height*zoom*verticalRatio()+'px';svgNode.style.maxWidth='none';percent.textContent=Math.round(zoom*100)+'%'}
   function fitCanvas(){const box=svgNode.viewBox.baseVal;if(box.width&&box.height&&host.clientWidth&&host.clientHeight)scale(Math.min(svgNode===boardSvg?4:1,(host.clientWidth-8)/box.width,(host.clientHeight-8)/(box.height*verticalRatio())))}
   minus.onclick=()=>{autoFit=false;scale(zoom/1.2)};plus.onclick=()=>{autoFit=false;scale(zoom*1.2)};actual.onclick=()=>{autoFit=false;scale(1)};
@@ -191,14 +191,16 @@ export async function main(db,mount){
  boardProperties.onclick=()=>jumpTo(structure);boardAdd.onclick=()=>{if(!mountMode.disabled&&!mountDirty){mountMode.value='create';mountChoice()}jumpTo(mountTools)};
  boardAdd.className='primary';physicalActions.append(boardProperties,boardAdd);
  const physicalBar=el('div');physicalBar.className='studio-section-tools';
+ const wiringRatio=.32;
  let boardViewMode='wiring';
+ boardSvg.style.setProperty('--board-compression',String(wiringRatio));boardSvg.style.setProperty('--board-stretch',String(1/wiringRatio));
  const boardTabs=el('div');boardTabs.className='segmented';
  const boardTabsByMode=new Map();
  function updateBoardView(){
   const compact=physicalScope.value==='board'&&boardViewMode==='wiring';
   boardSvg.dataset.boardView=compact?'wiring':'placement';
   boardSvg.setAttribute('preserveAspectRatio',compact?'none':'xMidYMid meet');
-  boardTabs.hidden=physicalScope.value!=='board';
+  boardTabs.hidden=focusWires.hidden=physicalScope.value!=='board';
   for(const [mode,b] of boardTabsByMode)b.setAttribute('aria-pressed',String(mode===boardViewMode));
  }
  for(const [mode,title] of [['wiring','Проводка'],['placement','Масштабная компоновка']]){
@@ -207,7 +209,11 @@ export async function main(db,mount){
   b.onclick=()=>{if(mountDrag||routeDrag)return;boardViewMode=mode;updateBoardView()};
   boardTabsByMode.set(mode,b);boardTabs.append(b)
  }
- physicalBar.append(boardTabs,labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
+ const focusWires=el('button','studio-focus-wires','Акцент связей');
+ focusWires.title='Приглушить несвязанные с выбранным аппаратом трассы; все проводники остаются на полотне';
+ focusWires.setAttribute('aria-pressed','true');boardSvg.dataset.focusWires='true';
+ focusWires.onclick=()=>{const active=focusWires.getAttribute('aria-pressed')!=='true';focusWires.setAttribute('aria-pressed',String(active));boardSvg.dataset.focusWires=String(active)};
+ physicalBar.append(boardTabs,focusWires,labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
  physicalView.replaceChildren(physicalTitle,physicalActions,boardInfo,physicalBar);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);
  const physicalData=el('section');physicalData.className='studio-records';physicalData.append(el('h3',null,'Состав и диагностика'),boardList);physicalView.append(physicalData);
  const coarseInspect=inspector('studio-global-inspector','Выбранная группа или пучок');
@@ -1137,7 +1143,8 @@ export async function main(db,mount){
   const owner=n?.address.slice(1),sameOwner=a=>!!owner&&Array.isArray(a)&&portKey(a.slice(0,-1))===portKey(owner);
   const links=n?[...wires,...cores].filter(w=>w.ends?.some(sameOwner)):[];
   const linked=new Set(links.filter(w=>w.address[0]==='external').map(w=>w.address[1]));
-  for(const line of boardSvg.querySelectorAll('[data-board-wire]'))line.classList.toggle('studio-device-wire',linked.has(line.getAttribute('data-board-wire')));
+  boardSvg.dataset.hasDevice=String(!!n);
+  for(const line of boardSvg.querySelectorAll('[data-board-wire],[data-board-route-decoration]'))line.classList.toggle('studio-device-wire',linked.has(line.getAttribute('data-board-wire')??line.getAttribute('data-board-route-decoration')));
   for(const dot of boardSvg.querySelectorAll('[data-board-terminal]'))dot.classList.toggle('studio-device-terminal',sameOwner(JSON.parse(dot.getAttribute('data-board-terminal'))));
   if(!n){deviceInspect.append(el('p',null,'Выберите аппарат на полотне.'));return}
   const title=el('h4','studio-device-name',owner.join(' / ')),def=selected().moduleTypes[n.type];
@@ -1291,7 +1298,7 @@ export async function main(db,mount){
   routeApply.disabled=blocked||!wire||!routeDraft()
  }
  function routePolylineSvg(points,attrs){
-  return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none',...attrs})
+  return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none','vector-effect':'non-scaling-stroke',...attrs})
  }
  function cancelRouteDrag(){
   if(!routeDrag)return;
@@ -1336,7 +1343,7 @@ export async function main(db,mount){
    routeHandles=svg('g',{'data-wire-segments':'true'});
    for(const segment of gate.wireSegments(pts)){
     const [a,b]=[pts[segment.index],pts[segment.index+1]];
-    const line=svg('line',{'data-wire-segment':segment.index,x1:20+a[0]*1000*routeScale,y1:20+a[1]*1000*routeScale,x2:20+b[0]*1000*routeScale,y2:20+b[1]*1000*routeScale,stroke:'#15803d','stroke-opacity':0.01,'stroke-width':12,'pointer-events':'stroke'});
+    const line=svg('line',{'data-wire-segment':segment.index,x1:20+a[0]*1000*routeScale,y1:20+a[1]*1000*routeScale,x2:20+b[0]*1000*routeScale,y2:20+b[1]*1000*routeScale,stroke:'#15803d','stroke-opacity':0.01,'stroke-width':12,'vector-effect':'non-scaling-stroke','pointer-events':'stroke'});
     line.style.cursor=segment.shift===0?'ew-resize':'ns-resize';line.addEventListener('pointerdown',e=>startRouteDrag(e,segment,pts));routeHandles.append(line)
    }
    boardSvg.append(routeHandles)
@@ -1654,9 +1661,9 @@ export async function main(db,mount){
     const x1=20+u*scale,x2=20+(u+len)*scale,y=20+v*scale;
     const line=svg('line',{'data-board-rail':id,x1,x2,y1:y,y2:y,stroke:'url(#railMetal)','stroke-width':10});line.append(svg('title',{},id+' · '+len/1000+' мм'));boardSvg.append(line);
     boardSvg.append(svg('line',{x1,x2,y1:y,y2:y,stroke:'#cbd5e1','stroke-width':1,'pointer-events':'none'}));
-    boardSvg.append(svg('text',{x:x1,y:y-13,fill:'#334155','font-size':11,'font-weight':600,'pointer-events':'none'},x.address[1]+' · '+len/1000+' мм'));
+    boardSvg.append(svg('text',{x:x1,y:y-13,fill:'#334155','font-size':10,'font-weight':600,class:'board-rail-caption','pointer-events':'none'},'DIN '+x.address[1].split(' / ').at(-1)+' · '+len/1000+' мм'));
    if(local&&len%18000===0&&len/18000<=48)for(let i=0;i<len/18000;i++){
-    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-3,'text-anchor':'middle','font-size':8,fill:'#52636b','pointer-events':'none'},String(i+1)))
+    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-3,'text-anchor':'middle','font-size':8,fill:'#52636b',class:'board-rail-caption','pointer-events':'none'},String(i+1)))
    }
     if(local){
      const hit=svg('line',{'data-rail-target':id,x1,x2,y1:y,y2:y,stroke:'transparent','stroke-width':14,'pointer-events':'stroke'});
@@ -1692,20 +1699,20 @@ export async function main(db,mount){
    const cable=x.kind==='cable',mark=cable?null:markChoices.find(v=>markingKey(v)===JSON.stringify(x.address))?.marking,failed=x.bounds==='FAIL'||x.endpoints==='FAIL'||x.obstacles==='FAIL';
    row((cable?'Кабель ':'Трасса ')+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints+'; препятствия: '+x.obstacles+(cable?'':'; маркировка: '+(mark?gate.markingPalette[mark.color][0]:'неизвестна')),{[cable?'data-physical-cable':'data-physical-wire']:x.id});
    if(routeScale!==null){
-    if(mark&&(failed||mark.color==='white'))boardSvg.append(routePolylineSvg(x.pointsMm,{stroke:failed?'#b91c1c':'#475569','stroke-width':5}));
-    const path=routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})});
-    boardSvg.append(path);
+    if(failed||mark?.color==='white')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-board-route-decoration':x.id,'data-route-diagnostic':failed?'FAIL':'KNOWN',stroke:failed?'#b91c1c':'#475569','stroke-width':5}));
+    const path=routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,'data-route-diagnostic':failed?'FAIL':'KNOWN',...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})});
+    path.append(svg('title',{},x.id+' · '+(cable?'Оболочка кабеля':mark?gate.markingPalette[mark.color][0]:'Маркировка неизвестна')+' · '+x.geometricLengthM+' м'));boardSvg.append(path);
     const hit=routePolylineSvg(x.pointsMm,{'data-route-target':x.id,stroke:'transparent','stroke-width':9,'pointer-events':'stroke',tabindex:0,role:'button','aria-label':'Выбрать трассу '+x.id});
-    hit.style.cursor='pointer';const choose=()=>{
+    hit.style.cursor='pointer';hit.append(svg('title',{},x.id+' · '+x.geometricLengthM+' м'));const choose=()=>{
      if(busy||pending())return;
      routeKind.value=cable?'cable':'wire';resetRouteChoices();routeSelect.value=x.id;routeTools.open=true;routeChoice()
     };hit.addEventListener('click',choose);hit.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});boardSvg.append(hit);
-    if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
+    if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,'data-board-route-decoration':x.id,'data-route-diagnostic':failed?'FAIL':'KNOWN',stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
    }
   }
   for(const t of b.terminals??[]){
    const id=portKey(t.address);row('Клемма '+id+'; положение: '+vector(t.pointUm),{'data-physical-terminal':id});
-   if(scale!==null&&t.pointUm!==null){const [u,v]=t.pointUm.map(Number),dot=svg('circle',{'data-board-terminal':id,cx:20+u*scale,cy:20+v*scale,r:4,fill:'#fff',stroke:'#5b655b','stroke-width':1.5});dot.append(svg('title',{},id));dot.setAttribute('role','button');dot.setAttribute('aria-label','Клемма '+id);dot.addEventListener('click',()=>chooseWireTerminal(t.address));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseWireTerminal(t.address)}});boardSvg.append(dot)}
+   if(scale!==null&&t.pointUm!==null){const [u,v]=t.pointUm.map(Number),dot=svg('circle',{'data-board-terminal':id,cx:20+u*scale,cy:20+v*scale,r:3.5,fill:'#fff',stroke:'#5b655b','stroke-width':1.5,'vector-effect':'non-scaling-stroke'});dot.append(svg('title',{},id));dot.setAttribute('role','button');dot.setAttribute('tabindex','0');dot.setAttribute('aria-label','Клемма '+id);dot.addEventListener('click',()=>chooseWireTerminal(t.address));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseWireTerminal(t.address)}});boardSvg.append(dot)}
   }
   paintDevice(activeMount());
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);

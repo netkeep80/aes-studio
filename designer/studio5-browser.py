@@ -35,6 +35,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
         before_projection=app.locator("#studio-board-svg").get_attribute("viewBox")
+        geometry=app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")
         before_projection_head=product.locator("#head").input_value()
         app.locator('[data-board-view-mode="placement"]').click()
         expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","placement")
@@ -42,6 +43,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         app.locator('[data-board-view-mode="wiring"]').click()
         expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","wiring")
         assert product.locator("#head").input_value()==before_projection_head
+        assert app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")==geometry
+        expect(app.locator("#studio-board-svg")).to_have_attribute("preserveAspectRatio","none")
+        expect(app.locator("#studio-focus-wires")).to_have_attribute("aria-pressed","true")
         expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
         expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
         expect(app.locator("#studio-physical-inspector #studio-device-inspect + #studio-physical-operations")).to_have_count(1)
@@ -58,6 +62,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-device-links")).to_contain_text("SA1")
         expect(app.locator("#studio-board-svg .studio-device-wire")).to_have_count(2)
         expect(app.locator("#studio-board-svg .studio-device-terminal")).to_have_count(4)
+        visible_routes=app.locator("#studio-board-svg [data-board-wire]:not(.studio-device-wire):not([data-route-diagnostic=FAIL])")
+        assert visible_routes.count()>0
+        assert float(visible_routes.first.evaluate("n=>getComputedStyle(n).opacity"))<1
+        app.locator("#studio-focus-wires").click()
+        expect(app.locator("#studio-focus-wires")).to_have_attribute("aria-pressed","false")
+        assert float(visible_routes.first.evaluate("n=>getComputedStyle(n).opacity"))==1
+        app.locator("#studio-focus-wires").click()
+        assert product.locator("#head").input_value()==head
         app.locator("#studio-device-links button").filter(has_text="SA1").first.click()
         expect(app.locator("#studio-device-name")).to_have_text("SA1")
         app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
