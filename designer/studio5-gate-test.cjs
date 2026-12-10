@@ -256,5 +256,5 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   const y=gate.calculateCoordination(q,'D',{},null,'/external/P',{nominalA:16,conventionalTripA:20,breakingCapacityA:6000,faultCurrentA:1000,faultKind:'upperBound'},1.45);
   eq(y.worlds[0].result.checks.loadToNominal,'PASS');eq(y.worlds[0].result.checks.breakingCapacity,'PASS');eq(y.completeProtectionAssessment,false);eq(key(q),snap)
  });
- assert.equal(n,19);console.log('S6-B and KVM native subject gate 19/19 PASS')
+ assert.equal(n,20);console.log('S6-B and KVM native subject gate 19/19 PASS')
 })().catch(e=>{console.error(e);process.exitCode=1});
