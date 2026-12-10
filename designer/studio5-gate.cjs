@@ -860,9 +860,9 @@ function admitShared(settings,library){
 async function readView(api){
  const head=await api.getHead(),projects=await api.read('/projects');
  admitCollection(projects);
- const library=await api.read('/library');admitShared(await api.read('/settings'),library);
+ const library=await api.read('/library'),settings=await api.read('/settings');admitShared(settings,library);
  if(await api.getHead()!==head)fail('STALE_PROJECT_VIEW');
- return {head,projects:clone(projects),library:clone(library)}
+ return {head,projects:clone(projects),library:clone(library),settings:clone(settings)}
 }
 function planReplacement(view,id,candidate){
  db.assertJson(view.projects);dict(view.projects);

@@ -1986,10 +1986,12 @@ export async function main(db,mount){
   show()
  }
  async function load(){
+  const first=view===null;
   busy=true;controls();
   try{const next=await readProjects(db);view=next;render();status.textContent='Ревизия: '+view.head}
   catch(e){view=null;id=null;select.replaceChildren();show();status.textContent=String(e.message||e)}
   finally{busy=false;controls()}
+  if(first&&view?.settings.startWorkspace==='physical')activateWorkspace('physical');
  }
  select.onchange=()=>{
   if(pending()){select.value=id;status.textContent='Сохраните или явно отмените правку проекта или раскладки';return}

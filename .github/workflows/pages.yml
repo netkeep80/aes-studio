@@ -40,6 +40,7 @@ jobs:
           python3 designer/build.py platform
           python3 designer/build.py platform "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
+          python3 designer/build.py platform "$RUNNER_TEMP/control.html" --control-fixture
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -69,26 +70,26 @@ jobs:
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py dist/index.html
-          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py dist/index.html "$(python3 designer/build.py --version)"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py dist/index.html
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/control.html"
+          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/control.html" "$(python3 designer/build.py --version)" dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/control.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/control.html"
 
       - name: Candidate HTML and actual browser screenshots
         if: github.event_name == 'pull_request'
