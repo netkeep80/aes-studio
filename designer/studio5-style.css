@@ -56,3 +56,18 @@
 #studio-library-form>details,#studio-library-form fieldset>details{flex:1 1 100%;min-width:0}#studio-library-form fieldset>fieldset{flex:1 1 100%;min-width:0;margin:6px 0}#studio-library-form fieldset legend{overflow-wrap:anywhere;max-width:100%}#studio-library-form [data-library-remove]{align-self:flex-end}#studio-library-form fieldset>label{min-width:min(160px,100%)}
 
 #studio-shell #studio-board-nav button[data-mount-drop=true]{background:#e5f4e8;border-color:#528461;outline:2px solid #528461;outline-offset:-2px}
+
+/* Subject facade and selected-device context: presentation, no geometry changes. */
+#studio-board-host{display:flex;align-items:flex-start;justify-content:center}
+#studio-board-host:has(svg[style*="width"]){justify-content:safe center}
+#studio-device-inspect{border-bottom:1px solid var(--line);margin:0 0 10px;padding:0 0 10px}
+#studio-device-inspect h4{margin:6px 0;font-size:13px}
+#studio-device-name{font-size:21px!important;letter-spacing:-.4px}
+#studio-device-type{color:var(--muted);margin:0 0 8px}
+#studio-device-inspect dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin:6px 0}
+#studio-device-inspect dt{color:var(--muted)}#studio-device-inspect dd{margin:0;text-align:right;overflow-wrap:anywhere}
+#studio-device-links{padding:0;list-style:none;margin:4px 0}
+#studio-device-links li{border-top:1px solid var(--line);padding:5px 0;overflow-wrap:anywhere}
+#studio-device-links button{font-size:11px;width:100%;margin:3px 0}
+#studio-board-svg .studio-device-wire{stroke-width:4}
+#studio-board-svg .studio-device-terminal{stroke:#ad681f;stroke-width:1.6}
