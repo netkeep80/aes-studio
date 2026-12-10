@@ -97,12 +97,12 @@ function detailed(p,g,inventory,markingChoices,scale,positions=new Map(),buses=n
  const {cards:specs,subjects,terminalCount}=detailSubjects(p,g,inventory,markingChoices,scale);
  if(!(positions instanceof Map))throw Error('NETWORK_POSITIONS');
  const cards=[],ports=new Map(),used=new Set();
- let y=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
+ let y=12,xDefault=12,right=12+detailCardWidth,bottom=80,previousGroup=null;
  for(const spec of specs){
    const {address:a,width,height,group}=spec,positionKey=addressKey(a),groupKey=key(group);
-   if(previousGroup!==null&&previousGroup!==groupKey)y+=18;
+   if(previousGroup!==null&&previousGroup!==groupKey){xDefault+=detailCardWidth+96;y=12}
    previousGroup=groupKey;
-   const pos=positions.get(positionKey)??[12,y];
+   const pos=positions.get(positionKey)??[xDefault,y];
    if(!Array.isArray(pos)||pos.length!==2||!pos.every(v=>Number.isSafeInteger(v)&&v>=12&&v<=49000)||pos[0]+width>50000||pos[1]+height>50000)throw Error('NETWORK_POSITION');
    const [x,v]=pos;used.add(positionKey);
    const terminals=spec.terminals.map((address,i)=>{

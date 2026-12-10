@@ -34,6 +34,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-nav button")).to_have_count(3)
         expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
+        expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
+        expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
+        expect(app.locator("#studio-physical-inspector #studio-physical-operations")).to_have_count(0)
         expect(app.locator("#studio-board-svg [data-board-terminal]")).to_have_count(38)
         expect(app.locator("#studio-board-svg [data-board-wire]")).to_have_count(9)
         expect(app.locator("#studio-board-svg [data-rail-module]")).to_have_count(24)
@@ -80,7 +83,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                         before_layout=app.locator("#studio-document").text_content()
                         app.locator("#studio-detail-reset").click()
                         expect(app.locator("#studio-detail-discard")).to_be_enabled()
-                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==1
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==6
                         app.locator("#studio-detail-arrange").click()
                         expect(app.locator("#studio-detail-status")).to_contain_text("Авторасстановка")
                         assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1

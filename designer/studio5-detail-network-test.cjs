@@ -32,7 +32,9 @@ const a=gate.detailedPhysicalNetwork(p,'board'),b=gate.detailedPhysicalNetwork(p
 assert(a.conductors.some(w=>key(w.address)===key(['core','C0','p'])));
 assert(a.conductors.some(w=>key(w.address)===key(['internalCore','X','H','C','s'])&&w.points===null));
 assert(a.terminals.some(t=>!t.pointKnown));
-assert(a.cards.every(c=>c.x===12));assert(a.cards.every((c,i)=>!i||c.y>=a.cards[i-1].y+a.cards[i-1].height+12));
+const columns=new Map();for(const c of a.cards){const k=key(c.group),items=columns.get(k)??[];items.push(c);columns.set(k,items)}
+assert(new Set([...columns.values()].map(v=>v[0].x)).size===columns.size);
+for(const items of columns.values()){assert(items.every(c=>c.x===items[0].x));assert(items.every((c,i)=>!i||c.y>=items[i-1].y+items[i-1].height+12))}
 console.log('S6C4GB1-01 all inventory endpoints and S4 terminals exact, membership, unknown/free, orthogonal routes PASS');
 const card=a.cards.find(c=>key(c.address)===key(['A','K'])),positions=new Map([[gate.addressKey(card.address),[card.x+80,card.y]]]),moved=gate.detailedPhysicalNetwork(p,'board',positions);
 verify(moved);eq(moved.cards.find(c=>key(c.address)===key(card.address)).x,card.x+80);eq(p,original);

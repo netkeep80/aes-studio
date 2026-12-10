@@ -119,7 +119,19 @@ function demo(){
   return {profile,topologyComplete:false,injectionsComplete:false,[ac?'injectionsA':'injectionsMa']:injections,voltages}
  }
  p.scenarios={AC:scenario('AC',[['GS1','L','N',6,230],['UPS1','AC-L','AC-N',-6,230],['UPS1','OUT-L','OUT-N',6,230],['EL1','L','N',-3,230],['EL2','L','N',-2,230],['EL3','L','N',-1,230]]),DC:scenario('DC',[['PV1','+','-',4,18],['MP1','PV+','PV-',-4,18],['MP1','DC+','DC-',3,12],['GB1','+','-',2,12],['UPS1','DC+','DC-',-4,12],['HL1','+','-',-1,12]])};
- const width=224,positions=gate.arrangeElectrical(gate.electricalProjection(p).modules,width);
+ const width=224,positions=new Map();
+ // Authored diagram coordinates for the teaching example, arranged by function.
+ const columns=[
+  ['GS1','G1','PV1','GB1'],
+  ['QF1','SA1','MP1','FU1','X1','X2'],
+  ['SA2','QF5','UPS1','KV1','HL1'],
+  ['KT1','KM1','QD1','XT1','XT2'],
+  ['QF2','QF3','QF4','XT3','XT4'],
+  ['EL1','EL2','EL3']
+ ];
+ for(const [i,ids] of columns.entries()){
+  let y=36;for(const id of ids){positions.set(gate.addressKey([id]),[36+i*320,y]);y+=35+Math.max(1,Object.keys(p.moduleTypes[p.nodes[id].type].ports).length)*26+48}
+ }
  p.layout=gate.layoutValue(positions,new Map(),new Map(),null,width);
  const free=gate.arrangePhysicalNetwork(p,'board');
  p=gate.networkLayoutCandidate(p,'board',{positions:Object.fromEntries(free),buses:{'Кабель резерва':{'/core/C-RES/a':true,'/core/C-RES/b':true}}});
