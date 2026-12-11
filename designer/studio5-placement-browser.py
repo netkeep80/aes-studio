@@ -194,7 +194,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert project()==p
     expect(boards).to_have_value("DB2")
     mounts.select_option('/P/N')
-    before=head();apply.click();expect(status).to_contain_text("Сохранено")
+    before=head()
+    expect(apply).to_be_disabled()
+    expect(page.locator("#tx-preview")).not_to_be_visible()
     assert head()==before and project()==p
     select.select_option("P/2~x")
     assert project()==peer and head()==before
