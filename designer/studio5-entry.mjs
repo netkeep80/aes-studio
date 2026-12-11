@@ -2,6 +2,13 @@
 import gate from './studio5-gate.cjs';
 const VERSION='/*{{VERSION}}*/',STYLE='/*{{STYLE}}*/';
 const own=(o,k)=>Object.hasOwn(o,k);
+// Icon paths recovered verbatim from 2.2.57 designer/editor.js.
+const glyphs={
+  bolt:'m13 2-9 12h7l-1 8 10-13h-8z',folder:'M3 7V5h6l2 2h10v12H3z',down:'m6 9 6 6 6-6',download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',menu:'M3 6h18M3 12h18M3 18h18',
+  box:'M4 3h16v18H4zM7 8h10M7 14h10M9 6v4m5-4v4m-5 2v4m5-4v4',net:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',list:'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',plus:'M12 5v14M5 12h14',house:'m2 11 10-8 10 8M5 10v11h14V10M9 21v-7h6v7',pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0zM14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',arrow:'m9 5 7 7-7 7',undo:'m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12',redo:'m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12',edit:'m4 16 12-12 4 4L8 20l-5 1zM13 7l4 4',
+  rail:'M3 5h18M3 19h18M6 3v18m12-18v18M10 9h4v6h-4z',sliders:'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 3v6m5 0v6M6 15v6',chip:'M6 5h12v14H6zM9 2v3m6-3v3M9 19v3m6-3v3M3 8h3m-3 8h3m12-8h3m-3 8h3',link:'m10 14 4-4m-6 2-2 2a3 3 0 0 0 4 5l4-4m-4-6 4-4a3 3 0 0 1 5 4l-2 2',x:'m6 6 12 12M18 6 6 18',upload:'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',file:'M5 3h9l5 5v13H5zM14 3v6h5',settings:'M4 7h16M4 17h16M8 4v6m8 4v6',info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 11v6m0-10v.1'
+};
+
 export const readProjects=gate.readView;
 export function renameOperations(view,id,name){
  if(!own(view.projects,id)||typeof name!=='string')throw Error('Некорректное переименование');
@@ -19,6 +26,8 @@ export const {electricalProjection,electricalSegments,slideElectricalSegment}=ga
 export async function main(db,mount){
  const el=(tag,id,text)=>{const n=document.createElement(tag);if(id)n.id=id;if(text!==undefined)n.textContent=text;return n};
  const heading=el('h1',null,'AES Studio '+VERSION);
+ function uiIcon(k){const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.7');n.setAttribute('stroke-linecap','round');n.setAttribute('stroke-linejoin','round');const path=document.createElementNS(n.namespaceURI,'path');path.setAttribute('d',glyphs[k]);n.append(path);return n}
+ const withIcon=(n,k)=>{n.prepend(uiIcon(k));return n};
  const about=el('button','studio-about','О Studio'),aboutDialog=el('dialog','studio-about-dialog'),aboutClose=el('button','studio-about-close','Закрыть');
  aboutDialog.append(el('h2',null,'AES Studio '+VERSION),el('p',null,'HTML_DBMS/5 · единственный целевой редактор'),aboutClose);
  about.onclick=()=>aboutDialog.showModal();aboutClose.onclick=()=>aboutDialog.close();
@@ -134,22 +143,23 @@ export async function main(db,mount){
  const style=el('style',null,STYLE),shell=el('div','studio-shell'),top=el('header','studio-top'),brand=el('div','studio-brand'),bar=el('div','studio-bar'),work=el('main','studio-workspace'),body=el('div','studio-body'),side=el('aside','studio-side'),boardNav=el('div','studio-board-nav'),navButtons=new Map(),occurrenceNav=el('section','studio-occurrence-nav'),occurrenceTree=el('div','studio-occurrence-tree');
  const menuButton=el('button','studio-menu','☰');menuButton.setAttribute('aria-label','Развернуть навигацию');menuButton.setAttribute('aria-expanded','false');
  menuButton.onclick=()=>{const open=side.classList.toggle('expanded');menuButton.setAttribute('aria-expanded',String(open))};
- const inspector=(id,title)=>{const a=el('aside',id);a.className='studio-inspector';a.append(el('h3',null,title));return a};
+ const inspector=(id,title)=>{const a=el('aside',id);a.className='studio-inspector';const head=el('div');head.className='panelhead';head.append(withIcon(el('h3',null,title),'sliders'));a.append(head);return a};
  const drawing=(host,svgNode,id)=>{
   const panel=el('div',id),tools=el('div'),wide=el('button',id+'-wide','Развернуть полотно'),minus=el('button',id+'-out','−'),plus=el('button',id+'-in','+'),fit=el('button',id+'-fit','Вписать'),fitWidth=el('button',id+'-fit-width','По ширине'),actual=el('button',id+'-actual','1:1'),percent=el('span',id+'-percent','100%');
-  panel.className='studio-drawing';tools.className='studio-drawing-tools';minus.setAttribute('aria-label','Уменьшить масштаб');plus.setAttribute('aria-label','Увеличить масштаб');
+  panel.className='studio-drawing';tools.className='studio-drawing-tools panelhead';minus.setAttribute('aria-label','Уменьшить масштаб');plus.setAttribute('aria-label','Увеличить масштаб');
   let zoom=1,autoFit=svgNode===boardSvg;
-  function scale(value){const box=svgNode.viewBox.baseVal;if(!box.width||!box.height)return;zoom=Math.max(.1,Math.min(4,value));svgNode.style.width=box.width*zoom+'px';svgNode.style.height=box.height*zoom+'px';svgNode.style.maxWidth='none';percent.textContent=Math.round(zoom*100)+'%'}
+   function scale(value){const box=svgNode.viewBox.baseVal;if(!box.width||!box.height)return;zoom=Math.max(.1,Math.min(4,value));svgNode.style.width=box.width*zoom+'px';svgNode.style.height=box.height*zoom+'px';svgNode.style.maxWidth='none';percent.textContent=Math.round(zoom*100)+'%'}
   function fitCanvas(){const box=svgNode.viewBox.baseVal;if(box.width&&box.height&&host.clientWidth&&host.clientHeight)scale(Math.min(svgNode===boardSvg?4:1,(host.clientWidth-8)/box.width,(host.clientHeight-8)/box.height))}
   minus.onclick=()=>{autoFit=false;scale(zoom/1.2)};plus.onclick=()=>{autoFit=false;scale(zoom*1.2)};actual.onclick=()=>{autoFit=false;scale(1)};
   fit.onclick=()=>{autoFit=svgNode===boardSvg;fitCanvas()};
   fitWidth.onclick=()=>{autoFit=false;const box=svgNode.viewBox.baseVal;if(box.width)scale((host.clientWidth-8)/box.width)};
   // Auto-fit follows the actual available viewport, not the physical geometry.
-  const observer=new MutationObserver(()=>autoFit?fitCanvas():scale(zoom));observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox']});
+  const observer=new MutationObserver(()=>autoFit?fitCanvas():scale(zoom));observer.observe(svgNode,{attributes:true,attributeFilter:['viewBox','data-board-view']});
   if(svgNode===boardSvg)new ResizeObserver(()=>{if(autoFit&&!mountDrag&&!routeDrag)fitCanvas()}).observe(host);
   wide.setAttribute('aria-pressed','false');
   wide.onclick=()=>{const active=panel.parentElement.classList.toggle('studio-wide');wide.setAttribute('aria-pressed',String(active));wide.textContent=active?'Вернуть инспектор':'Развернуть полотно'};
-  tools.append(fit,fitWidth,minus,percent,plus,actual,wide);if(svgNode===diagram)tools.append(layoutDensity,layoutArrange);panel.append(tools,host);return panel
+  const caption=withIcon(el('strong',null,svgNode===boardSvg?'Проводка щита':svgNode===globalSvg?'План объектов':svgNode===detailSvg?'Схема связей':'Электрическая схема'),svgNode===boardSvg?'rail':'net');caption.className='drawing-caption';
+  tools.append(caption,fit,fitWidth,minus,percent,plus,actual,wide);if(svgNode===diagram)tools.append(layoutDensity,layoutArrange);panel.append(tools,host);return panel
  };
  const sheet=(parent,canvas,inspect)=>{const row=el('div');row.className='studio-sheet';row.append(canvas,inspect);parent.append(row)};
  const hint=(target,paragraph)=>{const box=el('details');box.className='studio-help';box.append(el('summary',null,'Как работать'),paragraph);target.append(box)};
@@ -158,7 +168,7 @@ export async function main(db,mount){
  const schemeInspect=inspector('studio-scheme-inspector','Аппараты и связи');
  schemeInspect.append(graphSelection,connectionLabel,connectionId,graphAdd,graphClear,nodeTools,colorLabel,colorInput,colorAuto,colorMode,segmentLabel,segmentSelect,layoutSave,layoutDiscard,layoutReset,layoutStatus);
  scheme.replaceChildren(schemeTitle);sheet(scheme,drawing(diagramHost,diagram,'studio-electrical-canvas'),schemeInspect);hint(scheme,schemeNote);
- const physicalInspect=inspector('studio-physical-inspector','Монтаж и проводка'),boardHost=el('div','studio-board-host');
+ const physicalInspect=inspector('studio-physical-inspector','Инспектор'),boardHost=el('div','studio-board-host');
  boardHost.className='studio-canvas';boardHost.append(boardSvg);
  const wireCreate=el('details','studio-wire-create'),wireCreateKey=el('input','studio-wire-create-key'),wireCreateType=el('select','studio-wire-create-type'),wireCreateLength=el('input','studio-wire-create-length'),wireCreateTerminal=el('select','studio-wire-create-terminal'),wirePick=el('button','studio-wire-pick','Выбрать клемму'),wirePreviewButton=el('button','studio-wire-create-preview','Построить трассу'),wireCreateApply=el('button','studio-wire-create-apply','Создать провод'),wireCreateCancel=el('button','studio-wire-create-cancel','Очистить выбор'),wireCreateInfo=el('p','studio-wire-create-info');
  wireCreateLength.type='number';wireCreateLength.min='0';wireCreateLength.step='any';wireCreateLength.placeholder='Неизвестна';
@@ -170,10 +180,39 @@ export async function main(db,mount){
  cableEditMode.append(option('create','Создать'),option('edit','Изменить назначения'));cableScope.type='checkbox';cableScopeLabel.append(cableScope,document.createTextNode(' Изменить определение типа во всех его вхождениях'));
  cableLength.type='number';cableLength.min='0';cableLength.step='any';cableLength.placeholder='Неизвестна';cableStart.placeholder=cableEnd.placeholder='X, Y, Z';
  cableCreate.append(el('summary',null,'Кабели и назначения жил'),labelled('Операция',cableEditMode),cableEditMode,labelled('Существующий кабель',cableExisting),cableExisting,cableScopeLabel,el('p',null,'Концы оболочки задаются отдельно от электрических концов жил. Обе неназначенные клеммы означают свободную жилу.'),labelled('Ключ кабеля',cableKey),cableKey,labelled('Тип кабеля',cableType),cableType,labelled('Заявленная длина, м',cableLength),cableLength,cableCores,labelled('Начало оболочки XYZ, мм',cableStart),cableStart,labelled('Конец оболочки XYZ, мм',cableEnd),cableEnd,cablePreview,cableApply,cableCancel,cableInfo);
- const deviceInspect=el('section','studio-device-inspect');
- physicalInspect.append(deviceInspect,wireCreate,cableCreate,mountTools,structure,routeTools,markTools);
- const physicalBar=el('div');physicalBar.className='studio-section-tools';physicalBar.append(labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
- physicalView.replaceChildren(physicalTitle,physicalBar,boardInfo);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);
+ const deviceInspect=el('section','studio-device-inspect'),wiringSelection=el('section','studio-wiring-selection');
+ wiringSelection.hidden=true;physicalInspect.append(deviceInspect,wiringSelection);
+ const physicalOperations=el('section','studio-physical-operations');physicalOperations.className='studio-records';
+ physicalOperations.append(withIcon(el('h3',null,'Монтаж и проводка'),'rail'),mountTools,wireCreate,cableCreate,structure,routeTools,markTools);physicalInspect.append(physicalOperations);
+ const physicalActions=el('div');physicalActions.className='insbuttons';
+ const jumpTo=(n)=>{if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'nearest'});const field=n.querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled)');field?.focus({preventScroll:true})};
+ const boardProperties=withIcon(el('button',null,'Щит'),'settings'),boardAdd=withIcon(el('button',null,'Устройство'),'plus');
+ boardProperties.onclick=()=>jumpTo(structure);boardAdd.onclick=()=>{if(!busy&&!pending()){setBoardMode('placement')}if(!mountMode.disabled&&!mountDirty){mountMode.value='create';mountChoice()}jumpTo(mountTools)};
+ boardAdd.className='primary';physicalActions.append(boardProperties,boardAdd);
+ const physicalBar=el('div');physicalBar.className='studio-section-tools';
+ let boardViewMode='wiring';
+ const boardTabs=el('div');boardTabs.className='segmented';
+ const boardTabsByMode=new Map();
+ function updateBoardView(){
+  const compact=physicalScope.value==='board'&&boardViewMode==='wiring';
+  boardSvg.dataset.boardView=compact?'wiring':'placement';
+  boardSvg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  boardSvg.setAttribute('aria-label',compact?'Условная схема проводки, не физические координаты':'Физическая проекция XY');
+  boardTabs.hidden=focusWires.hidden=physicalScope.value!=='board';
+  for(const [mode,b] of boardTabsByMode)b.setAttribute('aria-pressed',String(mode===boardViewMode));
+ }
+ for(const [mode,title] of [['wiring','Проводка'],['placement','Масштабная компоновка']]){
+  const b=el('button',null,title);b.setAttribute('data-board-view-mode',mode);
+  b.title=mode==='wiring'?'Условная схема реальных проводников и внешних отводов; экранные линии не являются трассами':'Пропорциональная проекция XY и физические трассы';
+  b.onclick=()=>setBoardMode(mode);
+  boardTabsByMode.set(mode,b);boardTabs.append(b)
+ }
+ const focusWires=el('button','studio-focus-wires','Акцент связей');
+ focusWires.title='Приглушить несвязанные с выбранным аппаратом трассы; все проводники остаются на полотне';
+ focusWires.setAttribute('aria-pressed','true');boardSvg.dataset.focusWires='true';
+ focusWires.onclick=()=>{const active=focusWires.getAttribute('aria-pressed')!=='true';focusWires.setAttribute('aria-pressed',String(active));boardSvg.dataset.focusWires=String(active)};
+ physicalBar.append(boardTabs,focusWires,labelled('Область',physicalScope),physicalScope,boardLabel,boardSelect,ownerLabel,ownerSelect,placeLabel,placeSelect);
+ physicalView.replaceChildren(physicalTitle,physicalActions,boardInfo,physicalBar);sheet(physicalView,drawing(boardHost,boardSvg,'studio-board-canvas'),physicalInspect);
  const physicalData=el('section');physicalData.className='studio-records';physicalData.append(el('h3',null,'Состав и диагностика'),boardList);physicalView.append(physicalData);
  const coarseInspect=inspector('studio-global-inspector','Выбранная группа или пучок');
  coarseInspect.append(labelled('Группа',globalGroup),globalGroup,globalOpen,labelled('Пучок',globalBundle),globalBundle,globalInfo);
@@ -211,7 +250,10 @@ export async function main(db,mount){
  calcTopology.type=calcComplete.type='checkbox';
  const checkLabel=(control,title)=>{const label=el('label');label.append(control,document.createTextNode(' '+title));return label};
  calcEvidence.append(el('summary',null,'Исходные данные и параметры'),el('p',null,'Расчёт использует временные значения. Запись — только отдельной командой. Пустое числовое поле означает неизвестное значение, не ноль.'),checkLabel(calcTopology,'Топология полна'),checkLabel(calcComplete,'Вводы токов полны'),labelled('Клемма A',calcTerminalA),calcTerminalA,labelled('Клемма B',calcTerminalB),calcTerminalB,calcAddI,calcAddV,calcObservations,calcParameters,calcSave,calcReset);
- const calcFields=el('fieldset');calcFields.append(el('legend',null,'Параметрический режим'),labelled('Сценарий',scenarioSelect),scenarioSelect,modeFields,calcEvidence,calculate);
+ const modeDetails=el('details','studio-calculation-modes'),modeSummary=el('summary',null,'Состояния аппаратов');
+ modeDetails.append(modeSummary,modeFields);
+ const calcFields=el('fieldset');const calcBar=el('div');calcBar.className='studio-section-tools';calcBar.append(labelled('Сценарий',scenarioSelect),scenarioSelect,calculate);
+ calcFields.append(el('legend',null,'Параметрический режим'),calcBar,modeDetails,calcEvidence);
  const pathPanel=el('details','studio-path-calculation'),pathTerminals=['Источник + / первый','Источник − / второй','Приёмник + / первый','Приёмник − / второй'].map((title,i)=>({title,control:el('select','studio-path-terminal-'+i)})),pathParts=el('div','studio-path-parts'),impedanceFields=el('div','studio-path-impedances'),pathBudget=el('input','studio-path-budget'),pathBudgetKind=el('select','studio-path-budget-kind'),pathRun=el('button','studio-path-run','Рассчитать падение напряжения'),pathResult=el('div','studio-path-result');
  pathBudget.type='number';pathBudget.min='0';pathBudget.step='any';pathBudget.placeholder='Неизвестен';pathBudgetKind.append(option('magnitude','Разность модулей'),option('phasor','Модуль разности координат'));
  pathPanel.append(el('summary',null,'Падение напряжения и импедансы'),el('p',null,'Сначала рассчитайте выбранный режим. Задайте прямой и обратный физические пути в порядке от источника к приёмнику. Импедансы — временные данные, не паспорт оборудования.'),...pathTerminals.flatMap(x=>[labelled(x.title,x.control),x.control]),pathParts,impedanceFields,labelled('Допустимая разность, В',pathBudget),pathBudget,labelled('Критерий',pathBudgetKind),pathBudgetKind,pathRun,pathResult);
@@ -224,13 +266,14 @@ export async function main(db,mount){
  const admissionPanel=el('details','studio-admission'),admissionFile=el('input','studio-admission-file'),admissionLoad=el('button','studio-admission-load','Принять независимые свидетельства'),admissionClear=el('button','studio-admission-clear','Отозвать все свидетельства'),admissionInfo=el('p','studio-admission-info');
  admissionFile.type='file';admissionFile.accept='.json,application/json';admissionInfo.setAttribute('role','status');
  admissionPanel.append(el('summary',null,'Независимый допуск характеристик'),el('p',null,'Только внешний файл от доверенного проверяющего: ключ SHA-256 → точное утверждение C1A/S5. Отпечаток проверяет связь с данными, но не подлинность документа и не компетентность проверяющего. Допуск действует лишь в текущем сеансе проекта и не экспортируется.'),labelled('Файл свидетельств',admissionFile),admissionFile,admissionLoad,admissionClear,admissionInfo);
- const calcWork=el('div','studio-calc-work'),calcMain=el('div'),calcAdvanced=el('aside');
- calcMain.append(labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
+ const calcWork=el('div','studio-calc-work'),calcMain=el('div'),calcAdvanced=el('aside'),calcObservationView=el('section','studio-observation-view');
+ calcObservationView.className='studio-records';
+ calcMain.append(calcObservationView,labelled('Комбинация режимов',worldSelect),worldSelect,calcResult);
  calcAdvanced.append(el('h3',null,'Инженерные проверки'),admissionPanel,pathPanel,coordinationPanel,faultPanel);
  calcWork.append(calcMain,calcAdvanced);calcPanel.append(el('h2',null,'Расчёты'),calcFields,calcStatus,calcWork);
  const nav=el('nav','studio-navigation');nav.setAttribute('aria-label','Разделы Studio');
- for(const [key,title] of [['scheme','Электрическая схема'],['physical','Конструктор щита'],['network','План объектов / сеть'],['inventory','Ведомость'],['library','Библиотека'],['calculation','Расчёты'],['project','Проекты'],['json','JSON проекта']]){
-  const button=el('button','studio-nav-'+key,title);button.onclick=()=>activateWorkspace(key);navButtons.set(key,button);nav.append(button)
+ for(const [key,title] of [['plan','План объектов'],['physical','Конструктор щита'],['network','Сеть связей'],['scheme','Электрическая схема'],['calculation','Расчёты'],['inventory','Ведомость'],['library','Библиотека'],['project','Проекты'],['json','JSON проекта']]){
+  const button=withIcon(el('button','studio-nav-'+key,title),({plan:'house',scheme:'net',physical:'rail',network:'net',inventory:'list',library:'box',calculation:'bolt',project:'folder',json:'file'})[key]);button.className='navbtn';button.onclick=()=>key==='plan'||key==='network'?activateNetwork(key==='plan'?'aggregate':'detail'):activateWorkspace(key);navButtons.set(key,button);nav.append(button)
  }
  const projectPanel=el('section','studio-project-panel'),jsonPanel=el('section','studio-json-panel'),renameRow=el('fieldset','studio-rename-panel');
  renameRow.append(el('legend',null,'Название выбранного проекта'),nameLabel,name,rename);
@@ -239,9 +282,21 @@ export async function main(db,mount){
  const panels={scheme,physical:physicalView,network:globalView,inventory:inventoryPanel,library:libraryPanel,calculation:calcPanel,project:projectPanel,json:jsonPanel};
  let workspace='scheme';
  for(const [key,panel] of Object.entries(panels)){panel.classList.add('studio-panel');panel.hidden=key!==workspace}
- brand.append(menuButton,heading,about);bar.append(refresh,discard);
- top.append(brand,bar,status);occurrenceNav.append(el('h3',null,'Иерархия аппаратов'),occurrenceTree);
- side.append(el('h3',null,'Проект'),label,select,nav,el('h3',null,'Щиты проекта'),boardNav,occurrenceNav);
+ const mark=el('span');mark.className='brandmark';mark.append(uiIcon('bolt'));
+ heading.replaceChildren(document.createTextNode('AES '),el('em',null,'Studio'),document.createTextNode(' '),el('strong',null,VERSION));heading.className='brand';
+ const descriptor=el('span',null,'Конструктор электросистемы');descriptor.className='descriptor';
+ brand.append(menuButton,mark,heading,descriptor,about);bar.append(withIcon(refresh,'sliders'),withIcon(discard,'undo'));
+ top.append(brand,status,bar);occurrenceNav.append(el('h3',null,'Иерархия аппаратов'),occurrenceTree);
+ const projectCard=el('div');projectCard.className='projectcard';projectCard.append(uiIcon('house'),select);
+ const sections=el('h3',null,'Рабочая область');sections.className='sideheading';
+ side.append(el('h3',null,'Проект'),label,projectCard,sections,nav,el('h3',null,'Щиты проекта'),boardNav,occurrenceNav);
+ const sectionsText={scheme:['Топология','Электрическая схема'],physical:['Компоновка','Конструктор щита'],network:['Топология','План объектов и сеть'],inventory:['Учёт','Ведомость'],library:['Оборудование','Библиотека'],calculation:['Инженерия','Расчёты'],project:['Проект','Проекты'],json:['Данные','JSON проекта']};
+ for(const [key,panel] of Object.entries(panels)){
+  const title=panel.querySelector(':scope > h2');if(!title)continue;
+  const header=el('div');header.className='heading';const crumb=withIcon(el('div',null,'Проект  ›  '+sectionsText[key][1]),'house');crumb.className='crumb';
+  const kicker=el('div',null,sectionsText[key][0]);kicker.className='kicker';
+  panel.prepend(crumb,header);header.append(kicker,title);if(key==='physical')header.append(physicalActions,boardInfo);
+ }
  work.append(...Object.values(panels));body.append(side,work);shell.append(top,body,aboutDialog);
  mount.replaceChildren(style,shell);
  let view=null,id=null,busy=false,staged=null,chosen=[],portElements=[],nodeElements=[],edgeElements=[],chosenNode=null;
@@ -255,10 +310,16 @@ export async function main(db,mount){
  const layoutDirty=()=>!!selected()&&gate.layoutSignature(draftLayout())!==gate.layoutSignature(selected().layout);
  const otherPending=()=>dirty()||layoutDirty()||networkDirty()||wireDraft!==null||libraryEditDirty||cableDirty||calcDirty;
  const pending=()=>otherPending()||mountDirty;
+ function activateNetwork(mode){
+  if(busy||pending()){status.textContent=mountDirty?'Сохраните монтаж или нажмите «Отменить монтаж» в шапке':'Сохраните или явно отмените правку перед сменой раздела';return false}
+  const changed=globalMode.value!==mode;globalMode.value=mode;
+  if(workspace==='network'){if(changed)refreshGlobal();controls();work.scrollTop=0;return true}
+  return activateWorkspace('network')
+ }
  function activateWorkspace(next){
   if(!own(panels,next))return false;
   if(next===workspace)return true
-  if(busy||pending()){status.textContent='Сохраните или явно отмените правку перед сменой раздела';return false}
+  if(busy||pending()){status.textContent=mountDirty?'Сохраните монтаж или нажмите «Отменить монтаж» в шапке':'Сохраните или явно отмените правку перед сменой раздела';return false}
   panels[workspace].hidden=true;workspace=next;panels[workspace].hidden=false;
   if(workspace==='physical')refreshPhysical();
   if(workspace==='network')refreshGlobal();
@@ -295,7 +356,7 @@ export async function main(db,mount){
   const p=selected();if(!p)return;
   for(const key of Object.keys(p.physical.places).sort()){
    const place=p.physical.places[key];if(place.kind!=='board')continue;
-   const button=el('button',null,key);button.setAttribute('data-studio-board-nav',key);
+   const button=withIcon(el('button',null,key),'box');button.className='boardnav';button.setAttribute('data-studio-board-nav',key);
    button.setAttribute('aria-pressed',String(workspace==='physical'&&physicalScope.value==='board'&&boardSelect.value===key));
    button.onclick=()=>{if(busy||pending())return;if(!activateWorkspace('physical'))return;physicalScope.value='board';boardSelect.value=key;drawPhysical();refreshBoardNav()};
    boardNav.append(button)
@@ -317,7 +378,13 @@ export async function main(db,mount){
   }catch(e){admissionInfo.textContent='Допуск отклонён: '+String(e.message||e)}
   finally{admissionFile.value='';busy=false;controls()}
  };
- function calculationChanged(){calcDirty=true;clearCalculation();controls()}
+ function paintObservations(){
+  calcObservationView.replaceChildren(el('h3',null,'Объявленные токи и напряжения'));
+  calcObservationView.append(el('p',null,calcDirty?'Временные исходные данные — не сохранены.':'Исходные данные сценария — не результат расчёта.'));
+  const rows=calcRows.map(x=>[x.kind==='I'?'Ввод тока':'Напряжение',x.kind==='I'?gate.addressSegments(x.key).join(' / '):gate.pairSegments(x.key).map(a=>a.join(' / ')).join(' − '),x.fields.map(n=>n.value===''?'Неизвестно':n.value).join(' / '),x.kind==='I'?(calcMode==='DC'?'мА':'А'):'В']);
+  resultTable(calcObservationView,['Величина','Клеммы','Значение'+(calcMode==='AC1'?' (Re / Im)':calcMode==='AC3'?' (a / b)':''),'Ед.'],rows)
+ }
+ function calculationChanged(){calcDirty=true;paintObservations();clearCalculation();controls()}
  function numberField(value,integer=false){
   const n=el('input');n.type='number';n.step=integer?'1':'any';n.value=value===null?'':String(value);n.placeholder='Неизвестно';n.oninput=calculationChanged;return n
  }
@@ -343,7 +410,7 @@ export async function main(db,mount){
   const scenario=selected()?.scenarios[scenarioSelect.value];
   calcTopology.checked=scenario?.topologyComplete??false;calcComplete.checked=scenario?.injectionsComplete??false;
   for(const n of [calcTerminalA,calcTerminalB])n.replaceChildren(option('','—'),...(calcInputs?.terminals??[]).map(k=>option(k,gate.addressSegments(k).join(' / '))));
-  if(calcMode===null||!scenario)return;
+  if(calcMode===null||!scenario){paintObservations();return}
   calcObservations.append(el('h3',null,calcMode==='DC'?'Токи (мА) и напряжения (В)':'Токи (А) и напряжения (В), '+(calcMode==='AC1'?'Re / Im':'a / b')));
   for(const [key,v] of Object.entries(scenario[calcMode==='DC'?'injectionsMa':'injectionsA']))addCalcRow('I',key,v);
   for(const [key,v] of Object.entries(scenario.voltages))addCalcRow('U',key,v);
@@ -357,6 +424,7 @@ export async function main(db,mount){
    }
    calcParameters.append(box)
   }
+  paintObservations()
  }
  function calculationEvidenceControls(blocked){
   const disabled=blocked||calcMode===null;
@@ -403,9 +471,13 @@ export async function main(db,mount){
   for(const x of calcInputs?.occurrences??[]){
    const label=el('label',null,gate.addressSegments(x.address).join(' / ')),input=el('select');input.multiple=true;input.size=Math.min(4,x.modes.length);input.setAttribute('data-calculation-occurrence',x.address);
    input.append(...x.modes.map(m=>option(m,({closed:'Замкнут',open:'Разомкнут',intact:'Цел',off:'Отключён',A:'Источник A',B:'Источник B'})[m]??m)));for(const o of input.options)o.selected=o.value===x.initial;
-   input.onchange=clearCalculation;label.append(input);modeFields.append(label)
+   input.onchange=()=>{summarizeModes();clearCalculation()};label.append(input);modeFields.append(label)
   }
-  refreshCalculationEvidence();clearCalculation()
+  summarizeModes();refreshCalculationEvidence();clearCalculation()
+ }
+ function summarizeModes(){
+  const controls=[...modeFields.querySelectorAll('select')],selected=controls.reduce((n,x)=>n+x.selectedOptions.length,0);
+  modeSummary.textContent='Состояния аппаратов · '+controls.length+' аппаратов · '+selected+' выбранных состояний';
  }
  let pathRows={outgoing:[],returning:[]},pathSubjects=new Map(),impedanceRows=new Map();
  function modeChoices(){return Object.fromEntries([...modeFields.querySelectorAll('select')].map(x=>[x.getAttribute('data-calculation-occurrence'),Object.fromEntries([...x.selectedOptions].map(o=>[o.value,true]))]))}
@@ -933,10 +1005,10 @@ export async function main(db,mount){
    const marks=new Map(markingChoices.map(m=>[JSON.stringify(m.address),m.marking]));
    const address=a=>a===null?'—':a.join(' / '),ends=v=>v===null?'Не назначены':v.map(address).join(' → '),length=v=>v===null?'Неизвестно':String(v);
    function table(title,headers,rows,aggregate=false){
-    const box=el('section');box.className='studio-records';box.setAttribute('data-inventory-section',title);const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
+    const box=el('section');box.className='studio-records';box.setAttribute('data-inventory-section',title);const t=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');t.className='data';
     for(const name of headers){const th=el('th',null,name);th.scope='col';head.append(th)}thead.append(head);
     for(const [key,values] of rows){const tr=el('tr');tr.setAttribute(aggregate?'data-inventory-summary':'data-inventory-address',key);for(const v of values){const td=el('td',null,typeof v==='object'?v.text:v);if(typeof v==='object')td.title=v.exact;tr.append(td)}tbody.append(tr)}
-    t.append(thead,tbody);box.append(el('h3',null,title+' · '+rows.length),t);inventoryTable.append(box)
+    t.append(thead,tbody);const panelHead=el('div');panelHead.className='panelhead';panelHead.append(el('h3',null,title+' · '+rows.length));box.append(panelHead,t);inventoryTable.append(box)
    }
    const metres=v=>rationalDisplay(v);
    const summaryRows=[];
@@ -963,20 +1035,14 @@ export async function main(db,mount){
  const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
  const facadeLabels={breaker:'Автомат',changeover:'Переключатель',timer:'Реле времени',contactor:'Контактор',rcd:'УЗО',terminal:'Клемма',relay:'Реле',fuse:'Предохранитель',distribution:'Распределитель'};
  // Facade geometry is presentation only, scaled within the real device outline.
- function deviceFace(g,box,kind){
-  const {x,y,width:w,height:h}=box;if(w<10||h<18)return;
-  const rect=(a,b,c,d,fill,stroke='none',rx=1)=>svg('rect',{x:x+a*w,y:y+b*h,width:c*w,height:d*h,fill,stroke,rx,'pointer-events':'none'});
-  const line=(a,b,c,d,stroke)=>svg('line',{x1:x+a*w,y1:y+b*h,x2:x+c*w,y2:y+d*h,stroke,'stroke-width':1.4,'pointer-events':'none'});
-  const disk=(a,b,r,fill,stroke)=>svg('circle',{cx:x+a*w,cy:y+b*h,r:Math.min(w,h)*r,fill,stroke,'pointer-events':'none'});
-  const ink='#344652',paper='#e5ebeb',accent=({breaker:'#385b83',changeover:'#c37a2f',timer:'#7654a3',contactor:'#536b85',rcd:'#43806a',terminal:'#8a9295',relay:'#7654a3',fuse:'#b46d32',distribution:'#bd8549'})[kind]??'#9aa6a6';
-  g.append(rect(.05,.27,.90,.63,paper,'#b5c2c2'),rect(.08,.30,.84,.065,accent));
-  if(kind==='breaker'||kind==='rcd'){g.append(rect(.15,.43,.70,.30,ink),rect(.23,.48,.54,.11,'#ebf2f2'),rect(.23,.61,.54,.07,'#89969a'));if(kind==='rcd')g.append(disk(.78,.80,.095,'#d7e8d1',accent))}
-  else if(kind==='changeover'){g.append(disk(.5,.58,.23,ink,accent),line(.5,.58,.67,.43,'#fff'),rect(.17,.79,.66,.05,accent))}
-  else if(kind==='timer'){g.append(disk(.5,.56,.27,'#f8faf8',accent),line(.5,.56,.5,.44,ink),line(.5,.56,.63,.61,ink),rect(.24,.79,.52,.06,accent))}
-  else if(kind==='contactor'||kind==='relay'){g.append(rect(.15,.43,.70,.30,ink),rect(.26,.48,.48,.16,'#bdc9ce'),disk(.5,.79,.07,accent,ink))}
-  else if(kind==='terminal'){g.append(rect(.19,.39,.62,.44,'#c9d0ce',ink),disk(.5,.49,.15,'#f5f5ee',ink),disk(.5,.72,.15,'#f5f5ee',ink),line(.36,.49,.64,.49,ink),line(.36,.72,.64,.72,ink))}
-  else if(kind==='fuse'){g.append(rect(.25,.42,.50,.40,'#fff4dc',accent),line(.5,.45,.5,.78,ink))}
-  else if(kind==='distribution'){g.append(rect(.19,.42,.62,.40,'#d6a86a',accent));for(const q of [.50,.64,.78])g.append(disk(.5,q,.10,'#f7f0df',ink))}
+ // Original 2.2.57 facade styling (editor.js deviceFace / wiring.js drawBox).
+ const facadeTone=kind=>({breaker:'#4b789d',rcd:'#578b74',changeover:'#bf782b',fuse:'#bf782b',distribution:'#bf782b',timer:'#7c6a8c',relay:'#7c6a8c',contactor:'#7c6a8c',terminal:'#578b74'})[kind]??'#91a39a';
+ function deviceFace(g,box,kind,label,type){
+  if(box.width<10||box.height<18)return;
+  const f=svg('foreignObject',{...box,'pointer-events':'none'}),device=el('div');device.className='device drawnDevice';device.setAttribute('data-kind',kind==='changeover'?'ats':kind);device.style.setProperty('--tone',facadeTone(kind));
+  const face=el('span');face.className='face';const tag=el('b',null,label);tag.setAttribute('data-board-node-label','true');const subtitle=el('small',null,facadeLabels[kind]??type);subtitle.setAttribute('data-board-node-type','true');face.append(tag,subtitle);device.append(face);
+  if(kind!=='neutral'&&kind!=='terminal'&&kind!=='distribution'){const toggle=el('i');toggle.className='toggle';device.append(toggle)}
+  f.append(device);g.append(f)
  }
  const short=s=>Array.from(s).length>48?Array.from(s).slice(0,45).join('')+'…':s;
  const portKey=a=>JSON.stringify(a);
@@ -1066,7 +1132,7 @@ export async function main(db,mount){
   return {mode:create?'create':'edit',key,target}
  }
  function mountControls(){
-  const blocked=busy||!selected()||otherPending()||!(workspace==='physical')||!boards.length||physicalScope.value!=='board';
+  const blocked=busy||!selected()||otherPending()||!(workspace==='physical')||!boards.length||physicalScope.value!=='board'||boardViewMode!=='placement';
   const create=mountMode.value==='create',free=mountKind.value==='free',n=create?newMount():activeMount();
   mountExistingRow.hidden=create;mountNewRow.hidden=!create;mountRailRow.hidden=free;mountFreeRow.hidden=!free;mountRemove.hidden=create;
   mountMode.disabled=blocked||mountDirty;mountSelect.disabled=blocked||mountDirty||create||!mountNodes.length;
@@ -1074,35 +1140,67 @@ export async function main(db,mount){
   mountKind.disabled=blocked||!n;
   railSelect.disabled=mountOffset.disabled=blocked||!n||free;
   mountBoard.disabled=mountOrigin.disabled=blocked||!n||!free;
-  mountApply.disabled=blocked||!mountCommand();mountRemove.disabled=blocked||mountDirty||create||!activeMount();mountDiscard.disabled=busy||!mountDirty
+  mountApply.disabled=blocked||!mountDirty||!mountCommand();mountRemove.disabled=blocked||mountDirty||create||!activeMount();mountDiscard.disabled=busy||!mountDirty
  }
  function paintDevice(n){
   deviceInspect.replaceChildren();deviceInspect.hidden=physicalScope.value!=='board';
-  const wires=physicalInventory?Object.values(physicalInventory.wires):[],cores=physicalInventory?Object.values(physicalInventory.cables).flatMap(c=>Object.values(c.cores)):[];
   const owner=n?.address.slice(1),sameOwner=a=>!!owner&&Array.isArray(a)&&portKey(a.slice(0,-1))===portKey(owner);
-  const links=n?[...wires,...cores].filter(w=>w.ends?.some(sameOwner)):[];
-  const linked=new Set(links.filter(w=>w.address[0]==='external').map(w=>w.address[1]));
-  for(const line of boardSvg.querySelectorAll('[data-board-wire]'))line.classList.toggle('studio-device-wire',linked.has(line.getAttribute('data-board-wire')));
+  const links=n&&physicalInventory?gate.conductorSubjects(physicalInventory).filter(w=>w.ends?.some(sameOwner)):[];
+  const linked=new Set(links.map(w=>portKey(w.address)));
+  boardSvg.dataset.hasDevice=String(!!n);
+  for(const line of boardSvg.querySelectorAll('[data-board-conductor],[data-board-wire],[data-board-route-decoration]')){
+   const address=line.getAttribute('data-board-conductor')??line.getAttribute('data-board-decoration-address')??portKey(['external',line.getAttribute('data-board-wire')??line.getAttribute('data-board-route-decoration')]);
+   line.classList.toggle('studio-device-wire',linked.has(address))
+  }
   for(const dot of boardSvg.querySelectorAll('[data-board-terminal]'))dot.classList.toggle('studio-device-terminal',sameOwner(JSON.parse(dot.getAttribute('data-board-terminal'))));
   if(!n){deviceInspect.append(el('p',null,'Выберите аппарат на полотне.'));return}
   const title=el('h4','studio-device-name',owner.join(' / ')),def=selected().moduleTypes[n.type];
-  deviceInspect.append(title,el('p','studio-device-type',n.type));
-  const props=el('dl');
+  const identity=el('div'),idicon=el('span'),desc=el('div');identity.className='identity';idicon.className='idicon';idicon.append(uiIcon('chip'));desc.append(title,el('p','studio-device-type',n.type));identity.append(idicon,desc);deviceInspect.append(identity);
+  const props=el('dl');props.className='props';
   for(const [k,v] of [['Размеры, мм',n.sizeUm?.map(x=>Number(x)/1000).join(' × ')??'неизвестны'],['Рейка',n.rail?.[1]??'Свободное размещение'],['Смещение, мм',n.rail?String(Number(n.startUm)/1000):'—'],['Клеммы',String(Object.keys(def.terminals).length)],['Физические связи',String(links.length)]]){
    props.append(el('dt',null,k),el('dd',null,v))
   }
-  deviceInspect.append(props,el('h4',null,'Смежные клеммы'));
+  const actions=el('div');actions.className='insbuttons';const properties=withIcon(el('button',null,'Свойства'),'edit'),connect=withIcon(el('button',null,'Соединить'),'link');properties.onclick=()=>{if(!busy&&!pending()){setBoardMode('placement')}jumpTo(mountTools)};connect.onclick=()=>jumpTo(wireCreate);actions.append(properties,connect);
+  const related=el('h4',null,'Смежные клеммы');related.className='eyebrow';
+  deviceInspect.append(props,actions,related);
   const list=el('ul','studio-device-links');
   for(const w of links){
    const a=w.ends.find(sameOwner),b=w.ends.find(x=>x!==a),item=el('li');
-   item.setAttribute('data-device-link',portKey(w.address));item.append(el('span',null,w.address.slice(1).join(' / ')+' · '+a.at(-1)+' → '+(b?.join(' / ')??'не назначена')));
+   item.setAttribute('data-device-link',portKey(w.address));const trace=el('button',null,w.address.slice(1).join(' / ')+' · '+a.at(-1)+' → '+(b?.join(' / ')??'не назначена'));
+   trace.className='wiring-link';trace.onclick=()=>selectBoardConductor(w);item.append(trace);
    const target=b&&mountNodes.find(x=>portKey(x.address.slice(1))===portKey(b.slice(0,-1)));
-   if(target&&target!==n){const button=el('button',null,'Выбрать '+b.slice(0,-1).join(' / '));button.onclick=()=>{if(busy||pending())return;mountMode.value='edit';mountSelect.value=mountAddress(target);mountChoice()};item.append(button)}
+   if(target&&target!==n){const button=withIcon(el('button',null,'Выбрать '+b.slice(0,-1).join(' / ')),'link');button.className='linkchip';button.onclick=()=>{if(busy||pending())return;mountMode.value='edit';mountSelect.value=mountAddress(target);mountChoice()};item.append(button)}
    list.append(item)
   }
   deviceInspect.append(list);if(!links.length)deviceInspect.append(el('p',null,'Физические проводники не заданы.'));
   const terminalList=el('details');terminalList.append(el('summary',null,'Клеммы аппарата'));const names=el('ul');
   for(const k of Object.keys(def.terminals).sort())names.append(el('li',null,k));terminalList.append(names);deviceInspect.append(terminalList)
+ }
+ function placementChanged(){
+  const n=activeMount(),cmd=mountCommand();
+  if(!cmd||cmd.mode==='create'||!n)return true;
+  const target=cmd.target;
+  return n.rail?target.rail!==n.rail[1]||target.startUm!==Number(n.startUm):
+   target.place!==boardSelect.value||!target.originUm||!n.originUm||target.originUm.some((v,i)=>v!==Number(n.originUm[i]))
+ }
+ function selectMounted(n){
+  if(busy||pending())return false;
+  wiringSelection.hidden=true;wiringSelection.removeAttribute('data-selected-conductor');
+  for(const line of boardSvg.querySelectorAll('.studio-wiring-selected'))line.classList.remove('studio-wiring-selected');
+  mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();return true
+ }
+ function selectBoardConductor(w){
+  if(busy||pending())return;
+  const address=portKey(w.address);
+  for(const n of boardSvg.querySelectorAll('[data-board-conductor],[data-board-decoration-address]'))n.classList.toggle('studio-wiring-selected',(n.getAttribute('data-board-conductor')??n.getAttribute('data-board-decoration-address'))===address);
+  wiringSelection.hidden=false;wiringSelection.replaceChildren(el('h4',null,'Проводник '+w.address.slice(1).join(' / ')),el('p',null,w.ends?.map(a=>a?.join(' / ')??'не назначена').join(' → ')??'Свободная жила'));
+  wiringSelection.setAttribute('data-selected-conductor',address);
+  if(w.address[0]==='external'&&wireChoices.some(v=>v.id===w.address[1])){
+   const edit=el('button',null,'Физическая трасса');
+   edit.onclick=()=>{if(!setBoardMode('placement'))return;routeKind.value='wire';resetRouteChoices();routeSelect.value=w.address[1];routeTools.open=true;routeChoice();jumpTo(routeTools)};
+   wiringSelection.append(edit)
+  }
+  const network=el('button',null,'Показать в сети');network.onclick=()=>{if(activateNetwork('detail')){detailWire.value=address;detailSelection()}};wiringSelection.append(network)
  }
  function mountChoice(){
   const create=mountMode.value==='create',n=create?newMount():activeMount();
@@ -1140,10 +1238,12 @@ export async function main(db,mount){
  }
  function startMountDrag(e,n,scale,box){
   if(e.button!==0||busy||pending()||!(workspace==='physical')||mountDrag||routeDrag)return;
+  if(!selectMounted(n))return;
+  if(boardViewMode!=='placement')return;
   e.preventDefault();e.stopPropagation();
-  mountMode.value='edit';mountSelect.value=mountAddress(n);mountChoice();
   const ghost=svg('rect',{...box,fill:'none',stroke:'#15803d','stroke-width':2,'stroke-dasharray':'5 3','pointer-events':'none'});
-  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,start:mountScreen(e),origin:n.rail?n.startUm:n.originUm.map(Number),free:!n.rail,rail:n.rail?.[1]??null,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
+  ghost.setAttribute('visibility','hidden');
+  boardSvg.append(ghost);mountDrag={pointerId:e.pointerId,client:[e.clientX,e.clientY],start:mountScreen(e),origin:n.rail?Number(n.startUm):n.originUm.map(Number),free:!n.rail,rail:n.rail?.[1]??null,scale,x:box.x,y:box.y,ghost,head:view.head,project:id,board:boardSelect.value};
   try{boardSvg.setPointerCapture(e.pointerId)}catch(err){cancelMountDrag();mountInfo.textContent='Перемещение недоступно: '+String(err.message||err)}
  }
  // Rail targeting is presentation hit-testing, not a second mounting model.
@@ -1161,7 +1261,10 @@ export async function main(db,mount){
  }
  boardSvg.addEventListener('pointermove',e=>{
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
-  const d=mountDrag,[x,y]=mountScreen(e),rail=railDrop(d,x,y),target=boardDrop(e,d);
+  const d=mountDrag;
+  if(!d.moved&&Math.hypot(e.clientX-d.client[0],e.clientY-d.client[1])<4)return;
+  d.moved=true;
+  const [x,y]=mountScreen(e),rail=railDrop(d,x,y),target=boardDrop(e,d);
   if(d.target!==target){d.target?.removeAttribute('data-mount-drop');d.target=target;target?.setAttribute('data-mount-drop','true')}
   d.ghost.setAttribute('visibility',target?'hidden':'visible');
   d.ghost.setAttribute('x',d.x+x-d.start[0]);
@@ -1172,13 +1275,13 @@ export async function main(db,mount){
   if(!mountDrag||mountDrag.pointerId!==e.pointerId)return;
   const d=mountDrag,target=boardDrop(e,d),hit=document.elementFromPoint(e.clientX,e.clientY),[x,y]=mountScreen(e),dx=(x-d.start[0])/d.scale,dy=(y-d.start[1])/d.scale,rail=railDrop(d,x,y);cancelMountDrag();
   const snap=v=>Math.round(v/1000)*1000;
-  if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board)return;
+  if(busy||pending()||view?.head!==d.head||id!==d.project||boardSelect.value!==d.board||boardViewMode!=='placement')return;
+  if(Math.hypot(e.clientX-d.client[0],e.clientY-d.client[1])<4){controls();return}
   if(target){
    mountDirty=true;mountKind.value='free';mountBoard.value=target.getAttribute('data-studio-board-nav');mountOrigin.value='';railSelect.value='';mountOffset.value='';
    mountInfo.textContent='Выбран целевой щит '+mountBoard.value+'. Задайте позицию XYZ или рейку; запись не выполнена.';controls();return
   }
   if(!boardSvg.contains(hit)||x===d.start[0]&&y===d.start[1]){controls();return}
-  mountDirty=true;
   if(rail){
    mountKind.value='rail';railSelect.value=rail.id;mountOffset.value=String(snap((d.x+x-d.start[0]-rail.start)/d.scale));
    mountInfo.textContent='Выбрана рейка '+rail.id+'; запись не выполнена.'
@@ -1188,6 +1291,8 @@ export async function main(db,mount){
   }else{
    const offset=d.origin+snap(dx);mountOffset.value=String(offset);mountInfo.textContent='Выбрано смещение '+offset+' мкм; запись не выполнена.'
   }
+  mountDirty=placementChanged();
+  if(!mountDirty)mountChoice();
   controls()
  });
  for(const event of ['pointercancel','lostpointercapture'])boardSvg.addEventListener(event,e=>{if(mountDrag?.pointerId===e.pointerId)cancelMountDrag()});
@@ -1195,7 +1300,7 @@ export async function main(db,mount){
   mountSelect.value=mountNewNode.value='';mountChoice()
  };
  mountSelect.onchange=mountNewNode.onchange=mountChoice;
- mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=true;controls()};
+ mountKind.onchange=mountBoard.onchange=railSelect.onchange=mountOrigin.oninput=mountOffset.oninput=()=>{mountDirty=placementChanged();if(!mountDirty)mountChoice();controls()};
  mountDiscard.onclick=()=>{if(mountDiscard.disabled)return;mountDirty=false;mountChoice();controls()};
  mountApply.onclick=()=>{
   if(mountApply.disabled||busy||otherPending())return;
@@ -1231,10 +1336,10 @@ export async function main(db,mount){
   routeSelect.disabled=blocked||!routeChoices().length;
   routePoints.disabled=blocked||!wire;
   routeAuto.disabled=blocked||!wire||routeKind.value==='cable'&&!routeInput();
-  routeApply.disabled=blocked||!wire||!routeDraft()
+  routeApply.disabled=blocked||!wire||!routeDraft()||routeScale===null
  }
  function routePolylineSvg(points,attrs){
-  return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none',...attrs})
+  return svg('polyline',{points:points.map(p=>[20+p[0]*1000*routeScale,20+p[1]*1000*routeScale].join(',')).join(' '),fill:'none','pointer-events':'none','vector-effect':'non-scaling-stroke',...attrs})
  }
  function cancelRouteDrag(){
   if(!routeDrag)return;
@@ -1279,7 +1384,7 @@ export async function main(db,mount){
    routeHandles=svg('g',{'data-wire-segments':'true'});
    for(const segment of gate.wireSegments(pts)){
     const [a,b]=[pts[segment.index],pts[segment.index+1]];
-    const line=svg('line',{'data-wire-segment':segment.index,x1:20+a[0]*1000*routeScale,y1:20+a[1]*1000*routeScale,x2:20+b[0]*1000*routeScale,y2:20+b[1]*1000*routeScale,stroke:'#15803d','stroke-opacity':0.01,'stroke-width':12,'pointer-events':'stroke'});
+    const line=svg('line',{'data-wire-segment':segment.index,x1:20+a[0]*1000*routeScale,y1:20+a[1]*1000*routeScale,x2:20+b[0]*1000*routeScale,y2:20+b[1]*1000*routeScale,stroke:'#15803d','stroke-opacity':0.01,'stroke-width':12,'vector-effect':'non-scaling-stroke','pointer-events':'stroke'});
     line.style.cursor=segment.shift===0?'ew-resize':'ns-resize';line.addEventListener('pointerdown',e=>startRouteDrag(e,segment,pts));routeHandles.append(line)
    }
    boardSvg.append(routeHandles)
@@ -1305,6 +1410,7 @@ export async function main(db,mount){
  routePoints.oninput=()=>{routeInfo.textContent='Ручной черновик; запись не выполнена.';routePreview()};
  routeAuto.onclick=()=>{
   if(routeAuto.disabled)return;
+  if(physicalScope.value==='board'&&boardViewMode==='wiring'&&!setBoardMode('placement'))return;
   try{
    const input=routeInput();
    const shell=routeKind.value==='cable',ends=shell?[input[0],input.at(-1)]:null;
@@ -1430,6 +1536,7 @@ export async function main(db,mount){
   wireWayInfo.textContent=waypoints.length?'Промежуточных точек: '+waypoints.length:'Автоматический путь'
  }
  function tryWirePreview(waypoints){
+  if(physicalScope.value==='board'&&boardViewMode==='wiring'&&!setBoardMode('placement'))return;
   clearWireCursor();
   try{previewNewWire(waypoints)}catch(e){wireWayInfo.textContent='Точка или путь отклонены: '+String(e.message||e)}
   controls()
@@ -1545,35 +1652,99 @@ export async function main(db,mount){
   const assignments=Object.fromEntries(cableFields.map(({key,ends})=>[key,{ends:ends.map(e=>e.value?JSON.parse(e.value):null)}]).filter(([,v])=>v.ends.some(a=>a!==null)));
   return commit(()=>gate.changeCable(db,view,id,cableFrame(),cableEditMode.value,cableKey.value,cableType.value,cableLength.value===''?null:Number(cableLength.value),assignments,cableDraft,internalMode()?cableOwner().type:null))
  };
- function drawPhysical(){
-  boardSvg.replaceChildren();boardList.replaceChildren();
+ function setBoardMode(mode){
+  if(busy||mountDrag||routeDrag||pending())return false;
+  if(boardViewMode!==mode){boardViewMode=mode;drawPhysical(true);controls()}
+  return true
+ }
+ function boardBackdrop(w,h){
+  const defs=svg('defs'),metal=svg('linearGradient',{id:'caseMetal',x2:'.95',y2:'1'}),railMetal=svg('linearGradient',{id:'railMetal',x1:'0',x2:'0',y2:'1'});
+  for(const [offset,color] of [['0','#f6f7f0'],['.56','#e4e9e0'],['1','#cfd7ce']])metal.append(svg('stop',{offset,'stop-color':color}));
+  for(const [offset,color] of [['0','#85938d'],['.16','#f6f8f3'],['.32','#b3beb8'],['.72','#a3b1a8'],['.86','#ecf0ea'],['1','#91a097']])railMetal.append(svg('stop',{offset,'stop-color':color}));
+  defs.append(metal,railMetal);boardSvg.append(defs);
+  const surface=svg('rect',{'data-board-surface':'true',x:20,y:20,width:w,height:h,rx:9,fill:'url(#caseMetal)',stroke:'#8c9a90','stroke-width':1.5});
+  boardSvg.append(surface);return surface
+ }
+ function boardNode(n,box,scale,local){
+  const id=portKey(n.address),kind=selected()?.moduleTypes[n.type]?.facade??'neutral';
+  const g=svg('g',{'data-board-node':id,'data-facade':kind}),outline=svg('rect',{...box,rx:2,fill:'#f8faf5',stroke:n.bounds==='FAIL'?'#b91c1c':'#64748b'});
+  g.append(outline,svg('title',{},id+(n.type?' · '+n.type:'')));
+  const label=n.address.slice(1).join(' / ');deviceFace(g,box,kind,label,n.type);boardSvg.append(g);
+  if(local&&mountNodes.some(x=>mountAddress(x)===mountAddress(n))){
+   g.style.cursor=boardViewMode==='placement'?(n.rail?'ew-resize':'move'):'pointer';g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Выбрать '+label);
+   g.addEventListener('pointerdown',e=>startMountDrag(e,n,scale,box));
+   g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectMounted(n)}})
+  }
+ }
+ function boardTerminal(address,x,y,known){
+  const id=portKey(address),dot=svg('circle',{'data-board-terminal':id,cx:x,cy:y,r:3.5,fill:known?'#fff':'#f59e0b',stroke:'#5680a2','stroke-width':1.5,'vector-effect':'non-scaling-stroke'});
+  dot.append(svg('title',{},address.join(' / ')+(known?'':' · координаты неизвестны')));dot.setAttribute('role','button');dot.setAttribute('aria-label','Клемма '+id);
+  dot.addEventListener('click',()=>chooseWireTerminal(address));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseWireTerminal(address)}});boardSvg.append(dot)
+ }
+ function paintBoardWiring(b){
+  const model=gate.boardWiring(b,physicalInventory,markChoices);
+  boardSvg.setAttribute('viewBox','0 0 '+model.width+' '+model.height);
+  boardBackdrop(model.caseWidth-20,model.caseHeight-20);
+  for(const r of model.rails){
+   const label=r.address?r.address[1].split(' / ').at(-1):'Свободное размещение';
+   if(r.address)boardSvg.append(svg('line',{'data-board-rail':portKey(r.address),x1:r.x,x2:r.x+r.width,y1:r.y,y2:r.y,stroke:'url(#railMetal)','stroke-width':18}));
+   boardSvg.append(svg('text',{x:r.x-7,y:r.y+3,'text-anchor':'end',class:'map-kind'},r.address?'DIN '+label:label));
+   for(let i=0;i<r.moduleCount;i++)boardSvg.append(svg('text',{'data-rail-module':i+1,x:r.x+(i+.5)*r.width/r.moduleCount,y:r.y-44,'text-anchor':'middle',class:'terminal-label'},String(i+1)))
+  }
+  const nodes=new Map(b.nodes.map(n=>[portKey(n.address),n]));
+  for(const c of model.cards)boardNode(nodes.get(portKey(c.address)),{x:c.x,y:c.y,width:c.width,height:c.height},null,true);
+  for(const w of model.conductors){
+   const address=portKey(w.address),label=w.address.slice(1).join(' / '),caption=label+' · '+w.ends.map(a=>a?.join(' / ')??'не назначена').join(' → ');
+   const choose=()=>selectBoardConductor(w);
+   if(w.points){
+    const attrs={points:w.points.map(q=>q.join(',')).join(' '),fill:'none','data-route-diagnostic':w.diagnostic,'vector-effect':'non-scaling-stroke'};
+    const decoration={...attrs,'data-board-decoration-address':address,'data-board-route-decoration':w.address[0]==='external'?w.address[1]:address,'pointer-events':'none'};
+    if(w.diagnostic==='FAIL'||w.marking?.color==='white')boardSvg.append(svg('polyline',{...decoration,stroke:w.diagnostic==='FAIL'?'#b91c1c':'#475569','stroke-width':5}));
+    const line=svg('polyline',{...attrs,'data-board-conductor':address,'data-marking':w.marking?.color??'UNKNOWN',...(w.address[0]==='external'?{'data-board-wire':w.address[1]}:{}),stroke:w.marking?gate.markingPalette[w.marking.color][1]:'#2563eb','stroke-width':2,tabindex:0,role:'button','aria-label':caption,'pointer-events':'stroke'});
+    line.append(svg('title',{},caption));line.style.cursor='pointer';line.addEventListener('click',choose);line.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});boardSvg.append(line);
+    if(w.marking?.color==='pe')boardSvg.append(svg('polyline',{...decoration,'data-marking-stripe':address,stroke:'#f2d848','stroke-width':1.5,'stroke-dasharray':'6 5'}))
+   }
+   if(w.exit){
+    const e=w.exit,remote=e.remote?.join(' / ')??'Не назначена',g=svg('g',{'data-board-exit':address,tabindex:0,role:'button','aria-label':caption});
+    g.append(svg('rect',{x:e.x,y:e.y,width:e.width,height:e.height,rx:4,fill:'#e5ede5',stroke:'#879d91'}),svg('circle',{cx:e.x,cy:e.y+14,r:3,fill:'#fff',stroke:'#5680a2'}),svg('text',{x:e.x+8,y:e.y+11,class:'drawtag'},short(label)),svg('text',{x:e.x+8,y:e.y+23,class:'terminal-label'},short(remote)),svg('title',{},caption));
+    g.style.cursor='pointer';g.addEventListener('click',choose);g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();choose()}});boardSvg.append(g)
+   }
+  }
+  if(model.conductors.some(w=>!w.points))boardSvg.append(svg('text',{x:25,y:Math.max(12,model.height-8),fill:'#a11b1b','font-size':11},'Не построены некоторые условные линии; точные связи доступны в инспекторе.'));
+  for(const t of model.terminals)boardTerminal(t.address,t.x,t.y,t.pointKnown);
+  boardInfo.textContent=b.id+' · '+(b.frame.sizeUm?b.frame.sizeUm.map(v=>Number(v)/1000).join(' × ')+' мм':'Размеры неизвестны')+' · '+model.cards.length+' аппаратов · '+model.conductors.length+' проводников и жил · '+model.exits.length+' внешних отводов · условная схема';
+ }
+ function drawPhysical(repaint=false){
+  boardSvg.replaceChildren();boardList.replaceChildren();routeScale=null;
   const inside=internalMode(),common=commonMode(),local=!inside&&!common,b=inside?owners.find(x=>x.id===ownerSelect.value):common?commonPlaces.find(x=>x.id===placeSelect.value):boards.find(x=>x.id===boardSelect.value);
-  boardSelect.hidden=boardLabel.hidden=mountTools.hidden=structure.hidden=!local;wireCreate.hidden=common;cableCreate.hidden=local;
+  updateBoardView();
+  const schematic=local&&boardViewMode==='wiring';
+  boardSelect.hidden=boardLabel.hidden=structure.hidden=!local;mountTools.hidden=!local||schematic;wireCreate.hidden=common;cableCreate.hidden=local;
   ownerSelect.hidden=ownerLabel.hidden=!inside;
   placeSelect.hidden=placeLabel.hidden=!common;
   boardSelect.disabled=!local||!b;
-  resetMount(local?b:null);resetRoutes(b);resetWireCreation(common?null:b);resetCableCreation(local?null:b);
+  if(!repaint){wiringSelection.hidden=true;wiringSelection.removeAttribute('data-selected-conductor');resetMount(local?b:null);resetRoutes(b);resetWireCreation(common?null:b);resetCableCreation(local?null:b)}
   if(!b){wireCreationControls();boardInfo.textContent=inside?'Нет аппаратов с внутренними проводниками или кабелями.':common?'В проекте нет помещений и зданий.':'В выбранном проекте нет щитов';routeControls();return}
   const frame=b.frame,known=frame.sizeUm!==null;
   physicalTitle.textContent=inside?'Внутреннее устройство':common?'Физическое место':b.id;
   boardInfo.textContent=(inside?'Вхождение '+b.id+' · ':common?'Место '+b.id+' · ':'')+(known?frame.sizeUm.map(x=>Number(x)/1000).join(' × ')+' мм':'Размеры неизвестны')+' · '+b.nodes.length+' аппаратов · '+b.routes.length+' трасс · XY · '+displayLabel(frame.bounds);
-  boardInfo.title='Границы относительно родителя: '+frame.bounds+'. Глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
+  boardInfo.title='Координаты монтажа и трасс не зависят от режима отображения. Границы относительно родителя: '+frame.bounds+'. Глубина и диагностика — в списке. Не заключение о монтажной пригодности.';
   const row=(text,attrs={})=>{const n=el('li',null,text);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);boardList.append(n)};
   let scale=null;
-  if(known){
+  if(known&&!schematic){
    const [w,h]=frame.sizeUm.map(Number);scale=Math.min(600/w,560/h);routeScale=scale;
    boardSvg.setAttribute('viewBox','0 0 '+Math.ceil(w*scale+40)+' '+Math.ceil(h*scale+40));
-   const surface=svg('rect',{'data-board-surface':'true',x:20,y:20,width:w*scale,height:h*scale,rx:4,fill:'#e5e9e3',stroke:'#64748b','stroke-width':1.5});
-   boardSvg.append(surface);
+   const surface=boardBackdrop(w*scale,h*scale);
    if(local)surface.addEventListener('click',e=>{
-    if(busy||otherPending()||mountMode.value!=='create'||!newMount())return;
+    if(boardViewMode!=='placement'||busy||otherPending()||mountMode.value!=='create'||!newMount())return;
     const [x,y]=mountScreen(e),previous=readStructureVector(mountOrigin.value,3,false),depth=previous?String(previous[2]):'';
     mountKind.value='free';mountBoard.value=b.id;mountOrigin.value=[Math.round((x-20)/scale/1000)*1000,Math.round((y-20)/scale/1000)*1000,depth].join(', ');
     mountDirty=true;mountInfo.textContent='Выбрана позиция XY. '+(depth===''?'Укажите глубину Z явно. ':'')+'Запись не выполнена.';controls()
    });
    if(local){
-    boardSvg.append(svg('rect',{x:23,y:23,width:Math.max(0,w*scale-6),height:Math.max(0,h*scale-6),rx:3,fill:'none',stroke:'#a4b0ae','stroke-width':1,'pointer-events':'none'}));
-    boardSvg.append(svg('text',{x:24,y:15,fill:'#334155','font-size':11,'font-weight':650},b.id+' · '+w/1000+' × '+h/1000+' мм'))
+    boardSvg.append(svg('rect',{x:23,y:23,width:Math.max(0,w*scale-6),height:Math.max(0,h*scale-6),rx:3,fill:'none',stroke:'#f9faf4','stroke-width':1,'pointer-events':'none'}));
+    if(w*scale>36&&h*scale>36)for(const [x,y] of [[29,29],[11+w*scale,29],[29,11+h*scale],[11+w*scale,11+h*scale]])boardSvg.append(svg('circle',{cx:x,cy:y,r:3.5,fill:'url(#railMetal)',stroke:'#849189','pointer-events':'none',class:'cabinet-screw'}));
+    // Name and dimensions are already in the visible cabinet header.
    }
   }
   for(const x of b.places??[]){
@@ -1589,19 +1760,20 @@ export async function main(db,mount){
    if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
     const [u,v]=x.originUm.map(Number),len=Number(x.sizeUm[0]);
     const x1=20+u*scale,x2=20+(u+len)*scale,y=20+v*scale;
-    const line=svg('line',{'data-board-rail':id,x1,x2,y1:y,y2:y,stroke:'#64748b','stroke-width':5});line.append(svg('title',{},id+' · '+len/1000+' мм'));boardSvg.append(line);
+    const line=svg('line',{'data-board-rail':id,x1,x2,y1:y,y2:y,stroke:'url(#railMetal)','stroke-width':10});line.append(svg('title',{},id+' · '+len/1000+' мм'));boardSvg.append(line);
     boardSvg.append(svg('line',{x1,x2,y1:y,y2:y,stroke:'#cbd5e1','stroke-width':1,'pointer-events':'none'}));
-    boardSvg.append(svg('text',{x:x1,y:y-13,fill:'#334155','font-size':11,'font-weight':600,'pointer-events':'none'},x.address[1]+' · '+len/1000+' мм'));
+    const railLabel=x.address[1].startsWith(b.id+' / ')?x.address[1].slice(b.id.length+3):x.address[1];
+    if(x1>55&&railLabel.length<=6)boardSvg.append(svg('text',{x:x1-7,y:y+3,'text-anchor':'end',fill:'#334155','font-size':9,'font-weight':600,class:'board-rail-caption','pointer-events':'none'},railLabel));
    if(local&&len%18000===0&&len/18000<=48)for(let i=0;i<len/18000;i++){
-    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-3,'text-anchor':'middle','font-size':8,fill:'#52636b','pointer-events':'none'},String(i+1)))
+    const cx=x1+(i+.5)*18000*scale;boardSvg.append(svg('text',{'data-rail-module':i+1,x:cx,y:y-20,'text-anchor':'middle','font-size':8,fill:'#52636b',class:'board-rail-caption','pointer-events':'none'},String(i+1)))
    }
     if(local){
      const hit=svg('line',{'data-rail-target':id,x1,x2,y1:y,y2:y,stroke:'transparent','stroke-width':14,'pointer-events':'stroke'});
-     hit.style.cursor='crosshair';hit.append(svg('title',{},'Выбрать позицию на рейке '+x.address[1]));
+     hit.style.cursor='crosshair';hit.style.pointerEvents=boardViewMode==='placement'?'stroke':'none';hit.append(svg('title',{},'Выбрать позицию на рейке '+x.address[1]));
      hit.addEventListener('click',e=>{
-      if(busy||otherPending()||!(mountMode.value==='create'?newMount():activeMount()))return;
+      if(boardViewMode!=='placement'||busy||otherPending()||!(mountMode.value==='create'?newMount():activeMount()))return;
       const [px]=mountScreen(e);mountKind.value='rail';railSelect.value=x.address[1];mountOffset.value=String(Math.round((px-x1)/scale/1000)*1000);
-      mountDirty=true;mountInfo.textContent='Выбрана позиция на рейке '+x.address[1]+'; запись не выполнена.';controls()
+      mountDirty=placementChanged();if(mountDirty)mountInfo.textContent='Выбрана позиция на рейке '+x.address[1]+'; запись не выполнена.';else mountChoice();controls()
      });boardSvg.append(hit)
     }
    }
@@ -1612,47 +1784,32 @@ export async function main(db,mount){
    if(scale!==null&&x.originUm!==null&&x.sizeUm!==null){
     const [u,v]=x.originUm.map(Number),[w,h]=x.sizeUm.map(Number);
     const box={x:20+u*scale,y:20+v*scale,width:w*scale,height:h*scale};
-    const kind=selected()?.moduleTypes[x.type]?.facade??'neutral';
-    const g=svg('g',{'data-board-node':id,'data-facade':kind}),outline=svg('rect',{...box,rx:2,fill:'#f8faf5',stroke:x.bounds==='FAIL'?'#b91c1c':'#64748b'});
-    g.append(outline,svg('title',{},id+(x.type?' · '+x.type:'')));
-    if(box.width>=8&&box.height>=12){const inset=Math.min(3,box.width/8,box.height/8);g.append(svg('rect',{x:box.x+inset,y:box.y+inset,width:box.width-2*inset,height:box.height-2*inset,rx:1,fill:'none',stroke:'#a8b8b5','pointer-events':'none'}))}
-    if(kind!=='neutral')deviceFace(g,box,kind);
-    const label=x.address.slice(1).join(' / ');
-    if(box.width>=20&&box.height>=15){
-     const font=Math.min(14,Math.max(7,box.width/(label.length*.58+1)),box.height/5);
-     g.append(svg('text',{'data-board-node-label':'true',x:box.x+box.width/2,y:box.y+Math.min(box.height*.17,20),'text-anchor':'middle','font-size':font,'font-weight':650,fill:'#263633','pointer-events':'none'},label));
-     if(x.type&&box.height>=32&&box.width>=24){const typeLabel=facadeLabels[kind]??x.type,n=Math.max(1,Math.floor((box.width-4)/4.5));g.append(svg('text',{'data-board-node-type':'true',x:box.x+box.width/2,y:box.y+Math.min(box.height*.25,33),'text-anchor':'middle','font-size':9,fill:'#536763','pointer-events':'none'},typeLabel.length>n?typeLabel.slice(0,n-1)+'…':typeLabel))}
-    }
-    boardSvg.append(g);
-    if(local&&mountNodes.some(n=>mountAddress(n)===mountAddress(x))){
-     g.style.cursor=x.rail?'ew-resize':'move';g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label','Выбрать '+label);
-     g.addEventListener('pointerdown',e=>startMountDrag(e,x,scale,box));
-     g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(busy||pending())return;mountMode.value='edit';mountSelect.value=mountAddress(x);mountChoice()}})
-    }
+    boardNode(x,box,scale,local)
    }
   }
   for(const x of b.routes){
    const cable=x.kind==='cable',mark=cable?null:markChoices.find(v=>markingKey(v)===JSON.stringify(x.address))?.marking,failed=x.bounds==='FAIL'||x.endpoints==='FAIL'||x.obstacles==='FAIL';
    row((cable?'Кабель ':'Трасса ')+JSON.stringify(x.id)+'; геометрическая длина: '+x.geometricLengthM+' м; заявленная: '+(x.declaredLengthM??'неизвестно')+' м; границы: '+x.bounds+'; концы: '+x.endpoints+'; препятствия: '+x.obstacles+(cable?'':'; маркировка: '+(mark?gate.markingPalette[mark.color][0]:'неизвестна')),{[cable?'data-physical-cable':'data-physical-wire']:x.id});
    if(routeScale!==null){
-    if(mark&&(failed||mark.color==='white'))boardSvg.append(routePolylineSvg(x.pointsMm,{stroke:failed?'#b91c1c':'#475569','stroke-width':5}));
-    const path=routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})});
-    boardSvg.append(path);
+    if(failed||mark?.color==='white')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-board-route-decoration':x.id,'data-route-diagnostic':failed?'FAIL':'KNOWN',stroke:failed?'#b91c1c':'#475569','stroke-width':5}));
+    const path=routePolylineSvg(x.pointsMm,{[cable?'data-board-cable':'data-board-wire']:x.id,stroke:mark?gate.markingPalette[mark.color][1]:failed?'#b91c1c':cable?'#475569':'#2563eb','stroke-width':cable?4:2,'data-route-diagnostic':failed?'FAIL':'KNOWN',...(!cable?{'data-marking':mark?.color??'UNKNOWN'}:{})});
+    path.append(svg('title',{},x.id+' · '+(cable?'Оболочка кабеля':mark?gate.markingPalette[mark.color][0]:'Маркировка неизвестна')+' · '+x.geometricLengthM+' м'));boardSvg.append(path);
     const hit=routePolylineSvg(x.pointsMm,{'data-route-target':x.id,stroke:'transparent','stroke-width':9,'pointer-events':'stroke',tabindex:0,role:'button','aria-label':'Выбрать трассу '+x.id});
-    hit.style.cursor='pointer';const choose=()=>{
+    hit.style.cursor='pointer';hit.append(svg('title',{},x.id+' · '+x.geometricLengthM+' м'));const choose=()=>{
      if(busy||pending())return;
      routeKind.value=cable?'cable':'wire';resetRouteChoices();routeSelect.value=x.id;routeTools.open=true;routeChoice()
     };hit.addEventListener('click',choose);hit.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});boardSvg.append(hit);
-    if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
+    if(mark?.color==='pe')boardSvg.append(routePolylineSvg(x.pointsMm,{'data-marking-stripe':x.id,'data-board-route-decoration':x.id,'data-route-diagnostic':failed?'FAIL':'KNOWN',stroke:'#f2d848','stroke-width':2,'stroke-dasharray':'6 5'}))
    }
   }
   for(const t of b.terminals??[]){
    const id=portKey(t.address);row('Клемма '+id+'; положение: '+vector(t.pointUm),{'data-physical-terminal':id});
-   if(scale!==null&&t.pointUm!==null){const [u,v]=t.pointUm.map(Number),dot=svg('circle',{'data-board-terminal':id,cx:20+u*scale,cy:20+v*scale,r:3,fill:'#f5ca82',stroke:'#5b655b','stroke-width':1});dot.append(svg('title',{},id));dot.setAttribute('role','button');dot.setAttribute('aria-label','Клемма '+id);dot.addEventListener('click',()=>chooseWireTerminal(t.address));dot.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chooseWireTerminal(t.address)}});boardSvg.append(dot)}
+   if(scale!==null&&t.pointUm!==null){const [u,v]=t.pointUm.map(Number);boardTerminal(t.address,20+u*scale,20+v*scale,true)}
   }
-  paintDevice(activeMount());
+  if(schematic)paintBoardWiring(b);
+  mountChoice();if(repaint)routePreview();
   for(const x of b.collisions)row('Пересечение '+portKey(x.pair)+': '+x.verdict);
-  if(!known)row('Графическая проекция недоступна: неизвестны размеры щита.');
+  if(!known&&!schematic)row('Графическая проекция недоступна: неизвестны размеры щита.');
   wireCreationControls();
   if(!b.nodes.length)row(inside?'Нет непосредственно размещённых внутренних частей.':common?'Нет размещённых аппаратов в выбранном месте и его местах-потомках.':'Нет аппаратов, размещённых непосредственно в этом щите.');
  }
@@ -1686,7 +1843,7 @@ export async function main(db,mount){
   nodeSelection.textContent=chosenNode===null?'Аппарат не выбран':'Выбран аппарат '+JSON.stringify(chosenNode);
   for(const {group,rect,key} of nodeElements){
    const active=key===chosenNode;group.setAttribute('aria-pressed',String(active));group.setAttribute('aria-disabled',String(blocked));group.setAttribute('tabindex',blocked?'-1':'0');
-   rect.setAttribute('fill',active?'#dcfce7':'#f8fafc');
+   rect.setAttribute('fill',active?'#fff4df':'#fcfdf9');rect.setAttribute('stroke',active?'#b36b18':'#91a39a');
   }
   const record=edgeElements.find(e=>e.key===edgeSelect.value)||null;
   if(segmentRecord!==record){
@@ -1805,7 +1962,7 @@ export async function main(db,mount){
   if(![...layoutDensity.options].some(o=>o.value===String(cardWidth)))layoutDensity.append(option(String(cardWidth),'Ширина '+cardWidth));
   layoutDensity.value=String(cardWidth);refreshOccurrenceTree(layout.modules);
   diagram.setAttribute('viewBox','0 0 '+layout.width+' '+layout.height);diagram.setAttribute('width',layout.width);diagram.setAttribute('height',layout.height);
-  diagram.append(svg('rect',{width:layout.width,height:layout.height,fill:'#fff'}));
+  diagram.append(svg('rect',{width:layout.width,height:layout.height,fill:'transparent'}));
   for(const edge of layout.edges){
    const line=svg('polyline',{'data-connection':edge.id,points:edge.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:gate.connectionColor(edge.id,colors),'stroke-width':1.5});
    line.append(svg('title',{},JSON.stringify(edge.id)+': '+edge.ends.map(portKey).join(' → ')));diagram.append(line);
@@ -1823,10 +1980,13 @@ export async function main(db,mount){
   }
   for(const m of layout.modules){
    const g=svg('g',{'data-occurrence':portKey(m.address),class:focusedOccurrence===portKey(m.address)?'studio-focused':''});
-   const rect=svg('rect',{x:m.x,y:m.y,width:m.width,height:m.height,rx:4,fill:'#f8fafc',stroke:'#64748b'});g.append(rect);
-   const label=m.address.at(-1)+' · '+m.type+(m.label!==m.address.at(-1)?' · '+m.label:''),fullLabel=portKey(m.address)+' · '+m.type;
+   const rect=svg('rect',{x:m.x,y:m.y,width:m.width,height:m.height,rx:4,fill:'#fcfdf9',stroke:'#91a39a'});g.append(rect);
+   const fullLabel=m.address.join(' / ')+' · '+m.type;
    const titleLimit=Math.max(8,Math.floor((m.width-36)/7));
-   const title=svg('text',{x:m.x+9,y:m.y+21,fill:'#172c2b','font-size':15,'font-weight':650},Array.from(label).length>titleLimit?Array.from(label).slice(0,titleLimit-1).join('')+'…':label);title.append(svg('title',{},fullLabel));
+   const title=svg('text',{x:m.x+7,y:m.y+17,class:'drawtag'},m.address.at(-1));title.append(svg('title',{},fullLabel));
+   const subtitle=svg('text',{x:m.x+7,y:m.y+30,class:'drawlabel','pointer-events':'none'},Array.from(m.type).length>titleLimit?Array.from(m.type).slice(0,titleLimit-1).join('')+'…':m.type);subtitle.append(svg('title',{},m.type));
+   const tone=facadeTone(p.moduleTypes[m.type]?.facade);
+   g.append(svg('path',{d:'M'+(m.x+4)+' '+(m.y+4)+'h'+(m.width-8),stroke:tone,'stroke-width':3,'pointer-events':'none'}),subtitle);
    if(m.address.length===1){
     const key=m.address[0],header=svg('g',{role:'button','aria-label':'Аппарат '+JSON.stringify(key),'data-node':key,tabindex:0});
     header.append(svg('rect',{x:m.x+2,y:m.y+2,width:m.width-4,height:32,fill:'transparent'}),title);
@@ -1836,7 +1996,7 @@ export async function main(db,mount){
    }else g.append(title);
    for(const port of m.ports){
     const key=portKey(port.address),group=svg('g',{'data-port':key,role:'button','aria-label':key,tabindex:0});
-    const label=JSON.stringify(port.address.at(-1))+(port.mapped?'':' · сопоставление не задано');
+    const label=port.address.at(-1)+(port.mapped?'':' · не сопоставлен');
     group.append(svg('rect',{x:m.x+4,y:port.y-12,width:m.width+10,height:24,fill:'transparent'}),svg('text',{x:m.x+16,y:port.y+4,fill:'#253f3e','font-size':13},Array.from(label).slice(0,Math.floor((m.width-34)/6)).join('')));
     const dot=svg('circle',{cx:port.x,cy:port.y,r:5,fill:'#fff',stroke:'#475569','stroke-width':2});group.append(dot,svg('title',{},key));
     group.addEventListener('click',()=>choosePort(port.address));group.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choosePort(port.address)}});
@@ -1899,7 +2059,10 @@ export async function main(db,mount){
  }
  function refreshGlobal(){
   cancelDetailDrag();detailPositions=new Map();detailBuses=new Map();detailModel=null;detailSvg.replaceChildren();detailList.replaceChildren();detailTerminal.replaceChildren(option('','—'));detailWire.replaceChildren(option('','—'));detailStatus.textContent='';
-  const detailed=globalMode.value==='detail';globalCoarse.hidden=detailed;detailPanel.hidden=!detailed;
+  const detailed=globalMode.value==='detail';globalCoarse.hidden=detailed;detailPanel.hidden=!detailed;globalTitle.textContent=detailed?'Сеть связей':'План объектов';
+  if(workspace==='network'){for(const k of ['plan','network'])navButtons.get(k).setAttribute('aria-pressed',String(k===(detailed?'network':'plan')));
+   const crumb=globalView.querySelector('.crumb');if(crumb)crumb.replaceChildren(uiIcon('house'),document.createTextNode('Проект  ›  '+globalTitle.textContent))}
+
   if(detailed){globalModel=null;loadNetworkScope();refreshDetail();return}
   globalModel=null;globalSvg.replaceChildren();globalGroup.replaceChildren(option('','—'));globalBundle.replaceChildren(option('','—'));
   if(!(workspace==='network')||!selected()){globalSelection();return}
@@ -1908,7 +2071,7 @@ export async function main(db,mount){
    globalSvg.setAttribute('viewBox','0 0 '+globalModel.width+' '+globalModel.height);globalSvg.setAttribute('width',globalModel.width);globalSvg.setAttribute('height',globalModel.height);
    const choose=(target,value,other)=>{if(target.disabled)return;target.value=value;other.value='';globalSelection()};
    for(const b of globalModel.edges){
-    const id=globalKey(b.address),line=svg('polyline',{'data-global-bundle':id,points:b.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#2563eb','stroke-width':2,tabindex:0,role:'button','aria-label':'Пучок '+id+' · '+b.members.length});
+    const id=globalKey(b.address),line=svg('polyline',{'data-global-bundle':id,points:b.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:gate.connectionColor(id,new Map()),'stroke-width':Math.min(5,2+Math.log2(1+b.members.length)),tabindex:0,role:'button','aria-label':'Пучок '+id+' · '+b.members.length});
     line.style.cursor='pointer';line.append(svg('title',{},'Проводников: '+b.members.length));
     line.onclick=()=>choose(globalBundle,id,globalGroup);line.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();line.onclick()}};
     const segments=b.points.slice(1).map((q,i)=>({a:b.points[i],q,length:Math.abs(q[0]-b.points[i][0])+Math.abs(q[1]-b.points[i][1])})).sort((a,b)=>b.length-a.length);
@@ -1917,9 +2080,9 @@ export async function main(db,mount){
     globalBundle.append(option(id,b.groups.map(a=>a.slice(1).join(' / ')).join(' — ')+' · '+b.members.length))
    }
    for(const n of globalModel.nodes){
-    const id=globalKey(n.address),box=svg('rect',{'data-global-group':id,x:n.x,y:n.y,width:n.width,height:n.height,rx:4,fill:n.kind==='unplaced'?'#fef3c7':'#dbeafe',stroke:'#475569',tabindex:0,role:'button','aria-label':groupName(n)});
+    const id=globalKey(n.address),box=svg('rect',{'data-global-group':id,x:n.x,y:n.y,width:n.width,height:n.height,rx:4,fill:n.kind==='unplaced'?'#fff4df':'#fcfdf9',stroke:'#879d91',tabindex:0,role:'button','aria-label':groupName(n)});
     box.style.cursor='pointer';box.onclick=()=>choose(globalGroup,id,globalBundle);box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();box.onclick()}};
-    globalSvg.append(box,svg('text',{x:n.x+8,y:n.y+18,fill:'#273a4b','font-size':14,'font-weight':700,'pointer-events':'none'},groupName(n).slice(0,29)),svg('text',{x:n.x+8,y:n.y+34,fill:'#334155','font-size':12,'pointer-events':'none'},'Аппаратов: '+n.members.length+' · внутри: '+n.internal.length));
+    globalSvg.append(box,svg('text',{x:n.x+10,y:n.y+13,class:'map-kind','pointer-events':'none'},({board:'ЩИТ',building:'ЗДАНИЕ',room:'ПОМЕЩЕНИЕ',unplaced:'БЕЗ МЕСТА'})[n.kind]??n.kind),svg('text',{x:n.x+10,y:n.y+30,class:'drawtag','pointer-events':'none'},groupName(n).slice(0,29)),svg('text',{x:n.x+10,y:n.y+43,class:'drawlabel','pointer-events':'none'},'Аппаратов: '+n.members.length+' · внутри: '+n.internal.length));
     globalGroup.append(option(id,groupName(n)))
    }
    globalSelection()
@@ -1978,20 +2141,23 @@ export async function main(db,mount){
   }
   let previousGroup=null;
   for(const c of model.cards){
-   const k=globalKey(c.address),group=globalKey(c.group),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:c.groupKind==='unplaced'?'#fef3c7':c.groupKind==='board'?'#e1ece5':'#e6edf5',stroke:'#475569'});
+   const k=globalKey(c.address),group=globalKey(c.group),rect=svg('rect',{'data-detail-card':k,x:c.x,y:c.y,width:c.width,height:c.height,rx:4,fill:'#fcfdf9',stroke:'#91a39a'});
    rect.append(svg('title',{},c.address.join(' / ')+' · '+c.type+' · '+c.group.slice(1).join(' / ')));rect.style.cursor=detailLayout.value==='free'?'move':'default';
-   if(detailLayout.value==='vertical'&&previousGroup!==group)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x,y:c.y-3,fill:'#475569','font-size':11,'font-weight':700,'pointer-events':'none'},c.group.slice(1).join(' / ')));
+   if(detailLayout.value==='vertical'&&previousGroup!==group)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x,y:c.y-17,class:'map-kind','pointer-events':'none'},c.group.slice(1).join(' / ')));
    previousGroup=group;
-   rect.addEventListener('pointerdown',e=>startDetailDrag(e,c));detailSvg.append(rect);
-   detailSvg.append(svg('text',{x:c.x+8,y:c.y+15,fill:'#243630','font-size':13,'font-weight':700,'pointer-events':'none'},short(c.address.join(' / '))),svg('text',{x:c.x+8,y:c.y+29,fill:'#475569','font-size':10,'pointer-events':'none'},c.type.length>31?c.type.slice(0,30)+'…':c.type));
+   const compact=c.terminals.length<=12;
+   rect.addEventListener('pointerdown',e=>startDetailDrag(e,c));detailSvg.append(rect,svg('path',{d:'M'+(c.x+4)+' '+(c.y+(compact?18:4))+'h'+(c.width-8),stroke:facadeTone(selected().moduleTypes[c.type]?.facade),'stroke-width':3,'pointer-events':'none'}));
+   const tag=c.address.join(' / '),limit=Math.floor((c.width-12)/6.5);
+   detailSvg.append(svg('text',{x:c.x+6,y:c.y+(compact?32:17),class:'drawtag','pointer-events':'none'},tag.length>limit?tag.slice(0,limit-1)+'…':tag),svg('text',{x:c.x+6,y:c.y+(compact?45:30),class:'drawlabel','pointer-events':'none'},c.type.length>limit?c.type.slice(0,limit-1)+'…':c.type));
    if(detailLayout.value==='free'){
     const label=c.group.slice(1).join(' / '),name=c.address.join(' / ');
-    if(name.length<=13)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x+c.width-7,y:c.y+14,'text-anchor':'end',fill:'#475569','font-size':9,'pointer-events':'none'},label.length>19?label.slice(0,18)+'…':label))
+    if(name.length<=13)detailSvg.append(svg('text',{'data-detail-group-label':group,x:c.x+c.width-7,y:c.y-8,'text-anchor':'end',class:'map-kind','pointer-events':'none'},label.length>19?label.slice(0,18)+'…':label))
    }
    for(const t of c.terminals){
     const id=globalKey(t.address);
-    detailSvg.append(svg('text',{x:t.x-9,y:t.y+4,'text-anchor':'end',fill:'#334155','font-size':11,'pointer-events':'none'},short(t.address.at(-1))));
-    const dot=svg('circle',{'data-detail-terminal':id,cx:t.x,cy:t.y,r:3,fill:t.pointKnown?'#475569':'#f59e0b',stroke:'#334155',tabindex:0,role:'button','aria-label':id});
+    const label=t.address.at(-1),name=label.length>7?label.slice(0,6)+'…':label;
+    detailSvg.append(svg('text',{x:t.x+(t.dx?-9:0),y:t.y+(t.dy<0?12:t.dy>0?-6:4),'text-anchor':t.dx?'end':'middle',class:'terminal-label','pointer-events':'none'},t.dx?short(label):name));
+    const dot=svg('circle',{'data-detail-terminal':id,cx:t.x,cy:t.y,r:3,fill:t.pointKnown?'#fff':'#f59e0b',stroke:'#5680a2','stroke-width':1.6,tabindex:0,role:'button','aria-label':id});
     activate(dot,()=>selectItem(detailTerminal,id,detailWire));dot.append(svg('title',{},id));detailSvg.append(dot)
    }
   }
@@ -2068,8 +2234,8 @@ export async function main(db,mount){
   drawPhysical();refreshBoardNav();work.scrollTop=0
  };
  function controls(){
-  const p=selected();for(const [key,b] of navButtons){b.disabled=busy;b.setAttribute('aria-pressed',String(key===workspace))}select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty()||networkDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty()||networkDirty();
-  rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty()||networkDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty()||networkDirty();discard.disabled=busy||!dirty();refresh.disabled=busy||pending();
+  const p=selected();for(const [key,b] of navButtons){b.disabled=busy;b.setAttribute('aria-pressed',String(workspace==='network'?(key===(globalMode.value==='aggregate'?'plan':'network')):key===workspace))}select.disabled=busy||!view||!Object.keys(view.projects).length;name.disabled=busy||!p||rawDirty()||layoutDirty()||networkDirty();raw.disabled=busy||!p||nameDirty()||layoutDirty()||networkDirty();
+  rename.disabled=busy||!nameDirty()||rawDirty()||layoutDirty()||networkDirty();apply.disabled=busy||!rawDirty()||nameDirty()||layoutDirty()||networkDirty();discard.disabled=busy||!(dirty()||mountDirty);discard.lastChild.textContent=mountDirty?'Отменить монтаж':'Отменить правку';refresh.disabled=busy||pending();
   newId.disabled=newName.disabled=busy||!view||pending();
   create.disabled=busy||!view||pending()||!newId.value.length;copy.disabled=create.disabled||!p;remove.disabled=busy||!p||pending();
   exportButton.disabled=busy||!p||pending();file.disabled=busy||!view||pending();importId.disabled=busy||!view||pending()||!staged;
@@ -2099,7 +2265,7 @@ export async function main(db,mount){
  };
  name.oninput=raw.oninput=newId.oninput=newName.oninput=importId.oninput=connectionId.oninput=nodeId.oninput=controls;
  nodeType.onchange=edgeSelect.onchange=segmentSelect.onchange=controls;
- discard.onclick=()=>{show();status.textContent='Правка отменена'};
+ discard.onclick=()=>{if(mountDirty){mountDiscard.click();status.textContent='Монтажный черновик отменён';return}show();status.textContent='Правка отменена'};
  refresh.onclick=()=>load();
  async function commit(operation,selectAfter=null,afterCommit=null){
   if(busy)return;

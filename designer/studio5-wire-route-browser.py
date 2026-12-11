@@ -44,6 +44,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     confirm(before)
     assert project()==p,(project(),p)
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     frame.locator("#studio-wire-routes > summary").click()
     wire=frame.locator("#studio-wire-route")
     points=frame.locator("#studio-wire-points")
@@ -103,6 +104,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
     frame.locator("#studio-nav-physical").click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     expect(frame.locator('[data-board-wire="WRoute"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EA-B03 no-op, project isolation, offline reopen PASS")

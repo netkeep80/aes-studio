@@ -54,7 +54,20 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert len(tracks)==2
     assert project()==p and head()==before
     save=frame.locator("#studio-detail-save");save.click();expect(page.locator("#tx-preview")).to_be_visible()
-    page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    cancel=page.locator("#tx-cancel")
+    cancel.scroll_into_view_if_needed()
+    page.evaluate("""() => {
+      window.__cancelTrace=[];
+      for(const type of ['pointerdown','pointerup','click'])
+        document.addEventListener(type,e=>window.__cancelTrace.push([type,e.target.id,e.isTrusted]),{capture:true,once:true});
+    }""")
+    cancel.click()
+    try:
+        expect(page.locator("#tx-preview")).not_to_be_visible()
+        expect(frame.locator("#studio-status")).to_contain_text("Отменено")
+    finally:
+        trace=page.evaluate("window.__cancelTrace");print("Network cancellation pointer witness",trace)
+    assert all([t,"tx-cancel",True] in trace for t in ("pointerdown","pointerup","click")),trace
     assert project()==p and head()==before;expect(save).to_be_enabled();save.click();confirm(before)
     p["layout"]={"positions":{},"routes":{},"network":{"board":{"positions":{'/A/K':[newx,newy]},"buses":{"BUS-1":{x:True for x in members}}}}}
     assert project()==p

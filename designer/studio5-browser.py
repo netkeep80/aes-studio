@@ -34,20 +34,98 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         expect(app.locator("#studio-board-nav button")).to_have_count(3)
         expect(app.locator("#studio-board-svg [data-board-rail]")).to_have_count(2)
         expect(app.locator("#studio-board-svg [data-board-node]")).to_have_count(12)
+        before_projection_head=product.locator("#head").input_value()
+        before_projection_doc=app.locator("#studio-document").text_content()
+        schematic=app.locator("#studio-board-svg").get_attribute("viewBox")
+        app.locator('[data-board-view-mode="placement"]').click()
+        expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","placement")
+        physical_geometry=app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")
+        app.locator('[data-board-view-mode="wiring"]').click()
+        expect(app.locator("#studio-board-svg")).to_have_attribute("data-board-view","wiring")
+        expect(app.locator("#studio-board-svg")).to_have_attribute("viewBox",schematic)
+        app.locator('[data-board-view-mode="placement"]').click()
+        assert app.locator("#studio-board-svg").evaluate("""s=>Array.from(s.querySelectorAll('[data-board-node] rect:first-child,[data-board-terminal],[data-board-wire]'),n=>[n.tagName,...['x','y','width','height','cx','cy','points'].map(k=>n.getAttribute(k))])""")==physical_geometry
+        app.locator('[data-board-view-mode="wiring"]').click()
+        assert product.locator("#head").input_value()==before_projection_head and app.locator("#studio-document").text_content()==before_projection_doc
+        expect(app.locator("#studio-focus-wires")).to_have_attribute("aria-pressed","true")
+        expect(app.locator("#studio-brand .brandmark svg")).to_have_count(1)
+        expect(app.locator("#studio-board-svg .drawnDevice")).to_have_count(12)
+        expect(app.locator("#studio-physical-inspector #studio-device-inspect ~ #studio-physical-operations")).to_have_count(1)
         expect(app.locator("#studio-board-svg [data-board-terminal]")).to_have_count(38)
-        expect(app.locator("#studio-board-svg [data-board-wire]")).to_have_count(9)
+        expected=json.loads(before_projection_doc)
+        local=set(n.get_attribute("data-board-terminal") for n in app.locator("#studio-board-svg [data-board-terminal]").all())
+        external={k for k,w in expected["conductors"].items() if any(json.dumps(a,ensure_ascii=False,separators=(",",":")) in local for a in w["ends"])}
+        assert set(app.locator("#studio-board-svg [data-board-wire]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('data-board-wire'))"))==external
+        # Rail module numbering is shown only when conditional geometry preserves slot alignment.
+        app.locator('[data-board-view-mode="placement"]').click()
         expect(app.locator("#studio-board-svg [data-rail-module]")).to_have_count(24)
+        app.locator('[data-board-view-mode="wiring"]').click()
         for kind,count in (("breaker",4),("changeover",1),("timer",1),("contactor",1),("rcd",1),("terminal",4)):
             expect(app.locator(f'#studio-board-svg [data-facade="{kind}"]')).to_have_count(count)
         head = product.locator("#head").input_value()
+        original_doc=app.locator("#studio-document").text_content()
+        for w,h in ((1600,780),(1280,720)):
+            product.set_viewport_size({"width":w,"height":h})
+            for mode in ("wiring","placement"):
+                app.locator(f'[data-board-view-mode="{mode}"]').click()
+                qd=app.locator('[data-board-node=\'["node","QD1"]\'] > rect').first
+                qd.scroll_into_view_if_needed();box=qd.bounding_box()
+                x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+                product.mouse.move(x,y);product.mouse.down();product.mouse.move(x,y+1);product.mouse.up()
+                expect(app.locator("#studio-device-name")).to_have_text("QD1")
+                if mode=="wiring":
+                    expect(app.locator("#studio-board-svg [data-board-conductor].studio-device-wire")).to_have_count(8)
+                    if os.environ.get("AES_UI_CAPTURE_DIR"):
+                        capture_dir=Path(os.environ["AES_UI_CAPTURE_DIR"]);capture_dir.mkdir(parents=True,exist_ok=True)
+                        product.screenshot(path=str(capture_dir/f"demo-QD1-wiring-{w}x{h}.png"),animations="disabled")
+                    for key in ("EL1N","EL2N","EL3N"):
+                        exit=app.locator(f'[data-board-exit=\'["external","{key}"]\']')
+                        expect(exit).to_contain_text(key)
+                        expect(exit).to_contain_text(key[:-1]+" / N")
+                        exit.click()
+                        expect(app.locator("#studio-wiring-selection")).to_have_attribute("data-selected-conductor",f'["external","{key}"]')
+                expect(app.locator("#studio-mount-discard")).to_be_disabled()
+                expect(app.locator("#studio-mount-apply")).to_be_disabled()
+                expect(app.locator("#studio-discard")).to_be_disabled()
+                app.locator("#studio-nav-network").click()
+                expect(app.locator("#studio-nav-network")).to_have_attribute("aria-pressed","true")
+                app.locator("#studio-nav-physical").click()
+                assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==original_doc
+        product.set_viewport_size({"width":1600,"height":900})
+        app.locator('[data-board-view-mode="placement"]').click()
+        qd=app.locator('[data-board-node=\'["node","QD1"]\'] > rect').first
+        qd.scroll_into_view_if_needed();box=qd.bounding_box()
+        x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+        product.mouse.move(x,y);product.mouse.down();product.mouse.move(x,y+8);product.mouse.up()
+        expect(app.locator("#studio-mount-discard")).to_be_disabled()
+        old=int(app.locator("#studio-mount-offset").input_value())
+        app.locator("#studio-mount-offset").fill(str(old+1000))
+        expect(app.locator("#studio-discard")).to_be_enabled()
+        app.locator("#studio-nav-network").click()
+        expect(app.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
+        expect(app.locator("#studio-status")).to_contain_text("Отменить монтаж")
+        app.locator("#studio-discard").click()
+        expect(app.locator("#studio-mount-discard")).to_be_disabled()
+        expect(app.locator("#studio-mount-offset")).to_have_value(str(old))
+        assert product.locator("#head").input_value()==head and app.locator("#studio-document").text_content()==original_doc
+        app.locator('[data-board-view-mode="wiring"]').click()
+        print("GUI76 R4 QD1 actual one-pixel click at two viewports, vertical no-op and header discard PASS")
         app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
         expect(app.locator("#studio-mount-info")).to_contain_text("QF1")
         expect(app.locator("#studio-device-name")).to_have_text("QF1")
         expect(app.locator("#studio-device-links [data-device-link]")).to_have_count(4)
         expect(app.locator("#studio-device-links")).to_contain_text("SA1")
-        expect(app.locator("#studio-board-svg .studio-device-wire")).to_have_count(2)
+        expect(app.locator("#studio-board-svg [data-board-conductor].studio-device-wire")).to_have_count(4)
         expect(app.locator("#studio-board-svg .studio-device-terminal")).to_have_count(4)
-        app.locator("#studio-device-links button").filter(has_text="SA1").first.click()
+        visible_routes=app.locator("#studio-board-svg [data-board-wire]:not(.studio-device-wire):not([data-route-diagnostic=FAIL])")
+        assert visible_routes.count()>0
+        assert float(visible_routes.first.evaluate("n=>getComputedStyle(n).opacity"))<1
+        app.locator("#studio-focus-wires").click()
+        expect(app.locator("#studio-focus-wires")).to_have_attribute("aria-pressed","false")
+        assert float(visible_routes.first.evaluate("n=>getComputedStyle(n).opacity"))==1
+        app.locator("#studio-focus-wires").click()
+        assert product.locator("#head").input_value()==head
+        app.locator("#studio-device-links button.linkchip").filter(has_text="SA1").first.click()
         expect(app.locator("#studio-device-name")).to_have_text("SA1")
         app.locator("#studio-board-svg [data-board-node]").filter(has_text="QF1").first.click()
         assert product.locator("#head").input_value()==head
@@ -60,7 +138,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
             for w,h in ((1600,900),(1280,720)):
                 product.set_viewport_size({"width":w,"height":h})
                 for key in ("scheme","plan","network","calculation","inventory"):
-                    nav="network" if key=="plan" else key
+                    nav=key
                     app.locator("#studio-nav-"+nav).click()
                     expect(app.locator("#studio-nav-"+nav)).to_have_attribute("aria-pressed","true")
                     if key in ("plan","network"):
@@ -80,7 +158,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
                         before_layout=app.locator("#studio-document").text_content()
                         app.locator("#studio-detail-reset").click()
                         expect(app.locator("#studio-detail-discard")).to_be_enabled()
-                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==1
+                        assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))==6
                         app.locator("#studio-detail-arrange").click()
                         expect(app.locator("#studio-detail-status")).to_contain_text("Авторасстановка")
                         assert len(set(app.locator("#studio-detail-svg [data-detail-card]").evaluate_all("(xs)=>xs.map(x=>x.getAttribute('x'))")))>1
@@ -136,6 +214,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         product.set_viewport_size({"width":1600,"height":900})
         app.locator("#studio-nav-physical").click()
         app.locator("#studio-board").select_option("Главный щит")
+        app.locator('[data-board-view-mode="placement"]').click()
         graph=app.locator("#studio-board-svg")
         device=graph.locator('[data-board-node=\'["node","QF1"]\'] > rect').first
         rail=graph.locator('[data-rail-target=\'["rail","Главный щит / 2"]\']')
@@ -280,6 +359,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-nav-calculation").click()
     expect(frame.locator("#studio-calculation-result table")).to_have_count(0)
     frame.locator("#studio-scenario").select_option("M2")
+    modes=frame.locator("#studio-calculation-modes")
+    if not modes.evaluate("n=>n.open"):
+        modes.locator("summary").click()
     for address in ("/A/K","/B/K"):
         frame.locator('[data-calculation-occurrence="'+address+'"]').select_option("closed")
     frame.locator("#studio-calculate").click()
@@ -353,6 +435,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert page.locator("#head").input_value() == initial
     # S6-C4b: actual SVG and explicit unknowns, no transaction.
     frame.locator('[data-studio-board-nav="DB"]').click()
+    frame.locator('[data-board-view-mode="placement"]').click()
     expect(frame.locator("#studio-board")).to_have_value("DB")
     expect(frame.locator("#studio-board-svg [data-board-rail]")).to_have_count(1)
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
@@ -544,6 +627,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     before_fault=page.locator("#head").input_value()
     frame.locator("#studio-nav-calculation").click()
     frame.locator("#studio-scenario").select_option("D")
+    modes=frame.locator("#studio-calculation-modes")
+    if not modes.evaluate("n=>n.open"):
+        modes.locator("summary").click()
     frame.locator('[data-calculation-occurrence="/R"]').select_option("closed")
     frame.locator("#studio-calculate").click()
     expect(frame.locator("#studio-calculation-result table")).to_have_count(2)

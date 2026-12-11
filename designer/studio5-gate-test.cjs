@@ -29,6 +29,18 @@ let n=0;function test(id,fn){fn();n++;console.log(id+' PASS')}
   // Audit the actual public document, not only the adversarial fixture.
   eq(gate.parseProject(gate.encodeProject('demo',demo)).project,demo);
   const physical=gate.physicalView(demo);
+  const before=key(demo),wiring=gate.boardWiring(main,physical.inventory,physical.markingChoices);
+  const expected=gate.conductorSubjects(physical.inventory).filter(w=>w.ends?.some(a=>a&&main.terminals.some(t=>key(t.address)===key(a))));
+  eq(wiring.conductors.map(w=>w.address),expected.map(w=>w.address));
+  eq(wiring.terminals.map(t=>key(t.address)).sort(),main.terminals.map(t=>key(t.address)).sort());
+  eq(wiring.conductors.filter(w=>w.ends.some(a=>a?.[0]==='QD1')).length,8);
+  eq(wiring.exits.filter(x=>['EL1N','EL2N','EL3N'].includes(x.address[1])).map(x=>x.remote),[['EL1','N'],['EL2','N'],['EL3','N']]);
+  assert(wiring.conductors.every(w=>w.points&&w.points.length>=2));
+  const wires=wiring.conductors.filter(w=>['W3','W3B','W3C'].includes(w.address[1]));
+  eq(wires.length,3);eq(new Set(wires.map(w=>key(w.points))).size,3);
+  const horizontal=w=>w.points.slice(1).flatMap((b,i)=>{const a=w.points[i];return a[1]===b[1]?[[a,b]]:[]});
+  for(let i=0;i<wires.length;i++)for(let j=i+1;j<wires.length;j++)for(const [a,b] of horizontal(wires[i]))for(const [c,d] of horizontal(wires[j]))if(a[1]===c[1])assert(Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))>=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0])));
+  eq(key(demo),before);
   for(const f of [...physical.boards,...physical.commonPlaces])for(const w of f.routes){
    eq(w.bounds,'PASS');eq(w.obstacles,'PASS');eq(w.endpoints,w.kind==='cable'?'NOT_APPLICABLE':'PASS')
   }

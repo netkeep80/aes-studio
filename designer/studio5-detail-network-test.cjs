@@ -12,6 +12,10 @@ function verify(m,project=p,source=expected){
  const coarse=gate.globalPhysicalNetwork(project,m.scale),membership=new Map(coarse.nodes.flatMap(g=>g.members.map(a=>[key(a),g.address])));
  for(const c of m.cards)eq(c.group,membership.get(key(c.address)));
  const ports=new Map(m.terminals.map(t=>[key(t.address),[t.x,t.y]]));
+ for(const c of m.cards){
+  assert(new Set(c.terminals.map(t=>key([t.x,t.y]))).size===c.terminals.length);
+  for(const t of c.terminals)assert(c.terminals.length<=12?t.dx===0&&((t.dy===-1&&t.y===c.y)||(t.dy===1&&t.y===c.y+c.height)):t.dx===1&&t.dy===0&&t.x===c.x+c.width);
+ }
  for(const w of m.conductors){
   const ends=w.ends??[null,null],known=ends.filter(x=>x!==null).length;
   if(!known){eq(w.points,null);continue}
@@ -32,7 +36,9 @@ const a=gate.detailedPhysicalNetwork(p,'board'),b=gate.detailedPhysicalNetwork(p
 assert(a.conductors.some(w=>key(w.address)===key(['core','C0','p'])));
 assert(a.conductors.some(w=>key(w.address)===key(['internalCore','X','H','C','s'])&&w.points===null));
 assert(a.terminals.some(t=>!t.pointKnown));
-assert(a.cards.every(c=>c.x===12));assert(a.cards.every((c,i)=>!i||c.y>=a.cards[i-1].y+a.cards[i-1].height+12));
+const columns=new Map();for(const c of a.cards){const k=key(c.group),items=columns.get(k)??[];items.push(c);columns.set(k,items)}
+assert(new Set([...columns.values()].map(v=>v[0].x)).size===columns.size);
+for(const items of columns.values()){assert(items.every(c=>c.x===items[0].x));assert(items.every((c,i)=>!i||c.y>=items[i-1].y+items[i-1].height+12))}
 console.log('S6C4GB1-01 all inventory endpoints and S4 terminals exact, membership, unknown/free, orthogonal routes PASS');
 const card=a.cards.find(c=>key(c.address)===key(['A','K'])),positions=new Map([[gate.addressKey(card.address),[card.x+80,card.y]]]),moved=gate.detailedPhysicalNetwork(p,'board',positions);
 verify(moved);eq(moved.cards.find(c=>key(c.address)===key(card.address)).x,card.x+80);eq(p,original);
