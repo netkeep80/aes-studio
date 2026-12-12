@@ -1,0 +1,36 @@
+format: repo-guard/requirement-v1
+id: ST-R5-01
+normative: "### ST-R5-01 — Интегральная проверка R1–R4\n\nR5 должен подтвердить совместную работу принятого GUI, AES/3 KVM, HTML_DBMS 5.1.0 и RepoGuard 6.3.0 на точном опубликованном эталоне 2.2.64. Испытание действительного автономного HTML подтверждает неизменность первого снимка после редактирования и сохранения второго, обязательность доказательства перед чтением, сохранение ключей, последовательностей ссылок и расчётов, отказ повреждённого контейнера, дубликатов JSON и AES/2. Все прежние испытания сохраняются. Предметные файлы не меняются, HTML кандидата побайтово равен принятому HTML кроме номера версии; сохраняются платформы и скил. Новые функции, расширение исследовательского профиля, необоснованный рефакторинг и автоматическое преобразование прежних проектов не входят в R5."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-R4-01
+  - predicates: [depends_on]
+    target:
+      kind: requirement
+      id: ST-R2-01
+  - predicates: [depends_on]
+    target:
+      kind: requirement
+      id: ST-GOV-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/R5-INTEGRATION.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/R2-R5-RECOVERY.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/r5-integration.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
