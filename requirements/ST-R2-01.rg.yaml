@@ -1,0 +1,48 @@
+format: repo-guard/requirement-v1
+id: ST-R2-01
+normative: "### ST-R2-01 — Изолированная замена ядра хранения\n\nВ R2 публичный редактор AES Studio должен использовать точное ядро HTML_DBMS/5.1.0 для автономных снимков вместо /4. Проект AES/2, функции, локальные черновики и исходное рабочее место принятой 2.2.61 сохраняются. Открытие снимка допустимо только после полной штатной проверки цепочки. Критерий приёмки: точный upstream core, /5 envelope, неизменная предметная модель после открытия и повторного сохранения, прежний полный CI, пять экранов в двух размерах окна с точным совпадением DOM и пикселей. RepoGuard, KVM, новые функции и многопроектный интерфейс не изменяются."
+lifecycle:
+  accepted: true
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-BR-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/R2-R5-RECOVERY.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "README.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/README.md"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/vendor/html_dbms-core.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/build.py"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/smoke.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/r2-equivalence.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"

@@ -37,6 +37,7 @@ jobs:
           expected="2.2.$(git rev-list --count --first-parent 448e9d7db491978d93868d78b583cbb467b974fd..HEAD)"
           test "$(python3 designer/build.py --version)" = "$expected"
           echo "PASS Studio version $expected"
+          cmp designer/vendor/html_dbms-core.js platform/src/core.js
           python3 designer/build.py
           python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
@@ -74,6 +75,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
           "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
+          git worktree add --detach "$RUNNER_TEMP/r2-reference" a79610f44dd397239245d6586abb76925e6eaa82
+          python3 "$RUNNER_TEMP/r2-reference/designer/build.py" "$RUNNER_TEMP/r2-reference.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/r2-equivalence.py "$RUNNER_TEMP/r2-reference.html" dist/index.html "$RUNNER_TEMP/r2-evidence"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/studio5.html"
@@ -94,6 +98,15 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
 
+      - name: R2 candidate and comparison evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aes-studio-r2-${{ github.event.pull_request.head.sha }}
+          path: |
+            dist/index.html
+            ${{ runner.temp }}/r2-evidence
+          if-no-files-found: error
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

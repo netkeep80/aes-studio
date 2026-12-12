@@ -97,12 +97,20 @@ def verify(playwright, url, tmp):
     export("JSON · только модель", tmp / "imported.json")
     assert json.loads((tmp / "imported.json").read_bytes()) == saved
     export("HTML · редактор и модель", tmp / "project.html")
+    # The actual exported container is /5, and the native proof recovers the exact AES/2 document.
+    portable_source = (tmp / "project.html").read_text(encoding="utf-8")
+    import re
+    envelope = json.loads(re.search(r'<script id="db-store" type="application/json">(.*?)</script>', portable_source, re.S).group(1))
+    assert envelope["format"] == "HTML_DBMS/5" and isinstance(envelope["head"], str)
+    assert set(envelope) == {"format", "head", "records"} and len(envelope["records"]) == 1
     # A new offline context must recover the embedded model without a draft or server.
     portable = browser.new_context(offline=True)
     page = portable.new_page()
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     dialog = page.get_by_role("dialog")
     page.goto((tmp / "project.html").as_uri())
+    assert page.evaluate("""async () => {const e=JSON.parse(document.querySelector("#db-store").textContent),s=AESDB.adoptStore(e),r=await AESDB.openDatabase(s,e.head); return r.status==="complete" && JSON.stringify(AESDB.readState(s,e.head,"/entry"))===JSON.stringify(model);}""")
+    assert page.evaluate("model") == saved
     expect(page.locator("#savestate")).to_have_text("Снимок HTML")
     export("JSON · только модель", tmp / "offline.json")
     assert json.loads((tmp / "offline.json").read_bytes()) == saved
@@ -255,7 +263,7 @@ def verify_studio(browser, url, tmp):
     expect(dialog).not_to_be_visible()
     page.get_by_role("button", name="О модели", exact=True).click()
     expect(dialog).to_contain_text("Контрольный редактор AES Studio.")
-    expect(dialog).to_contain_text("один снимок HTML_DBMS/4")
+    expect(dialog).to_contain_text("один снимок HTML_DBMS/5")
     expect(dialog).to_contain_text("многопроектное хранение с историей на HTML_DBMS/5")
     expect(dialog).to_contain_text("пока не подключены к этому редактору")
     page.keyboard.press("Escape")
