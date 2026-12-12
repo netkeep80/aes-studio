@@ -53,16 +53,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P1")
     p=project()
     for id_,origin in [("T1",[200000,150000,20000]),("T2",[300000,150000,20000]),("O",[240000,140000,10000])]:
-        p["nodes"][id_]={"type":"Pin"};p["physical"]["placements"]["/"+id_] ={"place":"DB","originUm":origin}
+        p["nodes"][id_]={"type":"Pin"};p["physical"]["placements"][id_]={"node":[id_],"place":"DB","originUm":origin}
     p["conductors"]["WRoute"]={"type":"Cu4","ends":[["T1","p"],["T2","p"]],"lengthM":0.5}
     p["connections"]["Trace"]={"ends":[["T1","p"],["T2","p"]]}
     before=head()
-    frame.locator("#studio-nav-json").click();frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
     confirm(before)
     assert project()==p,(project(),p)
-    frame.locator("#studio-nav-physical").click()
+    frame.locator("#studio-physical > summary").click()
     frame.locator("#studio-wire-routes > summary").click()
     wire=frame.locator("#studio-wire-route")
     points=frame.locator("#studio-wire-points")
@@ -120,7 +120,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch(saved);frame.locator("#studio-project").select_option("P1")
     doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-nav-physical").click()
+    frame.locator("#studio-physical > summary").click()
     expect(frame.locator('[data-board-wire="WRoute"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EB-B03 no-op, project isolation, offline reopen PASS")

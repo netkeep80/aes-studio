@@ -25,7 +25,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select=frame.locator("#studio-project")
     expect(select.locator("option")).to_have_count(3,timeout=20000)
     select.select_option("P1")
-    frame.locator("#studio-nav-json").click()
     frame.get_by_text("Составная правка JSON",exact=True).click()
     raw=frame.locator("#studio-edit-text")
     apply=frame.locator("#studio-apply-json")
@@ -35,7 +34,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     # A bad reference in the same edit as a valid rename must stop before RPC.
     bad=json.loads(original)
     bad["name"]="Не сохранять"
-    bad["cables"]["C0"]["assignments"]["p"]["ends"][0]=["Missing","x"]
+    bad["conductors"]["WP0"]["ends"][0]=["Missing","x"]
     raw.fill(json.dumps(bad,ensure_ascii=False))
     apply.click()
     expect(status).to_contain_text(re.compile("REFERENCE|SCOPE"))
@@ -56,22 +55,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         assert page.locator("#head").input_value()==initial
         frame.locator("#studio-discard").click()
     print("S6B-BROWSER-02 strict JSON literal and Unicode duplicates PASS")
-    # Negative cases are exercised on the SAME HTML that will be published.
-    for field in ("nodes","cables","connections","conductors"):
-        bad=json.loads(original)
-        bad[field]=[dict(value,id=key) for key,value in bad[field].items()]
-        raw.fill(json.dumps(bad,ensure_ascii=False));apply.click()
-        expect(status).to_contain_text(re.compile("DICT|SHAPE|REFERENCE"))
-        expect(page.locator("#tx-preview")).not_to_be_visible()
-        assert page.locator("#head").input_value()==initial
-        frame.locator("#studio-discard").click()
-    bad=json.loads(original);first=next(iter(bad["nodes"]));bad["nodes"][first]["id"]=first
-    raw.fill(json.dumps(bad,ensure_ascii=False));apply.click()
-    expect(status).to_contain_text(re.compile("SHAPE|DICT"))
-    expect(page.locator("#tx-preview")).not_to_be_visible()
-    assert page.locator("#head").input_value()==initial
-    frame.locator("#studio-discard").click()
-    print("KVM-BROWSER-01 arrays with id and duplicate own id refused without transaction PASS")
     # Actual mode/limit FAIL in the synthetic model is not a structural error.
     good=json.loads(original)
     good["name"]="Составная правка"
@@ -134,7 +117,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/name
         path.write_text(re.sub(r'(<script id="db-store" type="application/json">)[\s\S]*?(</script>)',lambda m:m.group(1)+data+m.group(2),html,count=1),encoding="utf-8")
         return path,info["head"]
-    invalid,invalid_head=variant("invalid.html",[{"op":"replace","path":"/projects/P~12~0x/cables/C0/assignments/p/ends/0","value":["Missing","x"]}])
+    invalid,invalid_head=variant("invalid.html",[{"op":"replace","path":"/projects/P~12~0x/conductors/WP0/ends/0","value":["Missing","x"]}])
     page.goto(invalid.as_uri())
     page.wait_for_function("document.getElementById('head').value.length===64")
     assert page.locator("#head").input_value()==invalid_head
@@ -147,19 +130,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator("#studio-apply-json")).to_be_disabled()
     assert page.locator("#head").input_value()==invalid_head
     print("S6B-BROWSER-05 reject authenticated carrier with invalid peer PASS")
-    page.goto(saved.as_uri())
-    page.wait_for_function("document.getElementById('head').value.length===64")
-    bad_library,bad_library_head=variant("invalid-library.html",[{"op":"remove","path":"/library/sources/SYN"}])
-    page.goto(bad_library.as_uri())
-    page.wait_for_function("document.getElementById('head').value.length===64")
-    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
-    page.locator("#launch-entry").click()
-    frame=page.frame_locator("#entry-area iframe")
-    expect(frame.locator("#studio-status")).to_contain_text("REFERENCE",timeout=20000)
-    expect(frame.locator("#studio-project").locator("option")).to_have_count(0)
-    expect(frame.locator("#studio-apply-json")).to_be_disabled()
-    assert page.locator("#head").input_value()==bad_library_head
-    print("KVM-B browser refuses unresolved shared catalogue without mutation PASS")
     # Same shared gate and real RPC: commit once, retain the previous view and
     # attempt a second write from it. The probe is NOT in the production entry.
     # Load saved good carrier to construct the independent fixture.

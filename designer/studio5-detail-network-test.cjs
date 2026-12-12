@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cjs');
 const {validatedPhysical}=require('../research/multiproject/physical-rating-witness.cjs');
 const eq=assert.deepEqual,key=JSON.stringify,clone=x=>JSON.parse(key(x)),cmp=(a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0;
-const p=fixture(),original=clone(p),{geometry,inventory}=validatedPhysical(p);
+const p=fixture(),original=clone(p),{geometry,inventory}=validatedPhysical(gate.engineeringProject(p));
 const expected=[...Object.values(inventory.wires),...Object.values(inventory.cables).flatMap(c=>Object.values(c.cores))].map(w=>({address:w.address,type:w.type,ends:w.ends})).sort((a,b)=>cmp(a.address,b.address));
 function verify(m,project=p,source=expected){
  eq(m.conductors.map(({address,type,ends})=>({address,type,ends})),source);
@@ -34,11 +34,11 @@ assert(a.conductors.some(w=>key(w.address)===key(['internalCore','X','H','C','s'
 assert(a.terminals.some(t=>!t.pointKnown));
 assert(a.cards.every(c=>c.x===12));assert(a.cards.every((c,i)=>!i||c.y>=a.cards[i-1].y+a.cards[i-1].height+12));
 console.log('S6C4GB1-01 all inventory endpoints and S4 terminals exact, membership, unknown/free, orthogonal routes PASS');
-const card=a.cards.find(c=>key(c.address)===key(['A','K'])),positions=new Map([[gate.addressKey(card.address),[card.x+80,card.y]]]),moved=gate.detailedPhysicalNetwork(p,'board',positions);
+const card=a.cards.find(c=>key(c.address)===key(['A','K'])),positions=new Map([[key(card.address),[card.x+80,card.y]]]),moved=gate.detailedPhysicalNetwork(p,'board',positions);
 verify(moved);eq(moved.cards.find(c=>key(c.address)===key(card.address)).x,card.x+80);eq(p,original);
 const other=a.cards.find(c=>key(c.address)!==key(card.address));
-assert.throws(()=>gate.detailedPhysicalNetwork(p,'board',new Map([[gate.addressKey(card.address),[other.x,other.y]]])),/NETWORK_OVERLAP/);
-assert.throws(()=>gate.detailedPhysicalNetwork(p,'board',new Map([[gate.addressKey(card.address),[-1,card.y]]])),/NETWORK_POSITION/);
+assert.throws(()=>gate.detailedPhysicalNetwork(p,'board',new Map([[key(card.address),[other.x,other.y]]])),/NETWORK_OVERLAP/);
+assert.throws(()=>gate.detailedPhysicalNetwork(p,'board',new Map([[key(card.address),[-1,card.y]]])),/NETWORK_POSITION/);
 assert.throws(()=>gate.detailedPhysicalNetwork(p,'board',new Map([['["missing"]',[12,12]]])),/NETWORK_NODE_REFERENCE/);
 eq(gate.detailedPhysicalNetwork(p,'board'),a);
 console.log('S6C4GB1-02 free relocation, complete endpoint invariants, overlap/coordinate/reference refusals and reset PASS');

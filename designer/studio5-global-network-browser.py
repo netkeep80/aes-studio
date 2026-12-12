@@ -19,7 +19,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     select.select_option("P/2~x");doc=frame.locator("#studio-document")
     def project():return json.loads(doc.text_content())
     peer=project();select.select_option("P1");p=project();before=head()
-    frame.locator("#studio-nav-network").click()
+    frame.locator("#studio-global > summary").click()
     scale=frame.locator("#studio-global-scale");group=frame.locator("#studio-global-group");bundle=frame.locator("#studio-global-bundle")
     info=frame.locator("#studio-global-info");svg=frame.locator("#studio-global-svg")
     pair='[["place","DB"],["place","R"]]'
@@ -32,7 +32,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame.locator("#studio-global-open").click();expect(frame.locator("#studio-board")).to_have_value("DB")
     assert project()==p and head()==before
     print("S6C4GA-B01 bundle members, physical group click and local navigation PASS")
-    frame.locator("#studio-nav-network").click()
     scale.select_option("building");expect(svg.locator('[data-global-group=\'["place","B"]\']')).to_have_count(1)
     expect(bundle.locator("option").filter(has_text=pair)).to_have_count(0)
     assert pair not in bundle.locator("option").evaluate_all("(options) => options.map(o => o.value)")
@@ -45,7 +44,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as download:page.locator("#save").click()
     download.value.save_as(saved);frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-nav-network").click();frame.locator("#studio-global-bundle").select_option(pair)
+    frame.locator("#studio-global > summary").click();frame.locator("#studio-global-bundle").select_option(pair)
     expect(frame.locator("#studio-global-info")).to_contain_text("6 проводников")
     assert not errors,errors
     print("S6C4GA-B02 scale change, isolation, unchanged IDH and offline reopen PASS")

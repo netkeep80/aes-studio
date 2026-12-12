@@ -32,15 +32,9 @@
   "moduleTypes": {
     "Cross": {
       "ports": {
-        "in": {
-          "a": true
-        },
-        "out1": {
-          "b": true
-        },
-        "out2": {
-          "c": true
-        }
+        "in": "a",
+        "out1": "b",
+        "out2": "c"
       },
       "terminals": {
         "a": {
@@ -112,24 +106,12 @@
     },
     "Cabinet": {
       "ports": {
-        "pIn": {
-          "pIn": true
-        },
-        "p1": {
-          "p1": true
-        },
-        "p2": {
-          "p2": true
-        },
-        "nIn": {
-          "nIn": true
-        },
-        "n1": {
-          "n1": true
-        },
-        "n2": {
-          "n2": true
-        }
+        "pIn": "pIn",
+        "p1": "p1",
+        "p2": "p2",
+        "nIn": "nIn",
+        "n1": "n1",
+        "n2": "n2"
       },
       "terminals": {
         "pIn": {},
@@ -212,9 +194,7 @@
     },
     "Pin": {
       "ports": {
-        "p": {
-          "t": true
-        }
+        "p": "t"
       },
       "terminals": {
         "t": {}
@@ -222,12 +202,8 @@
     },
     "Jumper": {
       "ports": {
-        "a": {
-          "a": true
-        },
-        "b": {
-          "b": true
-        }
+        "a": "a",
+        "b": "b"
       },
       "terminals": {
         "a": {},
@@ -281,12 +257,8 @@
     },
     "Pack": {
       "ports": {
-        "a": {
-          "a": true
-        },
-        "b": {
-          "b": true
-        }
+        "a": "a",
+        "b": "b"
       },
       "terminals": {
         "a": {},

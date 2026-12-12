@@ -1,8 +1,8 @@
 format: repo-guard/requirement-v1
 id: ST-ARCH-02
-normative: "### ST-ARCH-02 — Единственная воспроизводимая целевая поставка\n\nПо опубликованному адресу https://netkeep80.github.io/aes-studio/ пользователь должен получать автономный HTML целевой Studio на закреплённой версии HTML_DBMS/5, соответствующий исходному дереву опубликованной сборки. Не публиковать архивный редактор. Критерий приёмки: две сборки из одного снимка и файл, полученный по HTTPS после публикации, имеют одинаковую контрольную сумму SHA-256; этот же HTML проходит целевые браузерные испытания. Применимые лицензии сохранены. Переход на новую поставку не объявляется миграцией старых проектов. Источник: https://github.com/netkeep80/aes-studio/issues/2#issuecomment-7556023524."
+normative: "### ST-ARCH-02 — Воспроизводимая архивная поставка\n\nПо опубликованному адресу https://netkeep80.github.io/aes-studio/ пользователь должен получать автономный HTML архивной версии, соответствующий исходному дереву опубликованной сборки. Критерий приёмки: две сборки из одного снимка и файл, полученный по HTTPS после публикации, имеют одинаковую контрольную сумму SHA-256. В состав исходной поставки должны входить тексты применимых лицензий. Смена адреса не должна объявляться переносом сохранённых в браузере проектов."
 lifecycle:
-  accepted: true
+  accepted: false
   current: false
   published: false
 relations:
@@ -10,6 +10,10 @@ relations:
     target:
       kind: artifact
       path: "designer/build.py"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/shell.html"
   - predicates: [implemented_by]
     target:
       kind: artifact
@@ -29,12 +33,16 @@ relations:
   - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/studio5-build.cjs"
-  - predicates: [documents]
+      path: "designer/vendor/LICENSE"
+  - predicates: [verified_by]
     target:
       kind: artifact
-      path: "designer/studio5-bundle.cjs"
-  - predicates: [documents]
+      path: "designer/physical.test.cjs"
+  - predicates: [verified_by]
     target:
       kind: artifact
-      path: "designer/studio5-browser.py"
+      path: "designer/smoke.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/diagram_smoke.py"
