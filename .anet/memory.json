@@ -1,13 +1,9 @@
 {
-  "schema": "anet-github-library-generation/research-1",
-  "scope": "netkeep80/aes-studio",
-  "generation": 130,
-  "predecessor_commit": "52ee7a586bd230994460551539820ddd3d69f1e8",
-  "root": {
-    "path": "/aes-studio/anet/g00000000000000000130/summary-G130.json",
-    "file_id": "file_0000000006fc8210b132995a0ac98e49",
-    "size_bytes": 626809,
-    "sha256": "7c666cddaea3f976a34dd5dfee6e9c7c81cb887db0f94d2ce0621acbea7cff1d"
+  "project": "netkeep80/aes-studio",
+  "protocol": "https://github.com/netkeep80/anet-memory/blob/main/ARCHITECTURE.md",
+  "memory": {
+    "ref": "refs/heads/anet/memory",
+    "record": ".anet/generation.json"
   },
-  "application_effects_allowed": false
+  "start": "Read live GitHub first. Resolve the current authority ref, fetch the exact generation record, materialize the selected Library file_id and verify size_bytes, sha256 and project scope. Read summary-Gn.json and follow evidence links as needed. Never substitute an older generation if selected bytes are missing. Live requirements and GitHub remain authoritative. Publish subsequent snapshots by expected-head non-force CAS and reread. No private installation data or secrets in public GitHub."
 }
