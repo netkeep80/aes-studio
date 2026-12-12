@@ -91,7 +91,12 @@ function wireForm(lid,wid=null,seed=null){
   f.cable.onchange=()=>updateCable(true);f.role.onchange=()=>roleColor(true);roleColor(false);updateCable();
   if(wire)$('#form').dataset.wire=wid;
 }
-function rawWire(id){return physicalRows(model).find(x=>x.wireKey===id);}
+function rawWire(wireKey,m=model){
+  for(const linkKey of m.order.links){
+    const link=m.links[linkKey],wire=byId(link.wires,wireKey);
+    if(wire)return {wireKey,linkKey,wire,link};
+  }
+}
 function bundleRows(ls){
   const rows=physicalRows(model).filter(x=>ls.has(x.linkKey));
   return '<div class="bundlelist">'+rows.map(({wireKey:wid,wire:w,link:l})=>act('editWire',w.name+' · '+(byId(model.cables,w.cable)?.name||'Отдельный провод')+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',wid))).join('')+
@@ -113,7 +118,10 @@ function cableInventory(){
    return '<tr><td>'+act(cable?'editCable':'editWire',s.name,'','tablebtn tag',extraAttr('id',sid))+'</td><td>'+esc(spec(s))+'</td><td>'+(cable?all.filter(r=>r.wire.cable===sid).length+' / '+s.cores:'1')+'</td><td>'+numberText(s.length)+' м</td><td>'+act('designCircuit','Рассчитать','','fit',extraAttr('id',sid))+'</td></tr>';
   }).join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Журнал соединений проводов</h2></div><div class="scroll"><table class="data"><thead><tr><th>Провод</th><th>Цвет / функция</th><th>Откуда → куда</th><th>Кабель / жила</th></tr></thead><tbody>'+rows.map(({wireKey:wid,wire:w,link:l})=>'<tr><td>'+act('editWire',w.name,'','tablebtn tag',extraAttr('id',wid))+'</td><td><i class="wirekey" style="background:'+coreColors[w.color][1]+'"></i>'+esc(coreColors[w.color][0]+' · '+signalRoles[w.role])+'</td><td>'+esc(node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)))+'</td><td>'+esc(w.cable?byId(model.cables,w.cable).name+' / '+w.core:'Отдельный')+'</td></tr>').join('')+'</tbody></table></div></section>';
 }
-function findStock(m,id){return byId(m.cables,id)||physicalRows(m).find(r=>r.wireKey===id&&!r.wire.cable)?.wire;}
+function findStock(m,id){
+  const cable=byId(m.cables,id);if(cable)return cable;
+  const wire=rawWire(id,m)?.wire;return wire&&!wire.cable?wire:undefined;
+}
 function circuitForm(sid){
   const item=findStock(model,sid);
   const d=item.design||{members:[],method:'',factor:1,drop:3}, eligible=entries(model,'nodes').filter(([,n])=>n.power);

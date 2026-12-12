@@ -125,10 +125,19 @@ function verifyNative(referenceRoot,candidateRoot){
   const a=old.makeDemo(),b=candidate.makeDemo();
   assert.deepEqual(b,referenceShape(a));
   assert.deepEqual(historicalWitness(b),a);
-  candidate.checkModel(permute(b));
-  assert.deepEqual(historicalWitness(permute(b)),a);
+  const permuted=permute(b);
+  candidate.checkModel(permuted);
+  assert.deepEqual(historicalWitness(permuted),a);
+  const addresses=m=>candidate.physicalRows(m).map(({linkKey,wireKey,link,wire})=>{
+    assert.strictEqual(link,m.links[linkKey]);
+    assert.strictEqual(wire,link.wires[wireKey]);
+    return [linkKey,wireKey];
+  });
+  assert.deepEqual(addresses(permuted),addresses(b));
   for(const c of a.cables){
-    assert.deepEqual(candidate.calculateCircuit(b,b.cables[c.id]),old.calculateCircuit(a,c));
+    const expected=old.calculateCircuit(a,c);
+    assert.deepEqual(candidate.calculateCircuit(b,b.cables[c.id]),expected);
+    assert.deepEqual(candidate.calculateCircuit(permuted,permuted.cables[c.id]),expected);
   }
   assert.equal(candidate.physicalRows(b).length,old.physicalRows(a).length);
   const extra=copy(b);
