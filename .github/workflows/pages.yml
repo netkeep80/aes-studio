@@ -41,6 +41,11 @@ jobs:
           python3 designer/build.py
           python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
+          if [ "${{ github.event.pull_request.base.sha || github.event.before }}" = 'fd8a38d130c12a52aa9b8e8b9634a2b37348c418' ]; then
+            git worktree add --detach "$RUNNER_TEMP/r3-reference" fd8a38d130c12a52aa9b8e8b9634a2b37348c418
+            python3 "$RUNNER_TEMP/r3-reference/designer/build.py" "$RUNNER_TEMP/r3-reference.html"
+            python3 -c 'from pathlib import Path; import sys,hashlib; a=Path(sys.argv[1]).read_bytes(); b=Path(sys.argv[2]).read_bytes(); old=b"const studioVersion=\x272.2.62\x27"; new=b"const studioVersion=\x272.2.63\x27"; assert a.count(old)==1 and b.count(new)==1; assert a.replace(old,new,1)==b; print("R3 HTML byte-exact except version PASS",hashlib.sha256(a).hexdigest(),hashlib.sha256(b).hexdigest())' "$RUNNER_TEMP/r3-reference.html" dist/index.html
+          fi
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

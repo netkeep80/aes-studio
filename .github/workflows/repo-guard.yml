@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: netkeep80/repo-guard
-          ref: b5510bd75bd99ee630f18fda863df349196358aa
+          ref: e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb
           path: toolchain
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -31,8 +31,8 @@ jobs:
         working-directory: toolchain
         run: |
           set -eu
-          test "$(git rev-parse HEAD)" = 'b5510bd75bd99ee630f18fda863df349196358aa'
-          test "$(git rev-parse HEAD^{tree})" = '286c71ecad5ab538c832a76f81f2477b0ce6a289'
+          test "$(git rev-parse HEAD)" = 'e6525dc4033f08e7c8b04f2a4695b529f6a0a2eb'
+          test "$(git rev-parse HEAD^{tree})" = 'ed444e1756503363ba1d14db0c8d471afdf49434'
           npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Exact causal check
         working-directory: subject
@@ -42,6 +42,7 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$RG_HEAD"
+          test "$(git rev-parse HEAD:.agents/skills/repo-guard-requirements)" = "$(git -C "$GITHUB_WORKSPACE/toolchain" rev-parse HEAD:.agents/skills/repo-guard-requirements)"
           git rev-parse "$RG_BASE^{tree}" "$RG_HEAD^{tree}"
           node "$GITHUB_WORKSPACE/toolchain/dist/repo-guard.mjs" --repo-root "$PWD" check --base "$RG_BASE" --head "$RG_HEAD" --format json > "$RUNNER_TEMP/rg.json" || status=$?
           cat "$RUNNER_TEMP/rg.json"
@@ -56,3 +57,41 @@ jobs:
           assert.equal(Number(status),0);
           console.log('PASS exact RepoGuard',JSON.stringify({j1:r.j1,j2:r.j2}));
           NODE
+      - name: R3 migration witness (accepted 6.2.0 to 6.3.0)
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'fd8a38d130c12a52aa9b8e8b9634a2b37348c418'
+        env:
+          RG_BASE: ${{ github.event.pull_request.base.sha }}
+          RG_HEAD: ${{ github.event.pull_request.head.sha }}
+        working-directory: subject
+        run: |
+          set -eu
+          tool="$GITHUB_WORKSPACE/toolchain/dist/repo-guard.mjs"
+          git worktree add --detach "$RUNNER_TEMP/rg-sync-base" "$RG_BASE"
+          before="$(git -C "$RUNNER_TEMP/rg-sync-base" ls-files --stage | sha256sum)"
+          node "$tool" --repo-root "$RUNNER_TEMP/rg-sync-base" sync-skill
+          test "$before" = "$(git -C "$RUNNER_TEMP/rg-sync-base" ls-files --stage | sha256sum)"
+          diff -r "$RUNNER_TEMP/rg-sync-base/.agents/skills/repo-guard-requirements" "$GITHUB_WORKSPACE/toolchain/.agents/skills/repo-guard-requirements"
+          node "$tool" --repo-root "$RUNNER_TEMP/rg-sync-base" sync-skill
+          test "$before" = "$(git -C "$RUNNER_TEMP/rg-sync-base" ls-files --stage | sha256sum)"
+          diff -r "$RUNNER_TEMP/rg-sync-base/.agents/skills/repo-guard-requirements" "$GITHUB_WORKSPACE/toolchain/.agents/skills/repo-guard-requirements"
+          echo 'PASS exact first sync and idempotent replay; index unchanged'
+          node "$GITHUB_WORKSPACE/toolchain/tests/test-788-compiler-gate.mjs"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'fd8a38d130c12a52aa9b8e8b9634a2b37348c418'
+        with:
+          repository: netkeep80/repo-guard
+          ref: b5510bd75bd99ee630f18fda863df349196358aa
+          path: previous-toolchain
+          persist-credentials: false
+      - name: Accepted evaluator migration cross-check
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'fd8a38d130c12a52aa9b8e8b9634a2b37348c418'
+        env:
+          RG_BASE: ${{ github.event.pull_request.base.sha }}
+          RG_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          test "$(git -C previous-toolchain rev-parse HEAD)" = 'b5510bd75bd99ee630f18fda863df349196358aa'
+          test "$(git -C previous-toolchain rev-parse HEAD^{tree})" = '286c71ecad5ab538c832a76f81f2477b0ce6a289'
+          (cd previous-toolchain && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          node previous-toolchain/dist/repo-guard.mjs --repo-root "$GITHUB_WORKSPACE/subject" check --base "$RG_BASE" --head "$RG_HEAD" --format summary
+          echo 'PASS accepted 6.2.0 evaluator on exact R3 transition'
