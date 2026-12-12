@@ -4,8 +4,7 @@ let overviewSelection='', popupReturn=null;
 const numberText=n=>n==null?'—':Number(n.toFixed(2)).toLocaleString('ru-RU');
 const readNumber=k=>val(k)===''?null:Number(val(k));
 const numeric=(k,v,min=.001,max=1e9)=>'<input type="number" step="any" min="'+min+'" max="'+max+'" name="'+k+'" value="'+esc(v??'')+'">';
-const byId=(xs,id)=>xs.find(x=>x.id===id);
-function areaField(a){return field('Здание / помещение',select('area',opt('','Не назначено',a)+model.areas.map(x=>opt(x.id,areaTitle(model,x.id),a)).join('')),true);}
+function areaField(a){return field('Здание / помещение',select('area',opt('','Не назначено',a)+entries(model,'areas').map(([aid])=>opt(aid,areaTitle(model,aid),a)).join('')),true);}
 function dropdown(trigger,items){
   const existing=$('#actionmenu');if(existing){existing.remove();if(existing.dataset.trigger===trigger.dataset.act)return;}
   const menu=document.createElement('div');menu.id='actionmenu';menu.className='actionmenu';menu.dataset.trigger=trigger.dataset.act;menu.setAttribute('aria-label','Команды');
@@ -23,17 +22,17 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Tab')setTimeout(()=>{if(!menu.contains(document.activeElement))menu.remove();});
 });
 function tabs(entries,current,action){return '<div class="segmented">'+entries.map(([key,label])=>act(action,label,'',current===key?'active':'',extraAttr('key',key)+' aria-pressed="'+(current===key)+'"')).join('')+'</div>';}
-function areaForm(a=null){
-  const areas=model.areas.filter(x=>x.type==='building'&&x.id!==a?.id);
+function areaForm(aid=null){
+  const a=aid===null?null:byId(model.areas,aid),areas=entries(model,'areas').filter(([key,x])=>x.type==='building'&&key!==aid);
   modal(a?'Свойства места':'Добавить место','<div class="fields">'+field('Название',textInput('title',a?.name||''),true)+
     field('Тип места',select('areaType',opt('building','Здание',a?.type)+opt('room','Помещение',a?.type)))+
-    field('Родительское здание',select('parent',opt('','Выберите здание',a?.parent)+areas.map(b=>opt(b.id,b.name,a?.parent)).join('')))+'</div>',
+    field('Родительское здание',select('parent',opt('','Выберите здание',a?.parent)+areas.map(([bid,b])=>opt(bid,b.name,a?.parent)).join('')))+'</div>',
     commitButtons('Сохранить место',a?'removeArea':''),()=>{
-      const item={...a,id:a?.id||id(),name:val('title').trim(),type:val('areaType'),parent:val('areaType')==='room'?val('parent'):''};
-      change(m=>{if(a)Object.assign(byId(m.areas,a.id),item);else m.areas.push(item);});closeDialog();
+      const item={...a,name:val('title').trim(),type:val('areaType'),parent:val('areaType')==='room'?val('parent'):''};
+      change(m=>setEntity(m,'areas',aid??id(),item));closeDialog();
     });
   const f=$('#form').elements;f.areaType.onchange=()=>f.parent.disabled=f.areaType.value==='building';f.areaType.onchange();
-  if(a)$('#form').dataset.area=a.id;
+  if(a)$('#form').dataset.area=aid;
 }
 function powerFields(n){
   const p=n?.power;
@@ -49,15 +48,16 @@ function stockFields(s){
     field('Фактическое сечение, мм²',numeric('section',s.section))+field('Длина в одну сторону, м',numeric('length',s.length));
 }
 function readStock(){return {mark:val('mark').trim(),material:val('material'),section:readNumber('section'),length:readNumber('length')};}
-function cableForm(c=null){
-  const item=c||stockBase();
-  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(model.cables.length+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),()=>{
-    const rec={...item,...readStock(),id:c?.id||id(),name:val('name').trim(),cores:+val('cores')};
-    change(m=>{if(c)Object.assign(byId(m.cables,c.id),rec);else m.cables.push(rec);});closeDialog();
+function cableForm(cid=null){
+  const c=cid===null?null:byId(model.cables,cid),item=c||stockBase();
+  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(model.order.cables.length+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),()=>{
+    const rec={...item,...readStock(),name:val('name').trim(),cores:+val('cores')};
+    change(m=>setEntity(m,'cables',cid??id(),rec));closeDialog();
   });
-  if(c)$('#form').dataset.cable=c.id;
+  if(c)$('#form').dataset.cable=cid;
 }
-function wireForm(link,wire=null,seed=null){
+function wireForm(lid,wid=null,seed=null){
+  const link=lid==null?null:byId(model.links,lid),wire=wid==null?null:byId(link.wires,wid);
   const source=seed?.from||link.from,target=seed?.to||link.to;
   const md=nodePorts(node(source.node))[source.port].medium;
   const w=wire||newWire(md,physicalRows(model).length+1);
@@ -67,7 +67,7 @@ function wireForm(link,wire=null,seed=null){
   modal(wire?'Свойства провода':'Проложить провод','<p>'+endpoint(source)+' → '+endpoint(target)+'</p><div class="fields">'+
    field('Обозначение провода',textInput('wireName',w.name,100))+field('Назначение жилы',select('role',roles.map(k=>opt(k,signalRoles[k],w.role)).join('')))+
    field('Цвет провода',select('color',Object.entries(coreColors).map(([k,[t]])=>opt(k,t,w.color)).join('')))+
-   field('Кабель',select('cable',opt('','Отдельный провод',w.cable)+model.cables.map(c=>opt(c.id,c.name,w.cable)).join('')))+
+   field('Кабель',select('cable',opt('','Отдельный провод',w.cable)+entries(model,'cables').map(([cid,c])=>opt(cid,c.name,w.cable)).join('')))+
    field('Номер жилы',numberInput('core',w.core||1,1,128))+field('Клемма начала',textInput('startTerminal',w.a,60,false))+field('Клемма конца',textInput('endTerminal',w.b,60,false))+
    '<fieldset class="stockfields wide fields"><legend>Отдельный провод</legend>'+stockFields(w)+'</fieldset></div>',
    commitButtons('Сохранить провод',wire?'removeWire':''),()=>{
@@ -75,9 +75,9 @@ function wireForm(link,wire=null,seed=null){
      const rec={...w,...(!cable?readStock():{}),name:val('wireName').trim(),role:val('role'),color:val('color'),cable,core:cable?+val('core'):null,a:val('startTerminal').trim(),b:val('endTerminal').trim()};
      if(cable){for(const k of ['mark','section','material','length','design'])delete rec[k];}
      change(m=>{
-       let row=link&&byId(m.links,link.id);
-       if(!row){row={id:id(),from:source,to:target,label:'',wires:[]};m.links.push(row);}
-       if(wire)row.wires[row.wires.findIndex(x=>x.id===wire.id)]=rec;else row.wires.push(rec);
+       let row=lid==null?null:byId(m.links,lid);
+       if(!row){row={from:source,to:target,label:'',wires:{},wireOrder:[]};setEntity(m,'links',id(),row);}
+       put(row.wires,row.wireOrder,wid??id(),rec);
      });closeDialog();message('Провод сохранён.');
    });
   const f=$('#form').elements;
@@ -85,42 +85,43 @@ function wireForm(link,wire=null,seed=null){
     f.core.disabled=!f.cable.value;$('.stockfields').disabled=!!f.cable.value;$('.stockfields').hidden=!!f.cable.value;
     if(!f.cable.value)return;
     const c=byId(model.cables,f.cable.value);f.core.max=c.cores;
-    if(choose){const used=new Set(physicalRows(model).map(x=>x.wire).filter(x=>x.cable===c.id&&x.id!==w.id).map(x=>x.core));let i=1;while(i<=c.cores&&used.has(i))i++;f.core.value=i;}
+    if(choose){const used=new Set(physicalRows(model).filter(x=>x.wire.cable===f.cable.value&&x.wireKey!==wid).map(x=>x.wire.core));let i=1;while(i<=c.cores&&used.has(i))i++;f.core.value=i;}
   };
   function roleColor(reset){if(reset)f.color.value=defaultColor[f.role.value];for(const option of f.color.options)option.disabled=!validWireColor(f.role.value,option.value);f.color.disabled=['N','PE'].includes(f.role.value);}
   f.cable.onchange=()=>updateCable(true);f.role.onchange=()=>roleColor(true);roleColor(false);updateCable();
-  if(wire)$('#form').dataset.wire=wire.id;
+  if(wire)$('#form').dataset.wire=wid;
 }
-function rawWire(id){return physicalRows(model).find(x=>x.wire.id===id);}
+function rawWire(id){return physicalRows(model).find(x=>x.wireKey===id);}
 function bundleRows(ls){
-  const rows=physicalRows(model).filter(x=>ls.has(x.link.id));
-  return '<div class="bundlelist">'+rows.map(({wire:w,link:l})=>act('editWire',w.name+' · '+(byId(model.cables,w.cable)?.name||'Отдельный провод')+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',w.id))).join('')+
-  [...ls].map(k=>byId(model.links,k)).filter(l=>!l.wires.length).map(l=>act('addWireTo','Указать провод · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'plus','',extraAttr('id',l.id))).join('')+'</div>';
+  const rows=physicalRows(model).filter(x=>ls.has(x.linkKey));
+  return '<div class="bundlelist">'+rows.map(({wireKey:wid,wire:w,link:l})=>act('editWire',w.name+' · '+(byId(model.cables,w.cable)?.name||'Отдельный провод')+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',wid))).join('')+
+  [...ls].map(k=>[k,byId(model.links,k)]).filter(([,l])=>!l.wireOrder.length).map(([lid,l])=>act('addWireTo','Указать провод · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'plus','',extraAttr('id',lid))).join('')+'</div>';
 }
-function wiresList(l){
-  return '<div class="bundlelist">'+l.wires.map(w=>act('editWire',w.name+' · '+coreColors[w.color][0],'edit','',extraAttr('id',w.id))).join('')+act('addWireTo','Добавить провод','plus','',extraAttr('id',l.id))+'</div>';
+function wiresList(lid,l){
+  return '<div class="bundlelist">'+wireEntries(l).map(([wid,w])=>act('editWire',w.name+' · '+coreColors[w.color][0],'edit','',extraAttr('id',wid))).join('')+act('addWireTo','Добавить провод','plus','',extraAttr('id',lid))+'</div>';
 }
 function cableInventory(){
   const all=physicalRows(model),filter=n=>networkBoard==='*'||(node(n).place?.board||'!outside')===networkBoard;
   const rows=all.filter(({link:l})=>filter(l.from.node)||filter(l.to.node));
   const visibleIDs=new Set(rows.map(r=>r.wire.cable));
-  const cables=model.cables.filter(c=>networkBoard==='*'||visibleIDs.has(c.id));
-  const standalone=rows.filter(r=>!r.wire.cable).map(r=>r.wire),stock=[...cables,...standalone];
-  const qty=stock.reduce((n,s)=>n+(s.length||0),0),unknown=stock.filter(s=>!s.length).length;
+  const cables=entries(model,'cables').filter(([cid])=>networkBoard==='*'||visibleIDs.has(cid));
+  const standalone=rows.filter(r=>!r.wire.cable).map(r=>[r.wireKey,r.wire]),stock=[...cables,...standalone];
+  const qty=stock.reduce((n,[,s])=>n+(s.length||0),0),unknown=stock.filter(([,s])=>!s.length).length;
   const spec=s=>(s.mark||'—')+' · '+s.material+' · '+numberText(s.section)+' мм²';
-  return '<section class="panel"><div class="panelhead"><h2>Кабели и отдельные провода</h2>'+act('addCable','Кабель','plus')+'</div><div class="matstats"><b>'+numberText(qty)+' м</b> учтённой длины · позиций без длины: '+unknown+'</div><div class="scroll"><table class="data"><thead><tr><th>Позиция</th><th>Исполнение</th><th>Занято жил</th><th>Длина</th><th>Расчёт</th></tr></thead><tbody>'+stock.map(s=>{
+  return '<section class="panel"><div class="panelhead"><h2>Кабели и отдельные провода</h2>'+act('addCable','Кабель','plus')+'</div><div class="matstats"><b>'+numberText(qty)+' м</b> учтённой длины · позиций без длины: '+unknown+'</div><div class="scroll"><table class="data"><thead><tr><th>Позиция</th><th>Исполнение</th><th>Занято жил</th><th>Длина</th><th>Расчёт</th></tr></thead><tbody>'+stock.map(([sid,s])=>{
    const cable=!!s.cores;
-   return '<tr><td>'+act(cable?'editCable':'editWire',s.name,'','tablebtn tag',extraAttr('id',s.id))+'</td><td>'+esc(spec(s))+'</td><td>'+(cable?all.filter(r=>r.wire.cable===s.id).length+' / '+s.cores:'1')+'</td><td>'+numberText(s.length)+' м</td><td>'+act('designCircuit','Рассчитать','','fit',extraAttr('id',s.id))+'</td></tr>';
-  }).join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Журнал соединений проводов</h2></div><div class="scroll"><table class="data"><thead><tr><th>Провод</th><th>Цвет / функция</th><th>Откуда → куда</th><th>Кабель / жила</th></tr></thead><tbody>'+rows.map(({wire:w,link:l})=>'<tr><td>'+act('editWire',w.name,'','tablebtn tag',extraAttr('id',w.id))+'</td><td><i class="wirekey" style="background:'+coreColors[w.color][1]+'"></i>'+esc(coreColors[w.color][0]+' · '+signalRoles[w.role])+'</td><td>'+esc(node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)))+'</td><td>'+esc(w.cable?byId(model.cables,w.cable).name+' / '+w.core:'Отдельный')+'</td></tr>').join('')+'</tbody></table></div></section>';
+   return '<tr><td>'+act(cable?'editCable':'editWire',s.name,'','tablebtn tag',extraAttr('id',sid))+'</td><td>'+esc(spec(s))+'</td><td>'+(cable?all.filter(r=>r.wire.cable===sid).length+' / '+s.cores:'1')+'</td><td>'+numberText(s.length)+' м</td><td>'+act('designCircuit','Рассчитать','','fit',extraAttr('id',sid))+'</td></tr>';
+  }).join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Журнал соединений проводов</h2></div><div class="scroll"><table class="data"><thead><tr><th>Провод</th><th>Цвет / функция</th><th>Откуда → куда</th><th>Кабель / жила</th></tr></thead><tbody>'+rows.map(({wireKey:wid,wire:w,link:l})=>'<tr><td>'+act('editWire',w.name,'','tablebtn tag',extraAttr('id',wid))+'</td><td><i class="wirekey" style="background:'+coreColors[w.color][1]+'"></i>'+esc(coreColors[w.color][0]+' · '+signalRoles[w.role])+'</td><td>'+esc(node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)))+'</td><td>'+esc(w.cable?byId(model.cables,w.cable).name+' / '+w.core:'Отдельный')+'</td></tr>').join('')+'</tbody></table></div></section>';
 }
-function findStock(m,id){return byId(m.cables,id)||physicalRows(m).find(r=>r.wire.id===id&&!r.wire.cable)?.wire;}
-function circuitForm(item){
-  const d=item.design||{members:[],method:'',factor:1,drop:3}, eligible=model.nodes.filter(n=>n.power);
-  const members=eligible.map(n=>'<label class="member"><input type="checkbox" name="members" value="'+esc(n.id)+'" '+(d.members.includes(n.id)?'checked':'')+'>'+esc(n.tag+' · '+n.name+' · '+numberText(loadCurrent(n.power))+' А')+'</label>').join('');
-  const media=physicalRows(model).filter(r=>r.wire.cable===item.id||r.wire.id===item.id).filter(r=>!['PE','N'].includes(r.wire.role)).map(r=>medium(r.link));
+function findStock(m,id){return byId(m.cables,id)||physicalRows(m).find(r=>r.wireKey===id&&!r.wire.cable)?.wire;}
+function circuitForm(sid){
+  const item=findStock(model,sid);
+  const d=item.design||{members:[],method:'',factor:1,drop:3}, eligible=entries(model,'nodes').filter(([,n])=>n.power);
+  const members=eligible.map(([nid,n])=>'<label class="member"><input type="checkbox" name="members" value="'+esc(nid)+'" '+(d.members.includes(nid)?'checked':'')+'>'+esc(n.tag+' · '+n.name+' · '+numberText(loadCurrent(n.power))+' А')+'</label>').join('');
+  const media=physicalRows(model).filter(r=>r.wire.cable===sid||r.wireKey===sid).filter(r=>!['PE','N'].includes(r.wire.role)).map(r=>medium(r.link));
   modal('Расчёт · '+item.name,'<div class="fields">'+field('Метод прокладки',select('method',opt('','Условия не заданы',d.method)+(item.cores?opt('B2','B2 · многожильный кабель в трубе',d.method):opt('B1','B1 · отдельные проводники в трубе',d.method))),true)+
     field('Общий поправочный коэффициент',numeric('factor',d.factor,.01,1))+field('Допустимое падение участка, %',numeric('drop',d.drop,.01,20))+'</div><p>Cu, ПВХ 70 °C, базовая температура воздуха 30 °C. Укажите общий коэффициент условий и группировки. Длина '+numberText(item.length)+' м.</p><fieldset class="members"><legend>Одновременные нагрузки или один источник</legend>'+(members||'Задайте электрические данные в свойствах устройства.')+'</fieldset><div id="calcresult" aria-live="polite"></div><p>Предварительный номинал по перегрузке. Ток КЗ, время отключения, пусковые токи и паспорт аппарата проверяются отдельно. Для DC требуется аппарат с подходящим DC-рейтингом.</p>',
-    commitButtons('Сохранить условия'),()=>{const design=read();change(m=>findStock(m,item.id).design=design);closeDialog();});
+    commitButtons('Сохранить условия'),()=>{const design=read();change(m=>findStock(m,sid).design=design);closeDialog();});
   function read(){return {method:val('method'),factor:readNumber('factor'),drop:readNumber('drop'),members:[...document.querySelectorAll('input[name=members]:checked')].map(el=>el.value)};}
   function update(){
     const d=read(),r=calculateCircuit(model,{...item,design:d},media);
@@ -132,6 +133,6 @@ function circuitForm(item){
   $('#form').addEventListener('input',update,{signal:dialogLifetime.signal});update();
 }
 function calculationPage(){
-  const ns=model.nodes.filter(n=>n.power),items=[...model.cables,...physicalRows(model).map(r=>r.wire).filter(w=>!w.cable)];
-  return crumb('Расчёты')+heading('Установившийся режим','Расчёты','Источники, нагрузки и питающие линии',act('powerPick','Данные устройства','plus','primary'))+'<section class="panel"><div class="panelhead"><h2>Источники и нагрузки</h2></div><div class="scroll"><table class="data"><thead><tr><th>Устройство</th><th>Роль</th><th>Режим</th><th>P</th><th>U</th><th>I</th></tr></thead><tbody>'+ns.map(n=>'<tr><td>'+act('nodeProperties',n.tag+' · '+n.name,'','tablebtn',extraAttr('id',n.id))+'</td><td>'+(n.power.role==='source'?'Источник':'Нагрузка')+'</td><td>'+serviceModes[n.power.mode]+'</td><td>'+numberText(n.power.watts)+' Вт</td><td>'+numberText(n.power.volts)+' В</td><td>'+numberText(loadCurrent(n.power))+' А</td></tr>').join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Линии для подбора сечения и автомата</h2></div><div class="chooseitems">'+items.map(i=>act('designCircuit',i.name,'bolt','',extraAttr('id',i.id))).join('')+'</div></section>';
+  const ns=entries(model,'nodes').filter(([,n])=>n.power),items=[...entries(model,'cables'),...physicalRows(model).filter(r=>!r.wire.cable).map(r=>[r.wireKey,r.wire])];
+  return crumb('Расчёты')+heading('Установившийся режим','Расчёты','Источники, нагрузки и питающие линии',act('powerPick','Данные устройства','plus','primary'))+'<section class="panel"><div class="panelhead"><h2>Источники и нагрузки</h2></div><div class="scroll"><table class="data"><thead><tr><th>Устройство</th><th>Роль</th><th>Режим</th><th>P</th><th>U</th><th>I</th></tr></thead><tbody>'+ns.map(([nid,n])=>'<tr><td>'+act('nodeProperties',n.tag+' · '+n.name,'','tablebtn',extraAttr('id',nid))+'</td><td>'+(n.power.role==='source'?'Источник':'Нагрузка')+'</td><td>'+serviceModes[n.power.mode]+'</td><td>'+numberText(n.power.watts)+' Вт</td><td>'+numberText(n.power.volts)+' В</td><td>'+numberText(loadCurrent(n.power))+' А</td></tr>').join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Линии для подбора сечения и автомата</h2></div><div class="chooseitems">'+items.map(([sid,i])=>act('designCircuit',i.name,'bolt','',extraAttr('id',sid))).join('')+'</div></section>';
 }

@@ -62,7 +62,7 @@ def verify_diagrams(browser, url, tmp):
         p.mouse.down()
         p.mouse.move(x+dx, y+dy, steps=8)
         p.mouse.up()
-        assert p.evaluate("k=>model.diagramRoutes?.some(r=>r.key===k&&r.view===diagramScene.view&&r.points?.length)", key)
+        assert p.evaluate("k=>!!model.diagramRoutes?.[diagramScene.view]?.[k]?.points?.length", key)
         return key
 
     expect(p.get_by_role("heading", name="План объектов", exact=True)).to_be_visible()

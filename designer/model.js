@@ -56,14 +56,37 @@ function assert(ok, message) { if (!ok) throw Error(message); }
 function str(s,max=160) { return typeof s==='string' && s.trim().length>0 && s.length<=max; }
 function optionalText(s,max=500) { return typeof s==='string' && s.length<=max; }
 function integer(n,min,max) { return Number.isInteger(n) && n>=min && n<=max; }
-function fits(model, board, row, slot, width, except='') {
+// Values are canonical JSON objects; ordered iteration carries keys separately.
+const projectCollections=['boards','nodes','links','areas','cables'];
+const dict=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
+const byId=(map,key)=>typeof key==='string'&&own(map,key)?map[key]:undefined;
+const entries=(m,name)=>m.order[name].map(key=>[key,m[name][key]]);
+const wireEntries=l=>l.wireOrder.map(key=>[key,l.wires[key]]);
+function put(map,order,key,value){
+  if(!own(map,key))order.push(key);
+  Object.defineProperty(map,key,{value,enumerable:true,writable:true,configurable:true});
+}
+function drop(map,order,key){if(own(map,key)){delete map[key];order.splice(order.indexOf(key),1);}}
+function setEntity(m,name,key,value){put(m[name],m.order[name],key,value);}
+function removeEntity(m,name,key){drop(m[name],m.order[name],key);}
+function checkCollection(map,order,limit,ids){
+  assert(dict(map)&&Array.isArray(order)&&order.length<=limit&&Object.keys(map).length===order.length,'Повреждена структура проекта.');
+  for(const key of order){
+    const value=typeof key==='string'&&byId(map,key);
+    assert(typeof key==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(key)&&!ids.has(key)&&dict(value)&&!own(value,'id'),'Некорректный или повторяющийся ID.');
+    ids.add(key);
+  }
+}
+function fits(model, boardKey, row, slot, width, except='') {
+  const board=byId(model.boards,boardKey);
   return integer(row,1,board.rows) && integer(slot,1,board.slots) && integer(width,1,board.slots-slot+1) &&
-    !model.nodes.some(n=>n.id!==except && n.place?.board===board.id && n.place.row===row &&
+    !entries(model,'nodes').some(([key,n])=>key!==except && n.place?.board===boardKey && n.place.row===row &&
       n.place.slot < slot+width && slot < n.place.slot+n.width);
 }
-function vacancy(model,board,width,except='') {
+function vacancy(model,boardKey,width,except='') {
+  const board=byId(model.boards,boardKey);
   for(let row=1;row<=board.rows;row++) for(let slot=1;slot<=board.slots;slot++)
-    if(fits(model,board,row,slot,width,except)) return {board:board.id,row,slot};
+    if(fits(model,boardKey,row,slot,width,except)) return {board:boardKey,row,slot};
   return null;
 }
 function nodePorts(n) { return n.kind==='custom' ? n.ports : kinds[n.kind][4]; }
@@ -71,52 +94,53 @@ function validatePorts(n) {
   const ps=n.ports;
   assert(ps && typeof ps==='object' && !Array.isArray(ps) && Object.keys(ps).length<=32,'Допустимо до 32 пользовательских портов.');
   for(const [key,p] of Object.entries(ps)){
-    assert(/^[a-zA-Z][a-zA-Z0-9_-]{0,30}$/.test(key) && p && str(p.label,60) &&
+    assert(/^[a-zA-Z][a-zA-Z0-9_-]{0,30}$/.test(key) && dict(p) && !own(p,'id') && str(p.label,60) &&
       ['AC','DC','CTRL','PE'].includes(p.medium) && ['in','out','both'].includes(p.dir),'Проверьте имя, тип и направление порта.');
   }
 }
 function checkModel(m) {
-  assert(m?.format==='AES/2','Эта версия студии открывает проекты AES/2.');
-  assert(str(m.title) && Array.isArray(m.boards) && Array.isArray(m.nodes) && Array.isArray(m.links),'Повреждена структура проекта.');
-  assert(m.boards.length<=120 && m.nodes.length<=3000 && m.links.length<=10000,'Превышен размер проекта.');
-  const ids=new Set(), cells=new Set(), boardMap=new Map(), nodeMap=new Map(), edges=new Set();
-  const identity = x => { assert(x && typeof x.id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(x.id) && !ids.has(x.id),'Некорректный или повторяющийся ID.'); ids.add(x.id); };
-  for (const b of m.boards) {
-    identity(b); assert(str(b.name) && str(b.tag,32) && optionalText(b.location) && integer(b.rows,1,12) && integer(b.slots,1,48),'Проверьте название и размеры щита.'); boardMap.set(b.id,b);
+  assert(m?.format==='AES/3','Эта версия студии открывает проекты AES/3.');
+  assert(str(m.title)&&dict(m.order)&&Object.keys(m.order).length===projectCollections.length,'Повреждена структура проекта.');
+  const ids=new Set(),cells=new Set(),edges=new Set();
+  const limits=[120,3000,10000,1000,10000];
+  for(const [i,name] of projectCollections.entries()){
+    assert(own(m,name)&&own(m.order,name),'Повреждена структура проекта.');
+    checkCollection(m[name],m.order[name],limits[i],ids);
   }
-  for (const n of m.nodes) {
-    identity(n); assert(typeof n.kind==='string' && own(kinds,n.kind) && str(n.tag,32) && str(n.name) && optionalText(n.rating,80) && optionalText(n.note) && integer(n.width,0,48),'Проверьте свойства устройства.');
+  for(const b of Object.values(m.boards)){
+    assert(str(b.name)&&str(b.tag,32)&&optionalText(b.location)&&integer(b.rows,1,12)&&integer(b.slots,1,48),'Проверьте название и размеры щита.');
+  }
+  for(const n of Object.values(m.nodes)){
+    assert(typeof n.kind==='string'&&own(kinds,n.kind)&&str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(n.width,0,48),'Проверьте свойства устройства.');
     if(n.kind==='custom')validatePorts(n);
     if(n.location!==undefined)assert(optionalText(n.location),'Проверьте место установки.');
-    if(n.place!==null) {
-      const p=n.place, b=boardMap.get(p?.board);
-      assert(b && integer(p.row,1,b.rows) && integer(p.slot,1,b.slots) && integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
-      for(let s=p.slot;s<p.slot+n.width;s++){let k=JSON.stringify([b.id,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
+    if(n.place!==null){
+      const p=n.place,b=byId(m.boards,p?.board);
+      assert(b&&integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
+      for(let s=p.slot;s<p.slot+n.width;s++){const k=JSON.stringify([p.board,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
     }
-    nodeMap.set(n.id,n);
   }
-  for(const l of m.links) {
-    identity(l); const f=nodeMap.get(l.from?.node), t=nodeMap.get(l.to?.node);
-    assert(f && t && f!==t,'Линия должна соединять два разных устройства.');
-    assert(typeof l.from.port==='string' && typeof l.to.port==='string' && own(nodePorts(f),l.from.port) && own(nodePorts(t),l.to.port),'Не найден порт устройства.');
-    const a=nodePorts(f)[l.from.port], b=nodePorts(t)[l.to.port];
-    assert(a.dir!=='in' && b.dir!=='out' && a.medium===b.medium && optionalText(l.label),'Порты линии несовместимы.');
-    const key=JSON.stringify([f.id,l.from.port,t.id,l.to.port]);assert(!edges.has(key),'Такая связь уже есть.');edges.add(key);
+  for(const l of Object.values(m.links)){
+    const f=byId(m.nodes,l.from?.node),t=byId(m.nodes,l.to?.node);
+    assert(f&&t&&f!==t,'Линия должна соединять два разных устройства.');
+    assert(typeof l.from.port==='string'&&typeof l.to.port==='string'&&own(nodePorts(f),l.from.port)&&own(nodePorts(t),l.to.port),'Не найден порт устройства.');
+    const a=nodePorts(f)[l.from.port],b=nodePorts(t)[l.to.port];
+    assert(a.dir!=='in'&&b.dir!=='out'&&a.medium===b.medium&&optionalText(l.label),'Порты линии несовместимы.');
+    const key=JSON.stringify([l.from.node,l.from.port,l.to.node,l.to.port]);assert(!edges.has(key),'Такая связь уже есть.');edges.add(key);
+    checkCollection(l.wires,l.wireOrder,256,ids);
   }
-  checkPhysical(m,identity);
+  checkPhysical(m);
   return m;
 }
-function newProject(title) {return {format:'AES/2', title, boards:[], nodes:[], links:[], areas:[], cables:[]};}
+function newProject(title){return {format:'AES/3',title,boards:{},nodes:{},links:{},areas:{},cables:{},order:{boards:[],nodes:[],links:[],areas:[],cables:[]}};}
 // Synthetic editor fixture, not an actual installation or wiring design.
 function makeDemo() {
   const m=newProject('Учебный стенд AC/DC');
-  m.boards=[
-    {id:'main',tag:'ЩР-01',name:'Главный щит',location:'Зона A',rows:2,slots:12},
-    {id:'reserve',tag:'ЩР-02',name:'Щит резерва',location:'Зона B',rows:2,slots:12},
-    {id:'solar',tag:'ЩП-01',name:'Учебный щит DC',location:'Зона C',rows:1,slots:10}
-  ];
+  setEntity(m,'boards','main',{tag:'ЩР-01',name:'Главный щит',location:'Зона A',rows:2,slots:12});
+  setEntity(m,'boards','reserve',{tag:'ЩР-02',name:'Щит резерва',location:'Зона B',rows:2,slots:12});
+  setEntity(m,'boards','solar',{tag:'ЩП-01',name:'Учебный щит DC',location:'Зона C',rows:1,slots:10});
   function add(id,kind,tag,name,rating,board=null,row=1,slot=1,width=kinds[kind][2]){
-    m.nodes.push({id,kind,tag,name,rating,note:'',width,place:board?{board,row,slot}:null});
+    setEntity(m,'nodes',id,{kind,tag,name,rating,note:'',width,place:board?{board,row,slot}:null});
   }
   add('q1','main','QF1','Вводной автомат','2P','main',1,1);
   add('sa1','ats','SA1','Выбор источника','АВР','main',1,3);
@@ -141,7 +165,7 @@ function makeDemo() {
   add('room','load','EL1','Нагрузка A','AC');
   add('socket','load','EL2','Нагрузка B','AC');
   add('appliance','load','EL3','Нагрузка C','AC');
-  function wire(a,ap,b,bp) {m.links.push({id:'line'+(m.links.length+1),from:{node:a,port:ap},to:{node:b,port:bp},label:''});}
+  function wire(a,ap,b,bp) {setEntity(m,'links','line'+(m.order.links.length+1),{from:{node:a,port:ap},to:{node:b,port:bp},label:'',wires:{},wireOrder:[]});}
   wire('grid','out','q1','in');wire('q1','out','sa1','a');wire('gen','out','sa1','b');
   wire('sa1','out','q5','in');wire('gen','out','kt1','in');wire('q5','out','sa2','a');
   wire('kt1','out','sa2','b');wire('kv1','out','km1','coil');wire('sa2','out','km1','in');wire('km1','out','ups','ac');

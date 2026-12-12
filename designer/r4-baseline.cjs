@@ -114,5 +114,56 @@ function main(root){
   }
   console.log('R4-A baseline oracle PASS',JSON.stringify({boards:old.boards.length,nodes:old.nodes.length,links:old.links.length,areas:old.areas.length,cables:old.cables.length,wires:physicalCount,negative:7,scope:'test-only; no candidate implementation'}));
 }
-if(require.main===module)main(path.resolve(process.argv[2]||path.join(__dirname,'..')));
+
+// R4-B: the candidate creates and validates native KVM, independently of the test oracle.
+function verifyNative(referenceRoot,candidateRoot){
+  const api=(root,native)=>{
+    const source=['model.js','engineering.js'].map(name=>fs.readFileSync(path.join(root,'designer',name),'utf8')).join('\n');
+    return new Function('crypto',source+'\nreturn {makeDemo,checkModel,calculateCircuit,physicalRows'+(native?',newProject,setEntity,removeEntity,put,drop,entries,wireEntries':'')+'};')(webcrypto);
+  };
+  const old=api(referenceRoot,false),candidate=api(candidateRoot,true);
+  const a=old.makeDemo(),b=candidate.makeDemo();
+  assert.deepEqual(b,referenceShape(a));
+  assert.deepEqual(historicalWitness(b),a);
+  candidate.checkModel(permute(b));
+  assert.deepEqual(historicalWitness(permute(b)),a);
+  for(const c of a.cables){
+    assert.deepEqual(candidate.calculateCircuit(b,b.cables[c.id]),old.calculateCircuit(a,c));
+  }
+  assert.equal(candidate.physicalRows(b).length,old.physicalRows(a).length);
+  const extra=copy(b);
+  for(const key of ['2','1','__proto__','constructor'])candidate.setEntity(extra,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:1});
+  assert.deepEqual(extra.order.boards.slice(-4),['2','1','__proto__','constructor']);
+  assert(own(extra.boards,'__proto__')&&own(extra.boards,'constructor'));
+  candidate.checkModel(extra);
+  candidate.setEntity(extra,'boards','2',{...extra.boards['2'],name:'Новое название'});
+  assert.deepEqual(extra.order.boards.slice(-4),['2','1','__proto__','constructor']);
+  candidate.removeEntity(extra,'boards','__proto__');
+  assert(!own(extra.boards,'__proto__'));candidate.checkModel(extra);
+  candidate.put(extra.links.line1.wires,extra.links.line1.wireOrder,'wire-extra',{...extra.links.line1.wires.w1,name:'Дополнительный провод'});
+  candidate.checkModel(extra);
+  candidate.drop(extra.links.line1.wires,extra.links.line1.wireOrder,'wire-extra');
+  candidate.checkModel(extra);
+  const negative=[
+    x=>x.order.boards.pop(),
+    x=>x.order.boards.push(x.order.boards[0]),
+    x=>x.order.boards[0]='absent',
+    x=>x.boards.main.id='main',
+    x=>x.links.line1.wires.w1.id='w1',
+    x=>x.links.line1.wireOrder.push('absent'),
+    x=>x.diagramRoutes={free:{'w:w1':{key:'w:w1',color:'#112233'}}},
+    x=>x.links.line1.to.node='missing',
+    x=>x.links.line1.to.node=1,
+    x=>{x.boards.q1={...x.boards.main};x.order.boards.push('q1');},
+    x=>x.format='AES/2',
+    x=>x.nodes=[],
+    x=>x.links.line1.wires=[],
+    x=>x.cables.c16.design.members=[1],
+  ];
+  for(const mutate of negative){const bad=copy(b);mutate(bad);assert.throws(()=>candidate.checkModel(bad));}
+  assert.throws(()=>candidate.checkModel(a));
+  console.log('R4-B native KVM witness PASS',JSON.stringify({collections:7,physicalRows:candidate.physicalRows(b).length,negative:negative.length+1,source:'native makeDemo/checkModel; baseline oracle test-only'}));
+}
+
+if(require.main===module){const reference=path.resolve(process.argv[2]||path.join(__dirname,'..'));main(reference);if(process.argv[3])verifyNative(reference,path.resolve(process.argv[3]));}
 module.exports={referenceShape,historicalWitness,normalizeRoutes,permute};
