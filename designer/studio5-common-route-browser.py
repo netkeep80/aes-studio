@@ -41,13 +41,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     ph["places"]["R2"]={"kind":"room","parent":"B","originUm":[6000000,500000,0],"sizeUm":[3000000,3000000,3000000]}
     ph["places"]["DB3"]={"kind":"board","parent":"R2","originUm":[100000,100000,1000000],"sizeUm":[400000,300000,200000]}
     for id_,place,origin in [("T1","DB",[100000,50000,20000]),("T2","DB2",[100000,50000,20000]),("T3","DB3",[100000,50000,20000]),("O","R",[500000,140000,1010000])]:
-        p["nodes"][id_]={"type":"Pin"};ph["placements"]["/"+id_] ={"place":place,"originUm":origin}
+        p["nodes"][id_]={"type":"Pin"};ph["placements"][id_]={"node":[id_],"place":place,"originUm":origin}
     for id_,ends in [("WR",[["T1","p"],["T2","p"]]),("WB",[["T1","n"],["T3","p"]])]:
         p["conductors"][id_]={"type":"Cu4","ends":ends,"lengthM":12};p["connections"][id_]={"ends":ends}
-    before=head();frame.locator("#studio-nav-json").click();frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    before=head();frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False));frame.locator("#studio-apply-json").click();confirm(before)
     assert project()==p
-    frame.locator("#studio-nav-physical").click()
+    frame.locator("#studio-physical > summary").click()
     scope=frame.locator("#studio-physical-scope");place=frame.locator("#studio-route-place")
     scope.select_option("common");place.select_option("R");frame.locator("#studio-wire-routes > summary").click()
     kind=frame.locator("#studio-route-kind");wire=frame.locator("#studio-wire-route");points=frame.locator("#studio-wire-points")
@@ -92,40 +92,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(saved)
     frame=launch(saved);frame.locator("#studio-project").select_option("P1");doc=frame.locator("#studio-document")
     assert project()==p and head()==before
-    frame.locator("#studio-nav-physical").click();frame.locator("#studio-physical-scope").select_option("common");frame.locator("#studio-route-place").select_option("R")
+    frame.locator("#studio-physical > summary").click();frame.locator("#studio-physical-scope").select_option("common");frame.locator("#studio-route-place").select_option("R")
     expect(frame.locator('[data-board-cable="C1"]')).to_have_count(1)
     assert not errors,errors
     print("S6C4EC3-B03 no-op, frame switch, isolation and offline reopen PASS")
-    frame.locator("#studio-cable-create > summary").click()
-    frame.locator("#studio-cable-create-key").fill("Cable/~new")
-    frame.locator("#studio-cable-create-type").select_option("DC2")
-    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option('["T1","p"]')
-    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option('["T2","p"]')
-    frame.locator('[data-cable-core="n"][data-core-end="0"]').select_option('["T1","n"]')
-    frame.locator("#studio-cable-create-start").fill("200,150,1020")
-    frame.locator("#studio-cable-create-end").fill("900,150,1020")
-    frame.locator("#studio-cable-create-preview").click()
-    expect(frame.locator("[data-new-cable-draft]")).to_have_count(1)
-    assert project()==p and head()==before
-    frame.locator("#studio-nav-scheme").click()
-    expect(frame.locator("#studio-nav-physical")).to_have_attribute("aria-pressed","true")
-    frame.locator("#studio-cable-create-apply").click()
-    expect(page.locator("#tx-preview")).to_be_visible()
-    page.locator("#tx-cancel").click();expect(frame.locator("#studio-status")).to_contain_text("Отменено")
-    assert project()==p and head()==before
-    frame.locator("#studio-cable-create-apply").click();confirm(before)
-    actual=project();key="Cable/~new"
-    assert actual["cables"][key]=={"type":"DC2","lengthM":None,"assignments":{"p":{"ends":[["T1","p"],["T2","p"]]},"n":{"ends":[["T1","n"],None]}}}
-    assert actual["physical"]["cableRoutes"][key]["frame"]=="R"
-    assert actual["physical"]["cableRoutes"][key]["pointsMm"][0]==[200,150,1020] and actual["physical"]["cableRoutes"][key]["pointsMm"][-1]==[900,150,1020]
-    del actual["cables"][key];del actual["physical"]["cableRoutes"][key];assert actual==p
-    print("UI-R2 actual common cable creation, incomplete core, cancel and atomic shell PASS")
-    original=project();before=head()
-    frame.locator("#studio-cable-edit-mode").select_option("edit")
-    frame.locator("#studio-cable-existing").select_option(key)
-    frame.locator('[data-cable-core="p"][data-core-end="0"]').select_option("")
-    frame.locator('[data-cable-core="p"][data-core-end="1"]').select_option("")
-    frame.locator("#studio-cable-create-apply").click();confirm(before)
-    del original["cables"][key]["assignments"]["p"];assert project()==original
-    print("UI-R2 actual edit core assignment preserves shell and all other data PASS")
     browser.close()

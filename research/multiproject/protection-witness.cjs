@@ -1,9 +1,13 @@
 'use strict';
 // A single physical pole, fixed fault topology and conditional evidence only.
-
+const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
 const {rational,cmp,zero,mul,serial,rat}=require('./hybrid-arithmetic.cjs');
-const key=JSON.stringify;
+const {assessProject}=require('./physical-rating-witness.cjs');
+const {coordinate,checkMagnitude}=require('./sizing-witness.cjs');
+const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
+const {provenance}=require('./characteristic-evidence.cjs');
+const key=JSON.stringify,sq=x=>mul(x,x);
 const address=a=>{if(!Array.isArray(a)||!a.length||a.some(k=>typeof k!=='string'||!k.length))fail('PROTECTION_ADDRESS');return key(a)};
 function number(x,positive=false){const v=rational(x);if(v!==null&&(cmp(v,zero)<0n||positive&&cmp(v,zero)===0n))fail('PROTECTION_NUMBER');return v}
 function interval(v){
@@ -20,6 +24,7 @@ function within([lo,hi],[min,max]){
  if(lo===null||hi===null||min===null||max===null)return 'UNKNOWN';
  return cmp(lo,min)>=0n&&cmp(hi,max)<=0n?'PASS':'UNKNOWN'
 }
+function synthetic(p,id){if(provenance(p,id)?.kind!=='synthetic')fail('PROTECTION_SOURCE')}
 function cutReach(g,cuts,sources,downstream,complete){
  const adj=new Map(g.vertices.map(v=>[address(v),[]]));
  for(const e of g.edges)if(!cuts.has(key(e.address))){const [a,b]=e.ends.map(address);adj.get(a).push(b);adj.get(b).push(a)}
@@ -27,15 +32,6 @@ function cutReach(g,cuts,sources,downstream,complete){
  const down=reach(downstream),fed=reach(sources),bypass=downstream.some(k=>fed.has(k));
  return {down,fed,bypass,complete:g.complete&&complete}
 }
-module.exports={cutReach,number,interval,cap,within};
-// NATIVE_RESEARCH_ONLY
-const db=require('./subject-runtime.cjs');
-const {assessProject}=require('./physical-rating-witness.cjs');
-const {coordinate,checkMagnitude}=require('./sizing-witness.cjs');
-const {limitConjunction,applicability}=require('./characteristics-witness.cjs');
-const {provenance}=require('./characteristic-evidence.cjs');
-const sq=x=>mul(x,x);
-function synthetic(p,id){if(provenance(p,id)?.kind!=='synthetic')fail('PROTECTION_SOURCE')}
 function sourceSet(g,cut,sources,downstream,complete){return cutReach(g,new Set([cut]),sources,[downstream],complete)}
 function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedRows=new Map()){
  db.assertJson(request);db.assertJson(model);
@@ -126,4 +122,4 @@ function evaluateProtection(p,scenario,request,model,choices=new Map(),admittedR
  return {profile,mode,worlds:reports,physicalRatingVerdict:physical.verdict,conditionalVerdict:vs.every(x=>x==='FAIL')?'FAIL':vs.every(x=>x==='PASS')?'PASS':'UNKNOWN',
   verdict:vs.every(x=>x==='FAIL')?'FAIL':'UNKNOWN',completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-single-pole-fixed-fault-topology'}
 }
-Object.assign(module.exports,{evaluateProtection,sourceSet});
+module.exports={evaluateProtection,sourceSet,cutReach,number,interval,cap,within};

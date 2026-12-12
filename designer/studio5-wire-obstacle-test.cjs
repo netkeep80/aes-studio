@@ -5,7 +5,7 @@ const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
 (async()=>{
  const p=fixture();
  for(const [id,origin] of [['T1',[200000,150000,20000]],['T2',[300000,150000,20000]],['O',[240000,140000,10000]]]){
-  p.nodes[id]={type:'Pin'};p.physical.placements[gate.addressKey([id])]={place:'DB',originUm:origin}
+  p.nodes[id]={type:'Pin'};p.physical.placements[id]={node:[id],place:'DB',originUm:origin}
  }
  p.conductors.WRoute={type:'Cu4',ends:[['T1','p'],['T2','p']],lengthM:0.5};
  p.connections.Trace={ends:[['T1','p'],['T2','p']]};

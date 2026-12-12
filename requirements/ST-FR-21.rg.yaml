@@ -234,19 +234,3 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/s5-final-test.cjs"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/studio5-gate.cjs"
-  - predicates: [implemented_by]
-    target:
-      kind: artifact
-      path: "designer/studio5-entry.mjs"
-  - predicates: [verified_by]
-    target:
-      kind: artifact
-      path: "designer/studio5-gate-test.cjs"
-  - predicates: [verified_by]
-    target:
-      kind: artifact
-      path: "designer/studio5-browser.py"

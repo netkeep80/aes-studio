@@ -36,14 +36,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     p=project()
     p["physical"]["places"]["DB2"]={"kind":"board","parent":"R","originUm":[800000,100000,1000000],"sizeUm":[250000,200000,150000]}
     p["physical"]["rails"]["R2"]={"place":"DB2","lengthUm":140000,"originUm":[20000,20000,10000]}
-    p["physical"]["placements"]["/P/N"].update(rail="R2",startUm=0)
-    frame.locator("#studio-nav-json").click();frame.locator("#studio-edit-text").locator("..").locator("summary").click()
+    p["physical"]["placements"]["MN"].update(rail="R2",startUm=0)
+    frame.locator("#studio-edit-text").locator("..").locator("summary").click()
     frame.locator("#studio-edit-text").fill(json.dumps(p,ensure_ascii=False))
     frame.locator("#studio-apply-json").click()
     confirm()
     initial=head()
     expect(doc).to_contain_text('"DB2"')
-    frame.locator("#studio-nav-physical").click()
+    frame.locator("#studio-physical > summary").click()
     boards=frame.locator("#studio-board")
     graph=frame.locator("#studio-board-svg")
     mounts=frame.locator("#studio-mount-node")
@@ -54,9 +54,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(boards).to_have_value("DB")
     expect(graph.locator("[data-board-node]")).to_have_count(1)
     expect(graph.locator("[data-board-rail]")).to_have_count(1)
-    expect(frame.locator("#studio-board-info")).to_contain_text("400 × 300 × 200 мм")
+    expect(frame.locator("#studio-board-info")).to_contain_text("400000 × 300000 × 200000")
     boards.select_option("DB2")
-    expect(frame.locator("#studio-board-info")).to_contain_text("250 × 200 × 150 мм")
+    expect(frame.locator("#studio-board-info")).to_contain_text("250000 × 200000 × 150000")
     expect(graph.locator("[data-board-node]")).to_have_count(1)
     expect(frame.locator("#studio-board-list")).to_contain_text('["node","P","N"]')
     expect(mounts).to_have_value("")
@@ -68,7 +68,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     box=target.bounding_box()
     x=box["x"]+box["width"]/2;y=box["y"]+box["height"]/2
     page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+box["width"],y,steps=6);page.mouse.up()
-    expect(mounts).to_have_value('/P/M')
+    expect(mounts).to_have_value('"MM"')
     expect(frame.locator("#studio-mount-info")).to_contain_text("запись не выполнена")
     assert int(offset.input_value())>0 and head()==initial and project()==p
     offset.fill("35000")
@@ -79,11 +79,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert head()==initial and project()==p
     apply.click();confirm()
     expected=json.loads(json.dumps(p))
-    expected["physical"]["placements"]["/P/M"]["startUm"]=35000
+    expected["physical"]["placements"]["MM"]["startUm"]=35000
     assert project()==expected and head()!=initial
     moved_head=head()
     print("S6C4C-B02 drag draft, cancellation and same-rail exact commit PASS")
-    mounts.select_option('/P/M')
+    mounts.select_option('"MM"')
     rails.select_option("R2")
     offset.fill("0")
     apply.click()
@@ -91,12 +91,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert head()==moved_head and project()==expected
     offset.fill("35000")
     apply.click();confirm()
-    expected["physical"]["placements"]["/P/M"]["rail"]="R2"
+    expected["physical"]["placements"]["MM"]["rail"]="R2"
     assert project()==expected and head()!=moved_head
     expect(boards).to_have_value("DB2")
     expect(graph.locator("[data-board-node]")).to_have_count(2)
     final=head()
-    mounts.select_option('/P/M');apply.click()
+    mounts.select_option('"MM"');apply.click()
     expect(frame.locator("#studio-status")).to_contain_text("Сохранено")
     assert head()==final
     boards.select_option("DB")
@@ -113,7 +113,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     frame=launch(saved)
     frame.locator("#studio-project").select_option("P1")
     assert head()==final and project()==expected
-    frame.locator("#studio-nav-physical").click()
+    frame.locator("#studio-physical > summary").click()
     frame.locator("#studio-board").select_option("DB2")
     expect(frame.locator("#studio-board-svg [data-board-node]")).to_have_count(2)
     assert not errors,errors

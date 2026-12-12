@@ -37,13 +37,13 @@ jobs:
           expected="2.2.$(git rev-list --count --first-parent 448e9d7db491978d93868d78b583cbb467b974fd..HEAD)"
           test "$(python3 designer/build.py --version)" = "$expected"
           echo "PASS Studio version $expected"
-          python3 designer/build.py platform
-          python3 designer/build.py platform "$RUNNER_TEMP/rebuild.html"
+          python3 designer/build.py
+          python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
-          python3 designer/build.py platform "$RUNNER_TEMP/control.html" --control-fixture
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          node designer/physical.test.cjs
           node designer/studio5-test.cjs platform
           node designer/studio5-gate-test.cjs platform
           node designer/studio5-project-test.cjs platform
@@ -63,52 +63,36 @@ jobs:
           node designer/studio5-marking-test.cjs platform
           node designer/studio5-global-network-test.cjs platform
           node designer/studio5-detail-network-test.cjs platform
-          node designer/studio5-network-layout-test.cjs platform
-          echo "PASS single deterministic /5 publication"
+          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
+          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
+          cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
+          sha256sum "$RUNNER_TEMP/studio5.html"
+          echo "PASS S6-A deterministic /5 target"
       - name: Native browser and offline regressions
         run: |
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-network-layout-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/control.html"
-          reference=
-          if test "$GITHUB_EVENT_NAME" = pull_request; then
-            git worktree add --detach "$RUNNER_TEMP/aes-reference" e0baef55fe857408a2f64334bebb75871ee88d66
-            reference="$RUNNER_TEMP/reference.html"
-            python3 "$RUNNER_TEMP/aes-reference/designer/build.py" "$reference"
-            echo '1102eea21327502f38fecbe9fe81c33d9d1b678be038dc46aa5813233a76d3c6  '"$reference" | sha256sum -c -
-            git worktree remove "$RUNNER_TEMP/aes-reference"
-          fi
-          AES_UI_CAPTURE_DIR="$RUNNER_TEMP/aes-ui" "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/control.html" "$(python3 designer/build.py --version)" dist/index.html ${reference:+"$reference"}
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/control.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/control.html"
-
-      - name: Candidate HTML and actual browser screenshots
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: aes-studio-candidate-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: |
-            dist/index.html
-            ${{ runner.temp }}/aes-ui/*.png
-          if-no-files-found: error
-          retention-days: 7
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-common-route-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-internal-route-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-browser.py "$RUNNER_TEMP/studio5.html" "$(python3 designer/build.py --version)"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-gate-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-project-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-transfer-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-diagram-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-operations-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-layout-persistence-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-mount-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-structure-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-placement-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-route-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
 
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b

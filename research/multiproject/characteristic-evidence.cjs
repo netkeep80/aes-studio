@@ -1,8 +1,10 @@
 'use strict';
 // Finite C1A: conditional exact rating evidence, not an electrical safety certificate.
-const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
-const {validateRows}=require('./characteristics-witness.cjs');
 const db=require('./subject-runtime.cjs');
+const {dict,get,shape,own,fail}=require('./hybrid-witness.cjs');
+const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
+const {obliqueNorm}=require('./multipole-witness.cjs');
+const {validateRows,applicability,limitVerdict,limitConjunction,supportsQuantity}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,bag=x=>x===undefined?{}:x,finite=x=>typeof x==='number'&&Number.isFinite(x);
 const text=x=>{if(typeof x!=='string'||!x.trim())fail('SOURCE_TEXT')};
 const nn=x=>{if(!finite(x)||x<0)fail('NONNEGATIVE')};
@@ -11,6 +13,7 @@ const integer=x=>{if(!Number.isSafeInteger(x)||x<0)fail('NONNEGATIVE_INTEGER')};
 const nullable=(x,f)=>{if(x!==null)f(x)};
 const range=x=>{if(!Array.isArray(x)||x.length!==2)fail('SECTION_RANGE');x.forEach(pos);if(x[0]>x[1])fail('SECTION_RANGE')};
 const basis=mode=>mode==='DC'?'DC_ABS':mode==='AC1'||mode==='AC3'?'AC_RMS':fail('PROFILE');
+const sq=x=>mul(x,x);
 function profile(p,id){
  const f=get(p.profiles,id),b=basis(f.currentKind);
  shape(f,b==='DC_ABS'?['currentKind','description','source']:['currentKind','description','source','frequencyHz']);
@@ -39,26 +42,6 @@ function definition(p,address){
  if(address.length===5&&g==='behavior'&&k==='contacts')return {owner,rows:bag(get(get(get(owner,'behavior'),'contacts'),last).limits),kind:'fixed',cores:0};
  fail('DEFINITION_ADDRESS')
 }
-function validateDefinition(p,address){
- const d=definition(p,address);
- // The strict row validator admits the original document directly.
- for(const [,r] of dict(d.rows)){
-  shape(r,['quantity','unit','max','profile','source','when','basis']);dict(r.when);
-  const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
-  provenance(p,r.source);
-  if(own(r.when,'sectionMm2')){
-   if(!['terminal','fixed','binding'].includes(d.kind)||r.quantity!=='current')fail('SECTION_CONTEXT');
-   range(r.when.sectionMm2)
-  }
- }
- validateRows(p,d.rows,d.kind,d.cores,true);
- return d
-}
-module.exports={profile,provenance,validateDefinition};
-const {rat,binary,rational,zero,add,mul,cmp,serial}=require('./hybrid-arithmetic.cjs');
-const {obliqueNorm}=require('./multipole-witness.cjs');
-const {applicability,limitVerdict,limitConjunction,supportsQuantity}=require('./characteristics-witness.cjs');
-const sq=x=>mul(x,x);
 function environment(env){
  shape(env,[],['ambientC','installation','groupedCables','loadedMin','loadedMax','sectionMm2']);
  for(const [k,v] of dict(env)){
@@ -79,8 +62,38 @@ function magnitudeEvidence(mode,coordinates){
  // x^2+y^2-xy=(y-x/2)^2+3x^2/4. Unknown coordinate is not zero.
  return {basis:b,kind:known===null?'exact':'lowerBound',square:serial(known===null?null:mode==='AC3'?mul(rat(3n,4n),sq(known)):sq(known))}
 }
-function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map(),verifyClaim=verifyRowReceipt){
- const d=validateDefinition(p,address);environment(env);
+// A stable fingerprint binds the admitted extraction to its exact local context.
+// It is not a signature, nor a substitute for checking the source document.
+function claimDigest(p,address,id){
+ const d=definition(p,address),row=get(d.rows,id),claim={address,id,source:provenance(p,row.source),profile:profile(p,row.profile),definition:d.owner,row};
+ return digest(claim)
+}
+function digest(claim){
+ db.assertJson(claim);
+ const canonical=JSON.stringify(claim,(_,v)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ return db.digestSha256(canonical)
+}
+// Independent admission domains; never trust a digest from the project itself.
+function parameterClaimKey(kind,profileId,address){
+ if(!['impedance-point','impedance-range','device-guarantee','thermal'].includes(kind))fail('PARAMETER_KIND');
+ return key([kind,profileId,...address])
+}
+function parameterClaimDigest(p,kind,profileId,address,row){
+ const id=parameterClaimKey(kind,profileId,address);
+ const owner=get(get(p,address[0]),address[1]);
+ return digest({id,address,profile:profile(p,profileId),definition:owner,source:provenance(p,row.source),row})
+}
+function parameterSourceStatus(p,kind,profileId,address,row,admittedRows){
+ if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
+ const src=provenance(p,row.source);
+ if(src===null)return 'MISSING';
+ if(src.kind==='synthetic')return 'SYNTHETIC';
+ const id=parameterClaimKey(kind,profileId,address);
+ return admittedRows.get(id)===parameterClaimDigest(p,kind,profileId,address,row)?'ADMITTED':'UNVERIFIED'
+}
+const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
+function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){
+ const d=definition(p,address);environment(env);
  if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
  const selected=profileId===null?null:profile(p,profileId);
  shape(evidence,['basis','kind','square']);
@@ -88,12 +101,25 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  if(selected&&basis(selected.currentKind)!==evidence.basis)fail('EVIDENCE_BASIS');
  const x=rational(evidence.square);if(x!==null&&cmp(x,zero)<0n)fail('NEGATIVE_SQUARE');
  if(!supportsQuantity(d.kind,quantity))fail('QUANTITY');
+ // Reuse the C6 strict row validator, extending only basis and sectional applicability.
+ const projected=Object.fromEntries(dict(d.rows).map(([id,r])=>{
+  shape(r,['quantity','unit','max','profile','source','when','basis']);
+  const f=profile(p,r.profile);if(r.basis!==basis(f.currentKind))fail('RATING_BASIS');
+  provenance(p,r.source);dict(r.when);
+  const {basis:ignored,...row}=r,{sectionMm2,...when}=r.when;
+  if(own(r.when,'sectionMm2')){
+   if(!['terminal','fixed','binding'].includes(d.kind)||r.quantity!=='current')fail('SECTION_CONTEXT');
+   range(sectionMm2)
+  }
+  return [id,{...row,when}]
+ }));
+ validateRows(p,projected,d.kind,d.cores);
  const rows=Object.fromEntries(dict(d.rows).filter(([,r])=>r.quantity===quantity).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,r])=>{
   const s=provenance(p,r.source);
   // This map is an independent caller-supplied admission of a precise extracted maximum.
   // Never obtain it from project JSON. Digest alone is not an authenticity proof.
   const sourceStatus=s===null?'MISSING':s.kind==='synthetic'?'SYNTHETIC':
-    verifyClaim(p,address,id,admittedRows)?'ADMITTED':'UNVERIFIED';
+    admittedRows.has(key([...address,id]))&&admittedRows.get(key([...address,id]))===claimDigest(p,address,id)?'ADMITTED':'UNVERIFIED';
   const w=r.when,extra=[];
   if(own(w,'sectionMm2'))extra.push(env.sectionMm2==null?null:env.sectionMm2>=w.sectionMm2[0]&&env.sectionMm2<=w.sectionMm2[1]);
   // Explicit null bounds must not coerce to zero in the C6 comparison.
@@ -105,68 +131,4 @@ function assess(p,address,quantity,profileId,env,evidence,admittedRows=new Map()
  return {definition:address,quantity,profile:profileId,evidence:{...evidence,square:serial(x)},rows,
   verdict:limitConjunction(Object.values(rows).map(r=>r.verdict)),completeElectricalAssessment:false,scope:'conditional-declared-characteristics'}
 }
-Object.assign(module.exports,{magnitudeEvidence,assess});
-function parameterSourceStatus(p,kind,profileId,address,row,admittedRows,verifyClaim=verifyParameterReceipt){
- if(!(admittedRows instanceof Map))fail('SOURCE_ADMISSION');
- const src=provenance(p,row.source);
- if(src===null)return 'MISSING';
- if(src.kind==='synthetic')return 'SYNTHETIC';
- return verifyClaim(p,kind,profileId,address,row,admittedRows)?'ADMITTED':'UNVERIFIED'
-}
-const admitted=status=>status==='SYNTHETIC'||status==='ADMITTED';
-Object.assign(module.exports,{parameterSourceStatus,admitted});
-// One canonical claim serialization binds native digests and independently
-// supplied receipts. A digest is not a signature.
-function canonicalClaim(claim){
- db.assertJson(claim);
- return JSON.stringify(claim,(_,v)=>v!==null&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)
-}
-function rowClaim(p,address,id){
- const d=definition(p,address),row=get(d.rows,id);
- return canonicalClaim({address,id,source:provenance(p,row.source),profile:profile(p,row.profile),definition:d.owner,row})
-}
-function parameterClaimKey(kind,profileId,address){
- if(!['impedance-point','impedance-range','device-guarantee','thermal'].includes(kind))fail('PARAMETER_KIND');
- return key([kind,profileId,...address])
-}
-function parameterClaim(p,kind,profileId,address,row){
- const id=parameterClaimKey(kind,profileId,address),owner=get(get(p,address[0]),address[1]);
- return canonicalClaim({id,address,profile:profile(p,profileId),definition:owner,source:provenance(p,row.source),row})
-}
-const verifiedReceipts=new WeakMap();
-function verifyRowReceipt(p,address,id,claims){
- const verified=verifiedReceipts.get(claims);
- return verified!==undefined&&verified.has(rowClaim(p,address,id))
-}
-function verifyParameterReceipt(p,kind,profileId,address,row,claims){
- const verified=verifiedReceipts.get(claims);
- return verified!==undefined&&verified.has(parameterClaim(p,kind,profileId,address,row))
-}
-// External receipt file: SHA-256 -> complete claim. The immutable canonical
-// strings remain private; project JSON cannot construct this capability.
-async function prepareReceipts(raw){
- const entries=dict(db.parseJson(raw)),verified=new Set(),subtle=globalThis.crypto?.subtle;
- if(!subtle)fail('SOURCE_ADMISSION_CRYPTO');
- for(const [hash,claim] of entries){
-  if(!/^[0-9a-f]{64}$/.test(hash))fail('SOURCE_ADMISSION_DIGEST');
-  shape(claim,['address','id','source','profile','definition','row']);
-  if(!Array.isArray(claim.address)||!claim.address.length||claim.address.some(x=>typeof x!=='string'||!x.length)||typeof claim.id!=='string'||!claim.id.length||claim.source?.kind!=='document')fail('SOURCE_ADMISSION_CLAIM');
-  const canonical=canonicalClaim(claim),bytes=new TextEncoder().encode(canonical);
-  const actual=Array.from(new Uint8Array(await subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-  if(actual!==hash)fail('SOURCE_ADMISSION_DIGEST');
-  verified.add(canonical)
- }
- const admittedRows=new Map();verifiedReceipts.set(admittedRows,verified);
- return {admittedRows,count:verified.size}
-}
-Object.assign(module.exports,{prepareReceipts});
-// NATIVE_RESEARCH_ONLY
-function claimDigest(p,address,id){return db.digestSha256(rowClaim(p,address,id))}
-function parameterClaimDigest(p,kind,profileId,address,row){return db.digestSha256(parameterClaim(p,kind,profileId,address,row))}
-function assessNative(p,address,quantity,profileId,env,evidence,admittedRows=new Map()){
- return assess(p,address,quantity,profileId,env,evidence,admittedRows,(p,a,id,claims)=>verifyRowReceipt(p,a,id,claims)||claims.has(key([...a,id]))&&claims.get(key([...a,id]))===claimDigest(p,a,id))
-}
-function parameterSourceStatusNative(p,kind,profileId,address,row,admittedRows){
- return parameterSourceStatus(p,kind,profileId,address,row,admittedRows,(p,k,f,a,r,claims)=>verifyParameterReceipt(p,k,f,a,r,claims)||claims.has(parameterClaimKey(k,f,a))&&claims.get(parameterClaimKey(k,f,a))===parameterClaimDigest(p,k,f,a,r))
-}
-Object.assign(module.exports,{assess:assessNative,claimDigest,parameterClaimKey,parameterClaimDigest,parameterSourceStatus:parameterSourceStatusNative});
+module.exports={magnitudeEvidence,assess,claimDigest,profile,provenance,parameterClaimKey,parameterClaimDigest,parameterSourceStatus,admitted};

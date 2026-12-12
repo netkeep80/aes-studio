@@ -126,15 +126,3 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-detail-network-browser.py"
-  - predicates: [documents]
-    target:
-      kind: artifact
-      path: "docs/requirements/S6-C4g-B2.md"
-  - predicates: [documents]
-    target:
-      kind: artifact
-      path: "designer/studio5-network-layout-test.cjs"
-  - predicates: [documents]
-    target:
-      kind: artifact
-      path: "designer/studio5-network-layout-browser.py"

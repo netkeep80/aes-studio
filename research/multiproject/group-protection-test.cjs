@@ -1,5 +1,4 @@
 'use strict';
-const {addressKey,pairKey}=require('./identity.cjs');
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {clone}=require('./hybrid-witness.cjs'),{evaluateGroup,evaluateSeriesFault,seriesSquare,evaluateSeriesFaultRange,seriesRange,evaluateAC3Faults,phaseVoltage,evaluateDeviceAlternatives,evaluateAC3Protection,evaluateJointAlternatives,evaluateFaultCases,evaluateProtectionCases}=require('./group-protection-witness.cjs'),{checkMagnitude}=require('./sizing-witness.cjs'),F=require('./s4-final-project.json');
 const {parameterClaimKey,parameterClaimDigest}=require('./characteristic-evidence.cjs');
@@ -8,17 +7,17 @@ const T={ports:{},terminals:{p:{},n:{}}};
 function fixture(){
  const p={format:'AES/research-s5-c1b',name:'Двухполюсный синтетический аппарат',sources:clone(F.sources),profiles:clone(F.profiles),
  moduleTypes:{T:clone(T),Relay:clone(F.moduleTypes.Relay)},conductorTypes:{Cu4:clone(F.conductorTypes.Cu4)},cableTypes:{},nodes:{S:{type:'T'},R:{type:'Relay'},L:{type:'T'}},connections:{},separate:{},cables:{},conductors:{},physical:{places:{},rails:{},placements:{},cableRoutes:{}},scenarios:{},initial:{R:{state:{q:'closed',x:{}}}}};
- const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2={c:true};t.ports.right2={d:true};t.mountAccess['/c']=true;t.mountAccess['/d']=true;
- t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.K2=true;
+ const t=p.moduleTypes.Relay;t.terminals.c={};t.terminals.d={};t.ports.left2=['c'];t.ports.right2=['d'];t.mountAccess.push(['c'],['d']);
+ t.behavior.contacts.K2=clone(t.behavior.contacts.K);t.behavior.contacts.K2.ends=['c','d'];t.behavior.modes.closed.closedContacts.push('K2');
  for(const v of [...Object.values(t.behavior.contacts),p.conductorTypes.Cu4])for(const x of Object.values(v.limits||{}))x.basis='DC_ABS';
  for(const [id,a,b] of [['S',['S','p'],['R','a']],['L',['R','b'],['L','p']],['SN',['S','n'],['R','c']],['LN',['R','d'],['L','n']]])p.conductors[id]={type:'Cu4',ends:[a,b],lengthM:1};
- p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[addressKey([n,k]),value])),voltages:{}};
+ p.scenarios.D={profile:'dc-test',topologyComplete:true,injectionsComplete:true,injectionsMa:Object.fromEntries([['S','p',6000],['S','n',-6000],['L','p',-6000],['L','n',6000]].map(([n,k,value])=>[n+k,{terminal:[n,k],value}])),voltages:{}};
  return p
 }
 const p=fixture(),a=['contact','R','K'],b=['contact','R','K2'],gp={poles:[{contact:a,downstream:['R','b']},{contact:b,downstream:['R','d']}],sources:[['S','p'],['S','n']],sourcesComplete:true,openMode:'open'};
 const q={source:[['S','p'],['S','n']],receiving:[['L','p'],['L','n']],outgoing:[['external','S'],a,['external','L']],returning:[['external','SN'],b,['external','LN']],budgetV:null,budgetKind:'phasor'};
 const definitions=[['conductorTypes','Cu4'],['moduleTypes','Relay','behavior','contacts','K'],['moduleTypes','Relay','behavior','contacts','K2']];
-const m={profile:'dc-test',impedances:Object.fromEntries(definitions.map((definition,i)=>[addressKey(definition),{kind:i?'lumped':'perM',value:[i?r(1,20):r(1,10),0],when:{},source:'SYN'}]))};
+const m={profile:'dc-test',impedances:Object.fromEntries(definitions.map((definition,i)=>[key(definition),{definition,kind:i?'lumped':'perM',value:[i?r(1,20):r(1,10),0],when:{},source:'SYN'}]))};
 const s={source:'SYN',complete:true,openCircuitV:[48,0],sourceOhm:[r(1,10),0],faultOhm:[0,0]};
 const group=(project=p,req=gp)=>evaluateGroup(project,'D',req).worlds[0],fault=(project=p,model=m,source=s)=>evaluateSeriesFault(project,'D',q,model,source).worlds[0];
 let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
@@ -30,7 +29,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const z=mut(p,x=>{x.conductors.B={type:'Cu4',ends:[['R','a'],['R','b']]};x.scenarios.D.topologyComplete=false;x.scenarios.D.injectionsComplete=false});
   eq(group(z).cutIsolation,'FAIL');eq(group(z).placement,'FAIL');
   eq(group(p,{...gp,sourcesComplete:false}).placement,'UNKNOWN');
-  eq(group(mut(p,x=>x.moduleTypes.Relay.behavior.modes.open.closedContacts={K2:true})).placement,'UNKNOWN');
+  eq(group(mut(p,x=>x.moduleTypes.Relay.behavior.modes.open.closedContacts=['K2'])).placement,'UNKNOWN');
   assert.throws(()=>group(p,mut(gp,x=>x.poles[1].contact=a)),/GROUP_DUPLICATE/)
  });
  test('S5C2B2B2-03 physical prospective fault, not normal load',()=>{
@@ -40,7 +39,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-04 missing and changed impedance',()=>{
   eq(fault(p,m,{...s,complete:false}).prospectiveFault.square,null);
   eq(fault(mut(p,x=>x.conductors.L.lengthM=null)).prospectiveFault.square,null);
-  eq(fault(p,mut(m,x=>delete x.impedances[addressKey(definitions[1])])).prospectiveFault.square,null);
+  eq(fault(p,mut(m,x=>delete x.impedances[key(definitions[1])])).prospectiveFault.square,null);
   eq(fault(mut(p,x=>x.conductors.L.lengthM=7)).prospectiveFault.square,r(1600));
  });
  test('S5C2B2B2-05 refuse alternate conducting paths',()=>{
@@ -64,7 +63,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-08 physical fault range and independent length',()=>{
   const x=range();eq(x.prospectiveFault,{basis:'DC_ABS',minSquare:r(3600),maxSquare:r(8100),definedThroughout:true});eq(x.calculation,'PASS');
   eq(x.contacts[key(a)],x.prospectiveFault);eq(x.contacts[key(b)],x.prospectiveFault);
-  const w=range(p,mut(rm,x=>x.impedances[addressKey(definitions[0])].value=B(r(1,10),r(2,10))));eq(w.prospectiveFault.minSquare,r(176400,121));
+  const w=range(p,mut(rm,x=>x.impedances[key(definitions[0])].value=B(r(1,10),r(2,10))));eq(w.prospectiveFault.minSquare,r(176400,121));
   eq(w.prospectiveFault.maxSquare,r(8100));
   const exact=range(p,rm,{...rs,openCircuitV:v(48),sourceOhm:v(r(1,10))});eq(exact.prospectiveFault.minSquare,r(6400));eq(exact.prospectiveFault.maxSquare,r(6400))
  });
@@ -77,7 +76,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  });
  test('S5C2B2B2-10 missing parameters, applicability and topology',()=>{
   eq(range(mut(p,x=>x.conductors.L.lengthM=null)).prospectiveFault.maxSquare,null);
-  eq(range(p,mut(rm,x=>x.impedances[addressKey(definitions[0])].when={ambientC:[0,40]})).calculation,'UNKNOWN');
+  eq(range(p,mut(rm,x=>x.impedances[key(definitions[0])].when={ambientC:[0,40]})).calculation,'UNKNOWN');
   eq(range(p,rm,{...rs,complete:false}).prospectiveFault.minSquare,null);
   eq(range(p,rm,{...rs,sourceOhm:B(null,r(2,10))}).prospectiveFault.maxSquare,null);
   eq(range(mut(p,x=>x.scenarios.D.topologyComplete=false)).calculation,'UNKNOWN')
@@ -98,29 +97,29 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  function ac3(){
   const p=fixture(),ts=['u','v','w','zero'],role=['A','B','C','N'],t=p.moduleTypes.Relay;
   p.profiles.three={currentKind:'AC3',description:'Синтетический AC3',source:'synthetic',frequencyHz:50};
-  p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:Object.fromEntries(ts.map(k=>[k,true])),phaseOrder:ts.slice(0,3)}}};
+  p.moduleTypes.T={ports:{},terminals:Object.fromEntries(ts.map(k=>[k,{}])),powerBoundaries:{grid:{terminals:ts,phaseOrder:ts.slice(0,3)}}};
   const template=clone(t.behavior.contacts.K);
-  t.terminals={};t.ports={};t.mountAccess={};t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations={};t.behavior.modes.closed.closedContacts={};
+  t.terminals={};t.ports={};t.mountAccess=[];t.quantities={};t.behavior.contacts={};t.behavior.modes.open.equations=[];t.behavior.modes.closed.closedContacts=[];
   p.conductors={};p.scenarios={};const inj={},volts={},paths={},poles=[],defs=[['conductorTypes','Cu4']];
   for(let j=0;j<4;j++){
    const k=role[j],term=ts[j],up='in'+k,down='out'+k,contact='K'+k;
-   t.terminals[up]={};t.terminals[down]={};t.ports[up]={[up]:true};t.ports[down]={[down]:true};t.mountAccess['/'+up]=true;t.mountAccess['/'+down]=true;
-   t.behavior.contacts[contact]={...clone(template),ends:[up,down]};t.behavior.modes.closed.closedContacts[contact]=true;
+   t.terminals[up]={};t.terminals[down]={};t.ports[up]=[up];t.ports[down]=[down];t.mountAccess.push([up],[down]);
+   t.behavior.contacts[contact]={...clone(template),ends:[up,down]};t.behavior.modes.closed.closedContacts.push(contact);
    for(const x of Object.values(t.behavior.contacts[contact].limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
    const a=['contact','R',contact];poles.push({contact:a,downstream:['R',down]});defs.push(['moduleTypes','Relay','behavior','contacts',contact]);
    p.conductors['S'+k]={type:'Cu4',ends:[['S',term],['R',up]],lengthM:1};
    p.conductors['L'+k]={type:'Cu4',ends:[['R',down],['L',term]],lengthM:1};
    paths[k]=[['external','S'+k],a,['external','L'+k]];
    const value=[[6,0],[-6,-6],[0,6],[0,0]][j];
-   inj[addressKey(['S',term])]=value;inj[addressKey(['L',term])]=value.map(x=>x===0?0:-x);
-   if(j<3)for(const x of ['S','L'])volts[pairKey([x,term],[x,'zero'])]=[[120,0],[-120,-120],[0,120]][j]
+   inj['S'+k]={terminal:['S',term],value};inj['L'+k]={terminal:['L',term],value:value.map(x=>x===0?0:-x)};
+   if(j<3)for(const x of ['S','L'])volts[x+k]={ends:[[x,term],[x,'zero']],value:[[120,0],[-120,-120],[0,120]][j]}
   }
   for(const x of Object.values(p.conductorTypes.Cu4.limits))Object.assign(x,{basis:'AC_RMS',profile:'three'});
   p.scenarios.T={profile:'three',topologyComplete:true,injectionsComplete:true,injectionsA:inj,voltages:volts};
   const request={sourceBoundary:{node:['S'],boundary:'grid'},targetBoundary:{node:['L'],boundary:'grid'},phaseV:i(120),source:'SYN',complete:true,paths,
    cases:Object.fromEntries(['AB','AC','AN','BC','BN','CN'].map(k=>[k,{sourceOhm:v(r(1,10)),faultOhm:v(0)}])),
    group:{poles,sources:ts.map(k=>['S',k]),sourcesComplete:true,openMode:'open'}};
-  const model={profile:'three',impedances:Object.fromEntries(defs.map((definition,j)=>[addressKey(definition),{kind:j?'lumped':'perM',value:v(j?r(1,20):r(1,10)),when:{},source:'SYN'}]))};
+  const model={profile:'three',impedances:Object.fromEntries(defs.map((definition,j)=>[key(definition),{definition,kind:j?'lumped':'perM',value:v(j?r(1,20):r(1,10)),when:{},source:'SYN'}]))};
   return {p,request,model}
  }
  const x3=ac3(),run3=(p=x3.p,q=x3.request,m=x3.model)=>evaluateAC3Faults(p,'T',q,m),one3=(...args)=>run3(...args).worlds[0];
@@ -152,9 +151,9 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>phaseVoltage('XX',i(1)),/FAULT_PHASE_PAIR/)
  });
  test('S5C2B2B2-15 AC3 three switched phases and unswitched neutral',()=>{
-  const z=mut(x3.p,p=>{const t=p.moduleTypes.Relay;delete t.behavior.contacts.KN;delete t.behavior.modes.closed.closedContacts.KN;t.fixed={neutral:{ends:['inN','outN'],limits:{}}}});
+  const z=mut(x3.p,p=>{const t=p.moduleTypes.Relay;delete t.behavior.contacts.KN;t.behavior.modes.closed.closedContacts=t.behavior.modes.closed.closedContacts.filter(k=>k!=='KN');t.fixed={neutral:{ends:['inN','outN'],limits:{}}}});
   const q=mut(x3.request,q=>{q.group.poles=q.group.poles.filter(v=>v.contact[2]!=='KN');q.paths.N[1]=['fixed','R','neutral']});
-  const m=mut(x3.model,m=>{delete m.impedances[addressKey(['moduleTypes','Relay','behavior','contacts','KN'])];const definition=['moduleTypes','Relay','fixed','neutral'];m.impedances[addressKey(definition)]={kind:'lumped',value:v(r(1,20)),when:{},source:'SYN'}});
+  const m=mut(x3.model,m=>{delete m.impedances[key(['moduleTypes','Relay','behavior','contacts','KN'])];const definition=['moduleTypes','Relay','fixed','neutral'];m.impedances[key(definition)]={definition,kind:'lumped',value:v(r(1,20)),when:{},source:'SYN'}});
   const x=one3(z,q,m);eq(x.coverage,'PASS');eq(x.cases.AN.contacts,[['contact','R','KA']]);eq(x.cases.AN.prospectiveFault.minSquare,r(40000));eq(run3(z,q,m).rolePoles.N,null)
  });
  const balancedReq=mut(x3.request,q=>q.balanced={sourcePhaseOhm:v(r(1,20)),faultPhaseOhm:v(0)});
@@ -168,7 +167,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-17 balanced AC3 refuse asymmetry and mere equal intervals',()=>{
   const z=mut(x3.p,p=>p.conductors.LC.lengthM=2),x=one3(z,balancedReq);
   eq(x.balanced.calculation,'UNKNOWN');eq(x.balanced.prospectiveFault.maxSquare,null);eq(x.cases.AB.calculation,'PASS');
-  const m=mut(x3.model,m=>m.impedances[addressKey(['conductorTypes','Cu4'])].value=B(r(1,10),r(2,10)));
+  const m=mut(x3.model,m=>m.impedances[key(['conductorTypes','Cu4'])].value=B(r(1,10),r(2,10)));
   eq(one3(x3.p,balancedReq,m).balanced.calculation,'UNKNOWN');
   const q=mut(balancedReq,q=>delete q.cases.BC);eq(one3(x3.p,q).balanced.calculation,'UNKNOWN');
   assert.throws(()=>one3(x3.p,mut(balancedReq,q=>q.balanced.sourcePhaseOhm=v(-1))),/NEGATIVE_RESISTANCE/)
@@ -189,7 +188,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  const altM=mut(x3.model,m=>{
   for(const k of ['A','B','C','N'])for(const [type,z] of [['Slow',r(3,20)],['Weak',r(1,20)]]){
    const def=['moduleTypes',type,'behavior','contacts','K'+k];
-   m.impedances[addressKey(def)]={kind:'lumped',value:v(z),when:{},source:'SYN'}
+   m.impedances[key(def)]={definition:def,kind:'lumped',value:v(z),when:{},source:'SYN'}
   }
  });
  const candidates={old:{type:'Relay'},slow:{type:'Slow'},weak:{type:'Weak'},unknown:{type:'NoData'}};
@@ -217,8 +216,8 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   assert.throws(()=>alts(x,altM,{one:{type:'Slow'}}),/REFERENCE/);
   assert.throws(()=>alts(altP,altM,{one:{type:'missing'}}),/REFERENCE/);
   assert.throws(()=>alts(altP,altM,{}),/DEVICE_ALTERNATIVE_COUNT/);
-  const m=mut(altM,m=>m.impedances[addressKey(['moduleTypes','Slow','behavior','contacts','KA'])].definition=['moduleTypes','Relay','behavior','contacts','KA']);
-  assert.throws(()=>alts(altP,m,{one:{type:'Slow'}}),/SHAPE/)
+  const m=mut(altM,m=>m.impedances[key(['moduleTypes','Slow','behavior','contacts','KA'])].definition[1]='Relay');
+  assert.throws(()=>alts(altP,m,{one:{type:'Slow'}}),/IMPEDANCE_KEY/)
  });
  test('S5C2B2B2-22 independent peer and deterministic portable alternatives',()=>{
   const p=mut(altP,p=>{p.nodes.Peer={type:'Relay'};p.initial.Peer={state:{q:'closed',x:{}}}});
@@ -234,7 +233,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  const caseIds=['AB','AC','AN','BC','BN','CN','ABC'];
  const guarantee={breakingCapacityA:500,maxVoltageV:250,bandA:i(100,500),maxClearS:r(1,10),energyUpperA2s:10000,when:{}};
  const protection={profile:'three',devices:Object.fromEntries(['Relay','Slow','Weak'].map(type=>[type,{source:'SYN',nominalA:10,cases:Object.fromEntries(caseIds.map(id=>[id,clone(guarantee)]))}])),
-  thermal:{[addressKey(['conductorTypes','Cu4'])]:{source:'SYN',k:100,maxDurationS:5,when:{}}},
+  thermal:{[key(['conductorTypes','Cu4'])]:{definition:['conductorTypes','Cu4'],source:'SYN',k:100,maxDurationS:5,when:{}}},
   conditions:Object.fromEntries(caseIds.map(id=>[id,{requiredClearS:r(1,5),recoveryVoltageV:i(120,240)}]))};
  const prot=(p=altP,m=altM,pr=protection,q=balancedReq)=>evaluateAC3Protection(p,'T',q,m,pr).worlds[0];
  test('S5C2B2B2-24 group guarantees, independent energy and physical wire limits',()=>{
@@ -252,11 +251,10 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-26 time and energy upper bounds, thermal applicability',()=>{
   const z=mut(protection,m=>{m.devices.Relay.cases.AN.energyUpperA2s=160001;m.devices.Relay.cases.BN.maxClearS=1;m.devices.Relay.cases.CN.energyUpperA2s=null});
   const x=prot(altP,altM,z);eq(x.cases.AN.checks.thermal,'UNKNOWN');eq(x.cases.BN.checks.clearing,'UNKNOWN');eq(x.cases.CN.checks.thermal,'UNKNOWN');
-  const m=mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].when={ambientC:[0,40]});
+  const m=mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].when={ambientC:[0,40]});
   eq(prot(altP,altM,m).cases.AN.checks.thermal,'UNKNOWN');
   const w=mut(protection,m=>m.devices.Relay.cases.AN.when={ambientC:[0,40]});eq(prot(altP,altM,w).cases.AN.checks.voltage,'UNKNOWN');
-  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].maxDurationS=6)),/ADIABATIC_DURATION/);
-  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[addressKey(['conductorTypes','Cu4'])].definition=['conductorTypes','Cu4'])),/SHAPE/)
+  assert.throws(()=>prot(altP,altM,mut(protection,m=>m.thermal[key(['conductorTypes','Cu4'])].maxDurationS=6)),/ADIABATIC_DURATION/)
  });
  test('S5C2B2B2-27 replacement binds guarantees to actual type and current',()=>{
   const z=mut(protection,m=>{m.devices.Relay.cases.ABC.breakingCapacityA=350;m.devices.Slow.cases.ABC.breakingCapacityA=350;m.devices.Weak.nominalA=5});
@@ -279,20 +277,20 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   for(const z of Object.values(p.conductorTypes))z.limits.U1.max=250;
   for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
    v.limits={I:{quantity:'current',unit:'A',max:100,profile:'three',source:'SYN',when:{},basis:'AC_RMS'}};
-   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
   }
-  p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
-  for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[pairKey(['L',({LA:'u',LB:'v',LC:'w'})[id]],['L','zero'])]=val
+  p.scenarios.T.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:id.endsWith('N')?0:120,basis:'AC_RMS'}]));
+  for(const [id,val] of [['LA',[118.5,0]],['LB',[-118.5,-118.5]],['LC',[0,118.5]]])p.scenarios.T.voltages[id].value=val
  });
  const jointM=mut(altM,m=>{
   for(const [type,z] of [['Cu2',r(1,5)],['Cu6',r(1,20)],['Cu10',r(1,20)],['CuUnknown',r(1,5)]]){
-   const definition=['conductorTypes',type];m.impedances[addressKey(definition)]={kind:'perM',value:v(z),when:{},source:'SYN'}
+   const definition=['conductorTypes',type];m.impedances[key(definition)]={definition,kind:'perM',value:v(z),when:{},source:'SYN'}
   }
  });
  const jointG=mut(protection,m=>{
   for(const z of Object.values(m.devices))z.conventionalTripA=14;
   for(const type of ['Cu2','Cu6','Cu10','CuUnknown']){
-   const definition=['conductorTypes',type];m.thermal[addressKey(definition)]={source:'SYN',k:100,maxDurationS:5,when:{}}
+   const definition=['conductorTypes',type];m.thermal[key(definition)]={definition,source:'SYN',k:100,maxDurationS:5,when:{}}
   }
  });
  const normal={model:{profile:'three',impedances:Object.fromEntries(Object.entries(jointM.impedances).map(([k,z])=>[k,{...z,value:[z.kind==='perM'?r(1,10):r(1,20),0]}]))},budgetsV:{A:2,B:2,C:2},tripFactor:r(29,20)};
@@ -316,9 +314,9 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  });
  test('S5C2B2B2-31 independent faults and normal observations survive replacement',()=>{
   const x=joint(jointP,jointM,jointG,normal,{large:jc('Relay','Cu6')});eq(x.alternatives.large.worlds[0].protection.cases.ABC.checks.breakingCapacity,'FAIL');
-  const n=mut(normal,n=>n.model.impedances[addressKey(['conductorTypes','Cu6'])].value=[r(1,20),0]);
+  const n=mut(normal,n=>n.model.impedances[key(['conductorTypes','Cu6'])].value=[r(1,20),0]);
   const y=joint(jointP,jointM,jointG,n,{large:jc('Slow','Cu6')});eq(y.alternatives.large.worlds[0].normalPaths.A.checks.agreement,'FAIL');eq(y.alternatives.large.conditionalVerdict,'FAIL');
-  eq(jointP.scenarios.T.voltages[pairKey(["L","u"],["L","zero"])],[118.5,0])
+  eq(jointP.scenarios.T.voltages.LA.value,[118.5,0])
  });
  test('S5C2B2B2-32 strict scope, known rating objective and deterministic selection',()=>{
   assert.throws(()=>joint(jointP,jointM,jointG,normal,{x:mut(jc('Relay','Cu4'),c=>delete c.wires.SA)}),/ALTERNATIVE_SCOPE/);
@@ -331,7 +329,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   if(mode==='AC1')p.profiles.ac={currentKind:'AC1',description:'Синтетический AC1',source:'synthetic',frequencyHz:50};
   const g=clone(gp),request={source:clone(q.source),receiving:clone(q.receiving),paths:{A:clone(q.outgoing),N:clone(q.returning)},group:g,fault:{source:'SYN',complete:true,openCircuitV:v(48,mode==='DC'?0:36),sourceOhm:v(r(1,10)),faultOhm:v(0)}};
   if(single){
-   const t=p.moduleTypes.Relay;delete t.behavior.contacts.K2;t.behavior.modes.closed.closedContacts={K:true};delete t.terminals.c;delete t.terminals.d;delete t.ports.left2;delete t.ports.right2;delete t.mountAccess['/c'];delete t.mountAccess['/d'];
+   const t=p.moduleTypes.Relay;delete t.behavior.contacts.K2;t.behavior.modes.closed.closedContacts=['K'];delete t.terminals.c;delete t.terminals.d;delete t.ports.left2;delete t.ports.right2;t.mountAccess=t.mountAccess.filter(a=>!['c','d'].includes(a[0]));
    delete p.conductors.LN;p.conductors.SN.ends=[['S','n'],['L','n']];p.conductors.SN.lengthM=2;g.poles.pop();request.paths.N=[['external','SN']]
   }
   for(const [type,section,limit] of [['Cu2',2.5,8],['Cu6',6,60],['CuUnknown',2.5,null]]){
@@ -341,22 +339,22 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   for(const c of Object.values(p.moduleTypes.Relay.behavior.contacts))for(const x of Object.values(c.limits)){x.profile=profile;x.basis=basis}
   for(const t of Object.values(p.moduleTypes))for(const v of Object.values(t.terminals)){
    v.limits={I:{quantity:'current',unit:'A',max:100,profile,source:'SYN',when:{},basis}};
-   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:{Cu:true}}
+   v.attachment={source:'SYN',maxEnds:1,sectionMm2:[2.5,6],materials:['Cu']}
   }
   p.moduleTypes.New=clone(p.moduleTypes.Relay);p.moduleTypes.Bad=clone(p.moduleTypes.Relay);p.moduleTypes.Bad.behavior.contacts.K.limits.L1.max=5;
   const sc=p.scenarios.D;sc.profile=profile;
   if(mode==='AC1'){
-   sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,[x/1000,0]]));delete sc.injectionsMa
+   sc.injectionsA=Object.fromEntries(Object.entries(sc.injectionsMa).map(([k,x])=>[k,{terminal:x.terminal,value:[x.value/1000,0]}]));delete sc.injectionsMa
   }
   const normalDrop=single?3.375:3.75;
-  sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([,ends,val])=>{const x=addressKey(ends[0])<addressKey(ends[1])?val:-val;return [pairKey(...ends),mode==='DC'?x:[x,0]]}));
-  sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>['/external/'+id,{kind:'exact',maxAbsV:48,basis}]));
+  sc.voltages=Object.fromEntries([['S',request.source,48],['L',request.receiving,48-normalDrop]].map(([k,ends,val])=>[k,mode==='DC'?{ends,valueV:val}:{ends,value:[val,0]}]));
+  sc.conductorVoltages=Object.fromEntries(Object.keys(p.conductors).map(id=>[id,{target:['external',id],kind:'exact',maxAbsV:48,basis}]));
   const imp={},norm={};
-  function add(definition,kind,z,nz){const k=addressKey(definition);imp[k]={kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
+  function add(definition,kind,z,nz){const k=key(definition);imp[k]={definition,kind,value:v(z),when:{},source:'SYN'};norm[k]={...imp[k],value:[nz,0]}}
   for(const type of Object.keys(p.conductorTypes))add(['conductorTypes',type],'perM',type==='Cu6'?r(1,20):r(1,10),r(1,8));
   for(const type of ['Relay','New','Bad'])for(const k of Object.keys(p.moduleTypes[type].behavior.contacts))add(['moduleTypes',type,'behavior','contacts',k],'lumped',type==='New'?r(3,20):r(1,20),r(1,16));
   const model={profile,impedances:imp},normal={model:{profile,impedances:norm},budgetsV:{A:4},tripFactor:r(29,20)};
-  const protection={profile,devices:Object.fromEntries(['Relay','New','Bad'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:{...clone(guarantee),bandA:i(10,500)}}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [addressKey(definition),{source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
+  const protection={profile,devices:Object.fromEntries(['Relay','New','Bad'].map(type=>[type,{source:'SYN',nominalA:10,conventionalTripA:14,cases:{AN:{...clone(guarantee),bandA:i(10,500)}}}])),thermal:Object.fromEntries(Object.keys(p.conductorTypes).map(type=>{const definition=['conductorTypes',type];return [key(definition),{definition,source:'SYN',k:100,maxDurationS:5,when:{}}]})),conditions:{AN:{requiredClearS:r(1,5),recoveryVoltageV:i(48,60)}}};
   const c=(type,wire)=>({type,wires:Object.fromEntries(Object.keys(p.conductors).map(id=>[id,wire]))});
   return {p,request,model,normal,protection,candidates:{small:c('Relay','Cu2'),medium:c('Relay','Cu4'),large:c('New','Cu6')},c}
  }
@@ -382,14 +380,14 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
  test('S5C2B2B2-36 two-terminal independent unknown, voltage and scope',()=>{
   const x=twoFixture('AC1'),z=mut(x.protection,g=>g.devices.Relay.cases.AN.maxVoltageV=55);
   eq(evaluateProtectionCases(x.p,'D',x.request,x.model,z).worlds[0].cases.AN.checks.voltage,'FAIL');
-  const missing=mut(x.model,m=>delete m.impedances[addressKey(['moduleTypes','New','behavior','contacts','K'])]);
+  const missing=mut(x.model,m=>delete m.impedances[key(['moduleTypes','New','behavior','contacts','K'])]);
   eq(twoRun({...x,model:missing},{one:x.c('New','Cu6')}).alternatives.one.conditionalVerdict,'UNKNOWN');
   const q=mut(x.request,q=>q.fault.complete=false);eq(evaluateProtectionCases(x.p,'D',q,x.model,x.protection).worlds[0].cases.AN.energyUpperA2s,null);
   assert.throws(()=>evaluateFaultCases(x.p,'D',mut(x.request,q=>q.group.sources.pop()),x.model),/FAULT_GROUP_SOURCES/);
   const y=twoRun(x,{unknown:x.c('Relay','CuUnknown'),medium:x.c('Relay','Cu4')});eq(y.conditionalSelection.selected,'medium');eq(y.conditionalSelection.minimality,'UNKNOWN')
  });
  const doc={kind:'document',reference:'Условный паспорт для испытания допуска, не реальное оборудование',revision:'R1',locator:'таблица 1',sha256:'1'.repeat(64)};
- const docX=twoFixture('DC'),wireDef=['conductorTypes','Cu4'],wireKey=addressKey(wireDef),devDef=['moduleTypes','Relay'];
+ const docX=twoFixture('DC'),wireDef=['conductorTypes','Cu4'],wireKey=key(wireDef),devDef=['moduleTypes','Relay'];
  docX.p.sources.DOC=doc;
  docX.model.impedances[wireKey].source='DOC';
  docX.normal.model.impedances[wireKey].source='DOC';
@@ -427,7 +425,7 @@ let n=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const th=mut(docX,x=>x.protection.thermal[wireKey].k=1);eq(docRun(th,admittedDoc).alternatives.medium.worlds[0].protection.cases.AN.targets[key(['external','S'])].sourceStatus,'UNVERIFIED')
  });
  test('S5C2B2B2-40 claims cannot transfer to another type or profile',()=>{
-  const x=mut(docX,x=>{x.protection.devices.New=clone(x.protection.devices.Relay);x.model.impedances[addressKey(['conductorTypes','Cu6'])].source='DOC'});
+  const x=mut(docX,x=>{x.protection.devices.New=clone(x.protection.devices.Relay);x.model.impedances[key(['conductorTypes','Cu6'])].source='DOC'});
   const a=new Map(admittedDoc);a.set(parameterClaimKey('device-guarantee',pf,['moduleTypes','New']),a.get(parameterClaimKey('device-guarantee',pf,devDef)));
   a.set(parameterClaimKey('impedance-range',pf,['conductorTypes','Cu6']),a.get(parameterClaimKey('impedance-range',pf,wireDef)));
   const w=docRun(x,a,{large:docX.c('New','Cu6')}).alternatives.large.worlds[0];eq(w.protection.sourceStatus,'UNVERIFIED');eq(w.protection.cases.AN.checks.calculation,'UNKNOWN');

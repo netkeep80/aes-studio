@@ -9,11 +9,10 @@ const reject=code=>{throw Error(code)};
 const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
 (async()=>{
  const {electricalProjection,slideElectricalSegment}=await import('./studio5-entry.mjs');
- // Native equality oracle only: ignore layout when comparing engineering fields.
- const engineeringFields=({layout,...fields})=>fields;
+ // Exact candidate split, not a permissive projection of arbitrary metadata.
  function admit(document){
   gate.admitProject(document);
-  return {engineering:engineeringFields(document),projection:gate.layoutState(document).projection}
+  return {engineering:gate.engineeringProject(document),projection:gate.layoutState(document).projection}
  }
  const p=fixture(),initial=electricalProjection(p),first=initial.modules[0];
  // S6-C4b: expected local coordinates are independent of the SVG and electrical layout.
@@ -36,7 +35,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  console.log('S6-C4b physical projection PASS');
  const nested=initial.modules.find(m=>m.address.length>=3);
  assert(nested);
- const positions=Object.fromEntries([[gate.addressKey(first.address),[first.x+80,first.y]],[gate.addressKey(nested.address),[nested.x+20,nested.y]]]);
+ const positions=Object.fromEntries([[JSON.stringify(first.address),[first.x+80,first.y]],[JSON.stringify(nested.address),[nested.x+20,nested.y]]]);
  const auto=electricalProjection(p,new Map(Object.entries(positions))),edge=auto.edges.find(e=>e.id==='E1');
  assert(edge&&edge.points.length===4);
  const manual=slideElectricalSegment(auto,'E1',0,18);
@@ -44,36 +43,24 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const candidate={...clone(p),layout};
  const baseline=JSON.stringify(candidate),admitted=admit(candidate);
  const state=gate.layoutState(candidate);
- // A read counter is a native witness only; layout must traverse cards once.
- let nodeReads=0;
- const measured=new Proxy(candidate,{get(target,key,receiver){if(key==='nodes')nodeReads++;return Reflect.get(target,key,receiver)}});
- eq(gate.layoutState(measured),state);assert.equal(nodeReads,1);
  eq(gate.layoutValue(state.positions,state.manualPaths,state.colors),layout);
- const compactPositions=gate.arrangeElectrical(initial.modules,224),compactValue=gate.layoutValue(compactPositions,new Map(),new Map(),null,224),compactDoc={...clone(p),layout:compactValue};
- const compactState=gate.layoutState(compactDoc);eq(compactState.cardWidth,224);eq(gate.layoutValue(compactState.positions,compactState.manualPaths,compactState.colors,null,compactState.cardWidth),compactValue);
- assert.notEqual(gate.layoutSignature(compactValue),gate.layoutSignature({...compactValue,cardWidth:225}));
- for(const width of [null,179,641,224.5,428])assert.throws(()=>gate.layoutState({...compactDoc,layout:{...compactValue,cardWidth:width}}),/LAYOUT_CARD_WIDTH/);
- gate.admitProject(compactDoc);eq(gate.layoutState(candidate),state);
  assert.equal(gate.connectionColor('E1',state.colors),'#123abc');
  eq(admitted.engineering,p);
  eq(admitted.projection.edges.find(e=>e.id==='E1').points,manual);
  assert.equal(JSON.stringify(candidate),baseline);
  eq(admit(p).projection,initial);
- // Engineering admission no longer splits off layout. The Studio gate owns layout validation.
- eq(validateProject(candidate),true);
- assert.throws(()=>validateProject({...candidate,unknownAuthority:{}}),/SHAPE/);
- assert.throws(()=>gate.admitProject({...candidate,layout:null}));
+ assert.throws(()=>validateProject(candidate));
  eq(gate.parseProject(gate.encodeProject('P1',candidate)),{id:'P1',project:candidate});
- console.log('S6C3D-B01 sparse positions, nested identity, exact reconstruction, real gate and direct engineering admission PASS');
+ console.log('S6C3D-B01 sparse positions, nested identity, exact reconstruction, real gate and strict engineering boundary PASS');
  const bad=mutate=>{const x=clone(candidate);mutate(x);assert.throws(()=>admit(x))};
  bad(x=>{x.layout=null});
  bad(x=>{x.layout={positions:{},routes:{}}});
  bad(x=>{x.layout.settings={}});
- bad(x=>{x.layout.positions['/Missing']=[20,20]});
+ bad(x=>{x.layout.positions['["Missing"]']=[20,20]});
  bad(x=>{x.layout.positions['[ "A" ]']=[20,20]});
- bad(x=>{x.layout.positions[gate.addressKey(first.address)]=[12,12,12]});
- bad(x=>{x.layout.positions[gate.addressKey(first.address)]=[12.5,12]});
- bad(x=>{x.layout.positions[gate.addressKey(first.address)]=[initial.modules[1].x,initial.modules[1].y]});
+ bad(x=>{x.layout.positions[JSON.stringify(first.address)]=[12,12,12]});
+ bad(x=>{x.layout.positions[JSON.stringify(first.address)]=[12.5,12]});
+ bad(x=>{x.layout.positions[JSON.stringify(first.address)]=[initial.modules[1].x,initial.modules[1].y]});
  bad(x=>{x.layout.routes.Missing=[]});
  bad(x=>{x.layout.routes.E1=[[1,2,3]]});
  bad(x=>{x.layout.routes.E1=Array.from({length:255},()=>[20,20])});
@@ -82,7 +69,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  bad(x=>{x.layout.routes.E1=[[manual[0][0]-10,manual[0][1]]]});
  bad(x=>{x.layout.routes.E1=[[manual[0][0]+11,manual[0][1]+17]]});
  bad(x=>{delete x.connections.E1});
- bad(x=>{x.layout.positions[gate.addressKey(edge.ends[0].slice(0,-1))]=[12,initial.height+50]});
+ bad(x=>{x.layout.positions[JSON.stringify(edge.ends[0].slice(0,-1))]=[12,initial.height+50]});
  bad(x=>{x.unknownAuthority={}});
  console.log('S6C3D-B02 eighteen malformed, foreign, collision, stale and unknown-property refusals PASS');
  const choices=new Map([['["A","K"]',['closed']],['["B","K"]',['closed']]]);
@@ -91,7 +78,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
   return {report,out}
  }
  const report=census(p);assert.equal(report.report.verdict,'FAIL');assert(report.out.length>0);
- eq(census(candidate),report);
+ eq(census(admitted.engineering),report);
  // An engineering change must not be discarded by the presentation split.
  const changed=clone(candidate);changed.name='Изменённый проект';
  eq(admit(changed).engineering,{...p,name:changed.name});
@@ -129,7 +116,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const actual=db.readState(dst,target);
  eq(actual,{...destination,projects:{...destination.projects,'P/2~x':candidate}});
  eq(admit(actual.projects['P/2~x']).projection,admitted.projection);
- eq(census(actual.projects['P/2~x']),report);
+ eq(census(admit(actual.projects['P/2~x']).engineering),report);
  await gate.copyProject(destApi,await gate.readView(destApi),'P/2~x','Copy');
  eq(db.readState(dst,target,'/projects/Copy'),candidate);
  await gate.saveLayout(destApi,await gate.readView(destApi),'Copy',null);
@@ -142,7 +129,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  const preserved=db.adoptStore(db.snapshot(store));eq((await db.openDatabase(preserved,savedHead)).status,'complete');eq(db.readState(preserved,savedHead),expected);
  // Isolated apparatus with a saved position must not disappear implicitly.
  const isolated=gate.emptyProject('Isolated');isolated.moduleTypes.Pin=clone(p.moduleTypes.Pin);isolated.sources=clone(p.sources);isolated.nodes.K={type:'Pin'};
- isolated.layout={positions:{'/K':[90,12]},routes:{}};
+ isolated.layout={positions:{'["K"]':[90,12]},routes:{}};
  await gate.admitProject(isolated);
  await gate.replaceProject(api,await gate.readView(api),'P1',isolated);
  const beforeDelete=db.snapshot(store),beforeCalls=calls;
@@ -160,7 +147,7 @@ const point=(p,predicate)=>Array.isArray(p)&&p.length===2&&p.every(predicate);
  assert(new Set(Array.from({length:100},(_,i)=>gate.connectionColor('Edge'+i))).size>1);
  assert.equal(gate.connectionColor('E1',new Map([['E1','#123abc']])),'#123abc');
  const colored={...p,layout:colorOnly};gate.admitProject(colored);
- eq(engineeringFields(colored),p);eq(census(colored),report);
+ eq(gate.engineeringProject(colored),p);eq(census(gate.engineeringProject(colored)),report);
  eq(gate.layoutState(colored).projection,initial);
  for(const colors of [null,[],{}, {Missing:'#123abc'}, {E1:'#ABCDEF'}, {E1:'#123'}, {E1:'red'}, {E1:'url(#x)'},{E1:42},{E1:'#123abc\n'}]){
   assert.throws(()=>gate.admitProject({...p,layout:{positions:{},routes:{},colors}}))

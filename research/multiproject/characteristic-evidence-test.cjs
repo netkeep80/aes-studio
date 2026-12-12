@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
-const {assess,magnitudeEvidence,claimDigest,parameterClaimDigest,parameterClaimKey,parameterSourceStatus,prepareReceipts}=require('./characteristic-evidence.cjs'),{clone}=require('./hybrid-witness.cjs');
+const {assess,magnitudeEvidence,claimDigest}=require('./characteristic-evidence.cjs'),{clone}=require('./hybrid-witness.cjs');
 const {rational,cmp,serial}=require('./hybrid-arithmetic.cjs'),{analyze}=require('./electrical-witness.cjs'),F=require('./s4-final-project.json');
 const key=JSON.stringify,r=(n,d=1)=>({n:String(n),d:String(d)}),eq=(a,b)=>assert.deepEqual(a,b),bad=(f,re)=>assert.throws(f,re);
 const P=['moduleTypes','T','fixed','K'];
@@ -72,26 +72,6 @@ let n=0,cases=0;function test(id,f){f();n++;console.log(id+' PASS')}
   const fake=mut(q,p=>p.sources.DOC.verified=true);bad(()=>check(fake,v),/SHAPE/);
   const missing=mut(p,p=>p.moduleTypes.T.fixed.K.limits.x.source=null);assert.equal(check(missing,v).verdict,'UNKNOWN')
  });
- const receiptProject=mut(p,p=>p.moduleTypes.T.fixed.K.limits.x.source='DOC'),receiptRow=receiptProject.moduleTypes.T.fixed.K.limits.x;
- const receiptClaim={address:P,id:'x',source:receiptProject.sources.DOC,profile:receiptProject.profiles.ac,definition:receiptProject.moduleTypes.T,row:receiptRow};
- const claims=Object.fromEntries([[claimDigest(receiptProject,P,'x'),receiptClaim]]);
- const parameterRow={source:'DOC',kind:'lumped',value:[1,0],when:{}};
- for(const k of ['impedance-point','impedance-range','device-guarantee','thermal']){
-  const claim={id:parameterClaimKey(k,'ac',P),address:P,profile:receiptProject.profiles.ac,definition:receiptProject.moduleTypes.T,source:receiptProject.sources.DOC,row:parameterRow};
-  claims[parameterClaimDigest(receiptProject,k,'ac',P,parameterRow)]=claim
- }
- const prepared=await prepareReceipts(JSON.stringify(claims));
- assert.equal(prepared.count,5);
- assert.equal(check(receiptProject,ev('AC1',12,0),{},'ac',prepared.admittedRows).rows.x.sourceStatus,'ADMITTED');
- assert.equal(check(mut(receiptProject,p=>p.moduleTypes.T.fixed.K.limits.x.max=20),ev('AC1',12,0),{},'ac',prepared.admittedRows).rows.x.sourceStatus,'UNVERIFIED');
- for(const k of ['impedance-point','impedance-range','device-guarantee','thermal']){
-  assert.equal(parameterSourceStatus(receiptProject,k,'ac',P,parameterRow,prepared.admittedRows),'ADMITTED');
-  assert.equal(parameterSourceStatus(receiptProject,k,'ac',P,{...parameterRow,value:[2,0]},prepared.admittedRows),'UNVERIFIED')
- }
- await assert.rejects(prepareReceipts(JSON.stringify({['0'.repeat(64)]:receiptClaim})),/SOURCE_ADMISSION_DIGEST/);
- await assert.rejects(prepareReceipts('{"x":1,"x":2}'));
- assert.equal(check(receiptProject,ev('AC1',12,0)).rows.x.sourceStatus,'UNVERIFIED');
- console.log('S5C1A external receipts: exact SHA-256, five domains, refusal, detached scope PASS');
  test('S5C1A-06 independent failure and strict malformed inputs',()=>{
   const q=mut(p,p=>p.moduleTypes.T.fixed.K.limits.unknown=row(null));
   assert.equal(check(q,ev('AC1',11,0)).verdict,'FAIL');

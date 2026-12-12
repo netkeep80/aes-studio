@@ -1,10 +1,14 @@
 'use strict';
 // Finite conditional alternatives. No mutation, no device placement or fault solver.
-
+const db=require(require('node:path').resolve(process.argv[2],'src/core-node.cjs'));
 const {dict,get,shape,own,fail,clone}=require('./hybrid-witness.cjs');
 const {rational,cmp,zero,serial}=require('./hybrid-arithmetic.cjs');
+const {evaluatePath}=require('./physical-sizing-witness.cjs');
+const {coordinate,choose}=require('./sizing-witness.cjs');
+const {limitConjunction}=require('./characteristics-witness.cjs');
 const key=JSON.stringify,sorted=o=>Object.keys(o).sort();
 function positive(x){const v=rational(x);if(v===null||cmp(v,zero)<=0n)fail('ALTERNATIVE_POSITIVE');return v}
+function scope(c){shape(c,['wires','cables','device']);dict(c.wires);dict(c.cables);return [sorted(c.wires),sorted(c.cables)]}
 function replace(p,c){
  const q=clone(p),subjects=[],sections=[],touched=new Set();
  const add=(a,type,ends)=>{
@@ -12,7 +16,7 @@ function replace(p,c){
   for(const end of ends||[])if(end!==null)touched.add(key(end))
  };
  for(const [id,type] of dict(c.wires)){
-  const w=get(q.conductors,id);
+  const w=get(q.conductors,id);if(own(w,'core')||!own(w,'type'))fail('ALTERNATIVE_WIRE');
   get(p.conductorTypes,w.type);w.type=type;add(['external',id],type,w.ends)
  }
  for(const [id,type] of dict(c.cables)){
@@ -20,7 +24,7 @@ function replace(p,c){
   if(key(sorted(old.cores))!==key(sorted(next.cores)))fail('ALTERNATIVE_CORE_SET');
   cable.type=type;
   for(const core of sorted(next.cores)){
-   const relation=own(cable.assignments,core)?cable.assignments[core]:null;
+   const relation=Object.values(q.conductors).find(w=>own(w,'core')&&key(w.core)===key([id,core]));
    get(p.conductorTypes,get(old.cores,core).type);
    add(['core',id,core],get(next.cores,core).type,relation?.ends??null);
    subjects.push(['cableCore',id,core])
@@ -30,13 +34,6 @@ function replace(p,c){
  if(sections.some(x=>cmp(x,sections[0])!==0n))fail('ALTERNATIVE_MIXED_SECTION');
  return {project:q,subjects,section:serial(sections[0]),touched:[...touched].sort()}
 }
-module.exports={replace};
-// NATIVE_RESEARCH_ONLY
-const db=require('./subject-runtime.cjs');
-const {evaluatePath}=require('./physical-sizing-witness.cjs');
-const {coordinate,choose}=require('./sizing-witness.cjs');
-const {limitConjunction}=require('./characteristics-witness.cjs');
-function scope(c){shape(c,['wires','cables','device']);dict(c.wires);dict(c.cables);return [sorted(c.wires),sorted(c.cables)]}
 function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices=new Map(),admittedRows=new Map()){
  db.assertJson(p);db.assertJson(candidates);db.assertJson(conditions);
  shape(conditions,['tripFactor','faultMax']);
@@ -81,4 +78,4 @@ function evaluateAlternatives(p,scenario,req,model,candidates,conditions,choices
  return {profile,targets,alternatives:Object.fromEntries(reports),conditionalSelection:selection,selected:null,
   verdict:reports.every(([,x])=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,completeProtectionAssessment:false,completeElectricalAssessment:false,scope:'conditional-uniform-external-replacements'}
 }
-Object.assign(module.exports,{evaluateAlternatives});
+module.exports={evaluateAlternatives,replace};

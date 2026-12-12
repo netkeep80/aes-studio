@@ -4,7 +4,7 @@ const gate=require('./studio5-gate.cjs'),{fixture}=require('./studio5-fixture.cj
 const eq=assert.deepEqual,clone=x=>db.parseJson(JSON.stringify(x));
 (async()=>{
  const p=fixture();
- p.nodes.O={type:'Pin'};p.physical.placements['/O']={place:'DB',originUm:[240000,140000,10000]};
+ p.nodes.O={type:'Pin'};p.physical.placements.O={node:['O'],place:'DB',originUm:[240000,140000,10000]};
  const original=clone(p),ends=[[200,150,20],[300,150,20]];
  const b0=gate.physicalBoards(p).find(b=>b.id==='DB');assert(b0.cableChoices.some(x=>x.id==='C1'));assert(!b0.cableChoices.some(x=>x.id==='C0'||x.id==='WP1'));
  assert.throws(()=>gate.cableRouteCandidate(p,'DB','C0',ends),/ROUTE_OTHER_FRAME/);

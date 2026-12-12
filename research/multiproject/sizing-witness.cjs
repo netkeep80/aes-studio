@@ -88,7 +88,6 @@ function coordinate(p,address,profileId,env,load,device,k,admittedRows=new Map()
 // Finite alternatives already evaluated by the same conditional contract.
 // Lexicographic objective: cross-section, nominal, stable key; unknown cheaper
 // alternatives prevent proof of optimality. No automatic application to project.
-module.exports={voltageDrop,coordinate,coordinateLoad,magnitudeDifference,checkMagnitude};
 function choose(candidates){
  const xs=dict(candidates).map(([id,c])=>{
   shape(c,['sectionMm2','nominalA','verdict']);
@@ -103,4 +102,4 @@ function choose(candidates){
   minimality:first<0?'UNKNOWN':xs.slice(0,first).every(x=>x.verdict==='FAIL')?'PASS':'UNKNOWN',
   verdict:first>=0?'PASS':xs.length&&xs.every(x=>x.verdict==='FAIL')?'FAIL':'UNKNOWN',applied:false,scope:'declared-candidate-set'}
 }
-Object.assign(module.exports,{choose});
+module.exports={voltageDrop,coordinate,coordinateLoad,choose,magnitudeDifference,checkMagnitude};
