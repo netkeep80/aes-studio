@@ -248,8 +248,8 @@ function filename(){return(model.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_')
 async function exportHtml(){
   const current=clone(model),name=filename();
   assert(crypto.subtle,'Для экспорта HTML откройте редактор по HTTPS или локально. Модель доступна в JSON.');
-  const db=AESDB.newStore(),tx=await AESDB.createDatabase(db,'AES',{entry:current});
-  AESDB.commit(db,tx.store);
+  const db=AESDB.newStore(),tx=await AESDB.genesis(db,{entry:current},{publish:true});
+  AESDB.commit(db,tx.stage);
   const doc=new DOMParser().parseFromString(pristine,'text/html');
   doc.querySelector('#db-store').textContent=JSON.stringify(AESDB.snapshot(db));
   download('<!doctype html>\n'+doc.documentElement.outerHTML,'text/html;charset=utf-8',name+'.html');
@@ -288,7 +288,7 @@ const actions={
   files:fileMenu,save:saveMenu,projectTitle:()=>projectName(),newProject:()=>projectName(true),
   demo:()=>confirmAction('Открыть пример?','Синтетический учебный стенд заменит рабочую копию. Изменение можно отменить.','Открыть пример',()=>{change(()=>{},makeDemo());boardId='main';nav('board');}),
   import:()=>{$('#importfile').click();},downloadHTML:exportHtml,downloadJSON:()=>{download(JSON.stringify(model,null,2)+'\n','application/json',filename()+'.json');closeDialog();message('JSON подготовлен.');},
-  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/2. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Схемы показывают функциональные связи и физические провода. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>В браузере на сайте рабочая копия сохраняется локально. При открытии автономного HTML изменения остаются в памяти до сохранения новой копии. Экспортируемый HTML этой сборки содержит один снимок HTML_DBMS/4.</p><p><b>Целевая архитектура:</b> единый инженерный документ и многопроектное хранение с историей на HTML_DBMS/5. Новая предметная модель и расчётные алгоритмы исследуются отдельно и пока не подключены к этому редактору. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
+  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/2. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Схемы показывают функциональные связи и физические провода. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>В браузере на сайте рабочая копия сохраняется локально. При открытии автономного HTML изменения остаются в памяти до сохранения новой копии. Экспортируемый HTML этой сборки содержит один снимок HTML_DBMS/5.</p><p><b>Целевая архитектура:</b> единый инженерный документ и многопроектное хранение с историей на HTML_DBMS/5. Новая предметная модель и расчётные алгоритмы исследуются отдельно и пока не подключены к этому редактору. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
 };
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el)return;
@@ -366,8 +366,10 @@ async function start(){
   $('.brand').setAttribute('aria-label','Версия студии '+studioVersion+' · выбрать проект');
   const embedded=JSON.parse($('#db-store').textContent);
   if(Object.hasOwn(embedded,'format')){
-    portable=true;const internal=AESDB.adoptStore(embedded);const dbHead=embedded.publicHeads?.AES;
-    const {chain}=await AESDB.openDatabase(internal,dbHead);model=checkModel(chain.state.entry);persistState='Снимок HTML';
+    portable=true;const internal=AESDB.adoptStore(embedded);const dbHead=embedded.head;
+    const report=await AESDB.openDatabase(internal,dbHead);
+    assert(report.status==='complete','Не удалось проверить снимок HTML_DBMS/5.');
+    model=checkModel(AESDB.readState(internal,dbHead,'/entry'));persistState='Снимок HTML';
   }else{
     openWorkspace();
   }
