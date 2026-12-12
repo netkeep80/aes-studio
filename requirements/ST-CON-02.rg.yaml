@@ -58,3 +58,7 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-gate-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/POST-R5-ROADMAP.md"
