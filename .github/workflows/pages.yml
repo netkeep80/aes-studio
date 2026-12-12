@@ -49,6 +49,8 @@ jobs:
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          git worktree add --detach "$RUNNER_TEMP/r4-baseline" f6762495a5dd59c7f71a7929f186bd2d201324cc
+          node designer/r4-baseline.cjs "$RUNNER_TEMP/r4-baseline"
           node designer/physical.test.cjs
           node designer/studio5-test.cjs platform
           node designer/studio5-gate-test.cjs platform

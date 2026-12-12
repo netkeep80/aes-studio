@@ -1,0 +1,32 @@
+format: repo-guard/requirement-v1
+id: ST-R4-01
+normative: "### ST-R4-01 — Изолированная KVM-форма принятого редактора\n\nВ R4 публичный редактор должен иметь единственную новую предметную форму: все прежние идентифицируемые коллекции в JSON-объектах, ключи сохраняют прежнюю идентичность, собственные ID внутри значений исключены. Наблюдаемый порядок прежних массивов сохраняется отдельными последовательностями ссылок, независимыми от порядка свойств словаря; упорядоченные геометрические точки и расчётные последовательности не преобразуются в словари. Составной адрес стиля трассы задаётся парой ключей. Сохраняются GUI, поведение, расчёты, платформа 5.1.0, RepoGuard 6.3.0, отказ при некорректном вводе и исходные данные. Никаких runtime legacy, дублирующих предметных проекций или нового алгоритма. Критерий R4-A: тестовый эталон на реальной модели принятой 2.2.63 восстанавливает содержание, включая порядок, специальные ключи и расчёты; отрицательные примеры отвергаются. Критерий R4 FINAL: новая нативная модель проходит проверки схемы, семантической эквивалентности, полный прежний CI, точное визуальное сравнение и автономное сохранение/открытие; перестановка свойств не меняет результат. R4-A не является свидетельством реализации R4."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-01
+  - predicates: [depends_on]
+    target:
+      kind: requirement
+      id: ST-R2-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/R4-KVM.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/R2-R5-RECOVERY.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/r4-baseline.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
