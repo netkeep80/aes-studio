@@ -6,14 +6,16 @@ function planInk(i){
   const channel=n=>{const k=(n+hue*12)%12;return Math.round((.4-.23*Math.max(-1,Math.min(k-3,9-k,1)))*255).toString(16).padStart(2,'0');};
   return '#'+channel(0)+channel(8)+channel(4);
 }
-function diagramSettings(view,key,m=model){return m.diagramRoutes?.find(r=>r.view===view&&r.key===key);}
+function diagramSettings(view,key,m=model){return m.diagramRoutes&&byId(byId(m.diagramRoutes,view)||{},key);}
 function setDiagramStyle(m,view,key,patch){
-  m.diagramRoutes??=[];
-  const list=m.diagramRoutes;let record=diagramSettings(view,key,m);
-  if(!record){record={view,key};list.push(record);}
+  m.diagramRoutes??={};
+  const routes=m.diagramRoutes[view]??={};
+  let record=byId(routes,key);
+  if(!record){record={};Object.defineProperty(routes,key,{value:record,enumerable:true,writable:true,configurable:true});}
   for(const [name,value] of Object.entries(patch)){if(value==null)delete record[name];else record[name]=value;}
-  if(!record.color&&!record.points)list.splice(list.indexOf(record),1);
-  if(!list.length)delete m.diagramRoutes;
+  if(!record.color&&!record.points)delete routes[key];
+  if(!Object.keys(routes).length)delete m.diagramRoutes[view];
+  if(!Object.keys(m.diagramRoutes).length)delete m.diagramRoutes;
 }
 function placeDiagramCards(cards){
   // Current and imported drawings may contain overlapping positions. Give each
@@ -56,22 +58,22 @@ function planScene(data,preview){
   return {view:overviewMode,boxes,edges,preview:p=>planScene(data,p)};
 }
 function freeScene(nodes,links,preview){
-  const grid=new Map(model.nodes.map((n,i)=>[n.id,i])),cols=Math.max(2,Math.min(6,Math.ceil(Math.sqrt(model.nodes.length))));
-  const all=model.nodes.map(n=>{
-    const i=grid.get(n.id),w=Math.max(148,Math.min(220,Object.keys(nodePorts(n)).length*16));
-    return {id:n.id,n,w,h:54,x:n.freeXY?.x??44+i%cols*218,y:n.freeXY?.y??52+Math.floor(i/cols)*122,saved:!!n.freeXY};
+  const cols=Math.max(2,Math.min(6,Math.ceil(Math.sqrt(model.order.nodes.length))));
+  const all=entries(model,'nodes').map(([nid,n],i)=>{
+    const w=Math.max(148,Math.min(220,Object.keys(nodePorts(n)).length*16));
+    return {id:nid,n,w,h:54,x:n.freeXY?.x??44+i%cols*218,y:n.freeXY?.y??52+Math.floor(i/cols)*122,saved:!!n.freeXY};
   });
   if(preview)Object.assign(all.find(b=>b.id===preview.id),preview,{saved:true});
   placeDiagramCards(all);
-  const visible=new Set(nodes.map(n=>n.id)),boxes=all.filter(b=>visible.has(b.id)).map(b=>({...b,...nodeBox(b.n,b.x,b.y,b.w,b.h)}));
+  const visible=new Set(nodes.map(([nid])=>nid)),boxes=all.filter(b=>visible.has(b.id)).map(b=>({...b,...nodeBox(b.id,b.n,b.x,b.y,b.w,b.h)}));
   const byBox=new Map(boxes.map(b=>[b.id,b])),edges=[];
-  for(const l of links){
+  for(const [lid,l] of links){
     const a=byBox.get(l.from.node),b=byBox.get(l.to.node);if(!a||!b)continue;
     const lead=(box,end)=>{const pin=box.pins.get(end.port);return {x:pin.x,y:pin.y,dx:0,dy:pin.side};};
-    const conductors=l.wires.length?l.wires:[null];
-    for(const [index,wire] of conductors.entries()){
-      const key=(wire?'w:':'l:')+(wire?.id||l.id);
-      edges.push({key,a,b,l,wire,spread:(index-(conductors.length-1)/2)*Math.min(8,64/conductors.length),start:lead(a,l.from),end:lead(b,l.to),color:wire?coreColors[wire.color][1]:'#82928a',
+    const conductors=l.wireOrder.length?wireEntries(l):[[null,null]];
+    for(const [index,[wid,wire]] of conductors.entries()){
+      const key=(wire?'w:':'l:')+(wid||lid);
+      edges.push({key,a,b,l,linkKey:lid,wire,wireKey:wid,spread:(index-(conductors.length-1)/2)*Math.min(8,64/conductors.length),start:lead(a,l.from),end:lead(b,l.to),color:wire?coreColors[wire.color][1]:'#82928a',
         title:(wire?wire.name:'Функциональная связь')+' · '+a.n.tag+' → '+b.n.tag});
     }
   }
@@ -114,11 +116,11 @@ function planCard(g){
   return '<g data-mapid="'+esc(g.id)+'" class="mapcard" tabindex="0" role="button" aria-label="'+esc(g.title)+'"><title>'+esc(g.title)+'</title><rect x="'+g.x+'" y="'+g.y+'" width="'+g.w+'" height="'+g.h+'" rx="8" fill="'+(overviewSelection===g.id?'#fff0db':'#fff')+'" stroke="#879d91"/>'+svgText(g.x+12,g.y+17,g.type.toUpperCase(),'slotlabel')+svgText(g.x+12,g.y+36,clipped(g.title,Math.floor((g.w-24)/7.4)),'drawtag')+svgText(g.x+12,g.y+51,amount(g.count,'устройство','устройства','устройств'),'slotlabel')+'</g>';
 }
 function diagramSvg(scene){
-  const plan=scene.view!=='free',labels=[],settings=new Map((model.diagramRoutes||[]).filter(r=>r.view===scene.view).map(r=>[r.key,r]));
+  const plan=scene.view!=='free',labels=[],settings=model.diagramRoutes?.[scene.view]||{};
   let width=760,height=plan?400:320;
   for(const b of scene.boxes){width=Math.max(width,b.x+b.w+65);height=Math.max(height,b.y+b.h+65);}
   scene.edges.forEach((edge,i)=>{
-    const record=settings.get(edge.key);
+    const record=byId(settings,edge.key);
     edge.path=orthogonalRoute(edge.start,edge.end,scene.boxes,record?.points,i,edge.spread||0);
     edge.ink=record?.color||edge.color;
     for(const p of edge.path){width=Math.max(width,p.x+35);height=Math.max(height,p.y+35);}
@@ -149,7 +151,7 @@ Object.assign(actions,{
 });
 function selectDiagramEdge(key){
   const edge=diagramScene?.edges.find(e=>e.key===key);if(!edge)return;
-  if(diagramScene.view==='free'){freeEdge=key;selectedWire=edge.wire?.id||'';}
+  if(diagramScene.view==='free'){freeEdge=key;selectedWire=edge.wireKey||'';}
   else{chosenBundle=key;overviewSelection='';}
   render();
 }
@@ -159,7 +161,7 @@ function endDiagramDrag(commit){
   if(g.svg.hasPointerCapture(g.pointer))g.svg.releasePointerCapture(g.pointer);
   if(!commit){render();return;}
   if(g.edge){
-    if(g.scene.view==='free'){freeEdge=g.edge.key;selectedWire=g.edge.wire?.id||'';}
+    if(g.scene.view==='free'){freeEdge=g.edge.key;selectedWire=g.edge.wireKey||'';}
     else{chosenBundle=g.edge.key;overviewSelection='';}
     if(g.points)change(m=>setDiagramStyle(m,g.scene.view,g.edge.key,{points:g.points}));
     else render();
@@ -168,7 +170,7 @@ function endDiagramDrag(commit){
     if(free){freeEdge='';selectedWire='';selected=g.card.id;}
     else{chosenBundle='';overviewSelection=g.card.id;}
     if(g.position)change(m=>{
-      const owner=free?byId(m.nodes,g.card.id):[...m.areas,...m.boards,...m.nodes].find(o=>o.id===g.card.record.id);
+      const owner=free?byId(m.nodes,g.card.id):byId(m.areas,g.card.id)||byId(m.boards,g.card.id)||byId(m.nodes,g.card.id);
       owner[free?'freeXY':'xy']=g.position;
     });else render();
   }

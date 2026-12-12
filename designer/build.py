@@ -23,7 +23,7 @@ if sys.argv[1:] == ["--version"]:
 output = Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / "dist" / "index.html"
 source = (root / "vendor/html_dbms-core.js").read_text(encoding="utf-8")
 core, count = re.subn(r"\nexport \{[^{}]+\};\s*\Z", """
-return {VERSION, newStore, genesis, commit, snapshot, adoptStore, openDatabase, readState};
+return {VERSION, newStore, genesis, commit, snapshot, adoptStore, openDatabase, readState, parseJson};
 """, source)
 if count != 1:
     raise ValueError("Unexpected HTML_DBMS core exports")

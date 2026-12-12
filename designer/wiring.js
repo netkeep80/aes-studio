@@ -6,30 +6,30 @@ function svgText(x,y,value,cls='',more=''){return '<text x="'+x+'" y="'+y+'" cla
 function clipped(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
 function svgPoint(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 function linePath(points){return points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');}
-function nodeBox(n,x,y,w,h){
+function nodeBox(nid,n,x,y,w,h){
   const ps=Object.entries(nodePorts(n)),pins=new Map();
   for(const side of [-1,1]){
     const row=ps.filter(([,p])=>(p.dir==='in'?-1:1)===side);
-    row.forEach(([k,p],i)=>pins.set(k,{x:x+w*(i+1)/(row.length+1),y:side<0?y:y+h,side,node:n.id,port:k,p}));
+    row.forEach(([k,p],i)=>pins.set(k,{x:x+w*(i+1)/(row.length+1),y:side<0?y:y+h,side,node:nid,port:k,p}));
   }
-  return {n,x,y,w,h,pins};
+  return {id:nid,n,x,y,w,h,pins};
 }
 function drawBox(box,isBoard){
-  const {n,x,y,w,h}=box,k=kinds[n.kind],limit=Math.max(3,Math.floor((w-9)/6));
-  let out='<g class="wirednode" data-node="'+esc(n.id)+'" tabindex="0" role="button" aria-label="'+esc(n.tag+' · '+n.name)+'"><title>'+esc(n.tag+' · '+n.name)+'</title>';
+  const {id:nid,n,x,y,w,h}=box,k=kinds[n.kind],limit=Math.max(3,Math.floor((w-9)/6));
+  let out='<g class="wirednode" data-node="'+esc(nid)+'" tabindex="0" role="button" aria-label="'+esc(n.tag+' · '+n.name)+'"><title>'+esc(n.tag+' · '+n.name)+'</title>';
   if(isBoard){
-    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===n.id?' selected':'')+'" data-kind="'+esc(n.kind)+'">'+deviceFace(n)+'</div></foreignObject>';
+    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===nid?' selected':'')+'" data-kind="'+esc(n.kind)+'">'+deviceFace(n)+'</div></foreignObject>';
   }else{
-    out+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(selected===n.id?'#fff4df':'#fcfdf9')+'" stroke="'+(selected===n.id?'#b36b18':'#91a39a')+'"/>'+
+    out+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(selected===nid?'#fff4df':'#fcfdf9')+'" stroke="'+(selected===nid?'#b36b18':'#91a39a')+'"/>'+
       '<path d="M'+(x+3)+' '+(y+9)+'h'+(w-6)+'" stroke="var(--'+k[3]+')" stroke-width="3"/>'+svgText(x+5,y+25,clipped(n.tag,limit),'drawtag')+svgText(x+5,y+40,clipped(n.name,limit),'drawlabel');
   }
   out+='</g>';
   return out;
 }
-function drawPins({n,pins}){
+function drawPins({id:nid,n,pins}){
   let out='';
   for(const [key,pin] of pins){
-    const data='data-pin="'+esc(n.id+':'+key)+'"',title=n.tag+' · '+pin.p.label+' ('+pin.p.medium+')';
+    const data='data-pin="'+esc(nid+':'+key)+'"',title=n.tag+' · '+pin.p.label+' ('+pin.p.medium+')';
     out+='<g '+data+' class="wirepin" tabindex="0" role="button" aria-label="'+esc(title)+'"><title>'+esc(title+' · протяните или выберите два порта')+'</title>'+
       '<circle cx="'+pin.x+'" cy="'+pin.y+'" r="9" fill="transparent"/><circle cx="'+pin.x+'" cy="'+pin.y+'" r="4.2" fill="#fff" stroke="'+circuitInk[pin.p.medium]+'" stroke-width="2"/></g>';
   }
@@ -43,31 +43,30 @@ function cabinetBackdrop(w,h){
 }
 function drawGeometry(ns,ls,b){
   const boxes=new Map(),rows=[],pad=55,pitch=49,first=61,rowGap=150,edgeItems=[];
-  const ix=new Map(model.nodes.map(n=>[n.id,n]));
-  let width,height;
+    let width,height;
   if(b){
-    for(const n of ns)boxes.set(n.id,nodeBox(n,pad+(n.place.slot-1)*pitch+2,first+(n.place.row-1)*rowGap,n.width*pitch-4,65));
+    for(const [nid,n] of ns)boxes.set(nid,nodeBox(nid,n,pad+(n.place.slot-1)*pitch+2,first+(n.place.row-1)*rowGap,n.width*pitch-4,65));
     width=pad*2+b.slots*pitch;height=first+b.rows*rowGap+30;
   }else{
-    const groups=new Map();for(const n of ns){const g=placeGroup(model,n);if(!groups.has(g.id))groups.set(g.id,{g,ns:[]});groups.get(g.id).ns.push(n);}
+    const groups=new Map();for(const [nid,n] of ns){const g=placeGroup(model,nid);if(!groups.has(g.id))groups.set(g.id,{g,ns:[]});groups.get(g.id).ns.push([nid,n]);}
     let i=0,maxY=55;
     for(const {g,ns:items} of groups.values()){
       const x=30+i++*215;
       rows.push(svgText(x,19,clipped(g.title,28),'grouplabel'));let y=55;
-      for(const n of items){const w=Math.max(150,Math.min(189,Math.max(1,Object.keys(nodePorts(n)).length)*10));boxes.set(n.id,nodeBox(n,x,y,w,50));y+=104;}
+      for(const [nid,n] of items){const w=Math.max(150,Math.min(189,Math.max(1,Object.keys(nodePorts(n)).length)*10));boxes.set(nid,nodeBox(nid,n,x,y,w,50));y+=104;}
       maxY=Math.max(maxY,y);
     }
     width=i*215+30;height=maxY;
   }
   const exitGroups=new Map();
-  for(const l of ls){
+  for(const [lid,l] of ls){
     const from=boxes.get(l.from.node)?.pins.get(l.from.port),to=boxes.get(l.to.node)?.pins.get(l.to.port);
     if(!from&&!to)continue;
-    for(const wire of l.wires.length?l.wires:[null]){
-      const item={l,wire,from,to};
+    for(const [wid,wire] of l.wireOrder.length?wireEntries(l):[[null,null]]){
+      const item={l,linkKey:lid,wire,wireKey:wid,from,to};
       if(!from||!to){
         if(!b)continue;
-        const g=placeGroup(model,ix.get(!from?l.from.node:l.to.node));
+        const g=placeGroup(model,!from?l.from.node:l.to.node);
         if(!exitGroups.has(g.id))exitGroups.set(g.id,{g,items:[]});
         exitGroups.get(g.id).items.push(item);
       }
@@ -108,15 +107,16 @@ function displayedPoints(a,b,manual,i,boxes,isBoard){
   if(!manual?.length)return autoPoints(a,b,i,boxes,isBoard);
   return [a,{x:a.x,y:a.y+a.side*10},...manual,{x:b.x,y:b.y+b.side*10},b];
 }
-function wireDrawing(ns,ls,b=null){
+function wireDrawing(ns,ls,bid=null){
+  const b=bid===null?null:board(bid);
   if(!ns.length&&!b)return empty('Устройств в этой области пока нет.');
   const {boxes,rows,width,height,edgeItems}=drawGeometry(ns,ls,b),reach=!b&&trace&&selected?connectedSet(selected,ls):null;
   const pieces=[],front=[],handles=[];
-  edgeItems.forEach(({l,wire:w,from:a,to:z},i)=>{
-    const editing=!!(b&&routeEdit&&w&&routeEdit.id===w.id),chosen=!!w&&w.id===selectedWire;
-    const manual=editing?routeEdit.points:(b&&boardRoute(w,b.id));
+  edgeItems.forEach(({l,linkKey:lid,wire:w,wireKey:wid,from:a,to:z},i)=>{
+    const editing=!!(b&&routeEdit&&w&&routeEdit.id===wid),chosen=!!w&&wid===selectedWire;
+    const manual=editing?routeEdit.points:(b&&boardRoute(w,bid));
     const d=linePath(displayedPoints(a,z,manual,i,boxes,!!b));
-    const color=w?coreColors[w.color][1]:'#84958d',data=w?'data-wire="'+esc(w.id)+'"':'data-link="'+esc(l.id)+'"';
+    const color=w?coreColors[w.color][1]:'#84958d',data=w?'data-wire="'+esc(wid)+'"':'data-link="'+esc(lid)+'"';
     const tip=w?w.name+' · '+coreColors[w.color][0]+' · '+node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)):'Логическая связь без провода';
     const unrelated=b&&boardFocus&&selected&&![l.from.node,l.to.node].includes(selected)&&!editing&&!chosen;
     const alpha=unrelated?0.12:reach&&!reach.has(l.from.node)?0.2:1;
@@ -129,21 +129,21 @@ function wireDrawing(ns,ls,b=null){
   const boardStyle=b&&boardScale==='actual'?' style="width:'+width+'px;height:'+height+'px;min-width:0"':'';
   return '<div class="'+(b?'boarddrawing':'netcanvas')+'"><svg class="wiringsvg"'+boardStyle+' aria-label="'+(b?'Проводка щита':'Сеть устройств')+'" viewBox="0 0 '+width+' '+height+'" width="'+w+'" height="'+h+'">'+content+'</svg></div>';
 }
-function panelWireList(b){
-  const links=model.links.filter(l=>node(l.from.node).place?.board===b.id||node(l.to.node).place?.board===b.id);
-  if(links.length&&links.every(l=>l.wires.length===0))return '<div class="wireempty"><strong>У связей этого щита пока нет проводов.</strong><span>Для цветной трассы укажите провод в связи или откройте демонстрационный щит.</span>'+act('addWireTo','Добавить первый провод','plus','',extraAttr('id',links[0].id))+act('studio','Открыть выбор проекта','folder')+'</div>';
-  const buttons=links.flatMap(l=>l.wires.map(w=>act('wireOptions',w.name+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',w.id))));
+function panelWireList(bid){
+  const links=entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===bid||node(l.to.node).place?.board===bid);
+  if(links.length&&links.every(([,l])=>l.wireOrder.length===0))return '<div class="wireempty"><strong>У связей этого щита пока нет проводов.</strong><span>Для цветной трассы укажите провод в связи или откройте демонстрационный щит.</span>'+act('addWireTo','Добавить первый провод','plus','',extraAttr('id',links[0][0]))+act('studio','Открыть выбор проекта','folder')+'</div>';
+  const buttons=links.flatMap(([,l])=>wireEntries(l).map(([wid,w])=>act('wireOptions',w.name+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',wid))));
   return '<details class="wirecatalog"><summary>Провода щита ('+buttons.length+')</summary><div class="chooseitems">'+buttons.join('')+'</div></details>';
 }
 function wirePalette(ref){
   if(!ref)return '';
-  const {wire:w,link:l}=ref;
+  const {wire:w,wireKey:wid,link:l}=ref;
   const buttons=Object.entries(coreColors).filter(([color])=>validWireColor(w.role,color)).map(([color,[name,ink]])=>
     '<button type="button" class="colorchip" style="--wire-color:'+ink+'" data-act="wireColor" data-color="'+color+'" title="'+name+'" aria-label="'+name+'" aria-pressed="'+(color===w.color)+'"><i></i></button>').join('');
-  return '<div class="wirepalette"><div><b>'+esc(w.name)+'</b><span>'+esc(node(l.from.node).tag+' → '+node(l.to.node).tag)+'</span></div><div role="group" aria-label="Цвет провода">'+buttons+'</div><small>'+coreColors[w.color][0]+' · '+signalRoles[w.role]+'</small>'+act('editWire','Свойства провода','edit','',extraAttr('id',w.id))+'</div>';
+  return '<div class="wirepalette"><div><b>'+esc(w.name)+'</b><span>'+esc(node(l.from.node).tag+' → '+node(l.to.node).tag)+'</span></div><div role="group" aria-label="Цвет провода">'+buttons+'</div><small>'+coreColors[w.color][0]+' · '+signalRoles[w.role]+'</small>'+act('editWire','Свойства провода','edit','',extraAttr('id',wid))+'</div>';
 }
 function wireInspector(ref){
-  const {wire:w}=ref,attr=extraAttr('id',w.id);
+  const {wire:w,wireKey:wid}=ref,attr=extraAttr('id',wid);
   return '<aside class="panel inspector wireinspector"><div class="panelhead"><h2>'+icon('link')+'Провод</h2>'+iconbtn('clearWire','Снять выбор','x')+'</div>'+wirePalette(ref)+
     '<div class="wirecommands"><small>Прокладка · '+(boardRoute(w,boardId).length?'ручная':'автоматическая')+'</small>'+act('startRoute','Редактировать изгибы','edit','',attr)+act('resetRoute','Автопрокладка','net','',attr)+'</div></aside>';
 }
@@ -152,10 +152,10 @@ function routeControls(){
   return '<div class="routetools"><b>Ручная трасса</b><span>Нажмите на схему для изгиба. Точки перетаскиваются мышью.</span>'+act('popBend','Убрать точку')+act('saveRoute','Сохранить трассу','','primary')+act('cancelRoute','Отмена')+'</div>';
 }
 function wireMenu(ref){
-  const {wire:w,link:l}=ref;selectedWire=w.id;render();
+  const {wire:w,wireKey:wid,link:l}=ref;selectedWire=wid;render();
   const route=b=>boardRoute(w,b).length?'ручная':'автоматическая';
   modal(w.name+' · '+signalRoles[w.role],wirePalette(ref)+'<div class="menu-actions">'+
-   (page==='board'?act('startRoute','Ручная прокладка','edit','',extraAttr('id',w.id))+act('resetRoute','Автопрокладка','net','',extraAttr('id',w.id)):'')+'</div>'+(page==='board'?'<p>Трасса в этом щите: '+route(boardId)+'.</p>':''));
+   (page==='board'?act('startRoute','Ручная прокладка','edit','',extraAttr('id',wid))+act('resetRoute','Автопрокладка','net','',extraAttr('id',wid)):'')+'</div>'+(page==='board'?'<p>Трасса в этом щите: '+route(boardId)+'.</p>':''));
 }
 function parsePin(key){const [node,port]=key.split(':');return {node,port};}
 function completePins(first,last){
@@ -163,7 +163,7 @@ function completePins(first,last){
   let a=parsePin(first),b=parsePin(last),p=nodePorts(node(a.node))[a.port],q=nodePorts(node(b.node))[b.port];
   if(p.dir==='in'||q.dir==='out'){[a,b]=[b,a];[p,q]=[q,p];}
   if(a.node===b.node||p.dir==='in'||q.dir==='out'||p.medium!==q.medium){message('Нужны совместимые порты двух разных устройств.');return;}
-  const existing=model.links.find(l=>l.from.node===a.node&&l.from.port===a.port&&l.to.node===b.node&&l.to.port===b.port);
+  const existing=entries(model,'links').find(([,l])=>l.from.node===a.node&&l.from.port===a.port&&l.to.node===b.node&&l.to.port===b.port)?.[0];
   wireForm(existing,null,{from:a,to:b});
 }
 function clearPin(){pickedPort=null;document.querySelectorAll('.pinpicked').forEach(el=>el.classList.remove('pinpicked'));}
@@ -179,7 +179,7 @@ function bounded(svg,e){
 function storeBoardRoute(wid,points){
   const ref=rawWire(wid);
   change(m=>{
-    const w=byId(byId(m.links,ref.link.id).wires,wid);
+    const w=byId(byId(m.links,ref.linkKey).wires,wid);
     w.routes??={};
     Object.defineProperty(w.routes,boardId,{value:points,enumerable:true,writable:true,configurable:true});
   });
@@ -223,7 +223,7 @@ function cancelWiringGesture(){
 }
 function pickWire(edge){
   const ref=rawWire(edge.dataset.wire);if(!ref)return;
-  if(page==='board'){selectedWire=ref.wire.id;render();}
+  if(page==='board'){selectedWire=ref.wireKey;render();}
   else wireMenu(ref);
 }
 document.addEventListener('pointerdown',e=>{
