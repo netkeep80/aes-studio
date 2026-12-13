@@ -22,7 +22,13 @@ def launch(page, path):
 
 def pick(frame, key):
     frame.locator(".brand").click()
-    frame.get_by_role("dialog").get_by_label("Проект",exact=True).select_option(key)
+    dialog=frame.get_by_role("dialog")
+    expect(dialog).to_be_visible(timeout=10000)
+    select=dialog.locator('select[name="project"]')
+    expect(select).to_be_visible()
+    assert select.locator("option").evaluate_all("(els)=>els.map(e=>e.value)")==["P/2~x","__proto__"]
+    select.select_option(key)
+    expect(select).to_have_value(key)
     frame.get_by_role("button",name="Открыть проект",exact=True).click()
 
 def rename(frame, title):
