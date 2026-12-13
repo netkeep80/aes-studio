@@ -34,3 +34,7 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-operations-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/POST-R5-ROADMAP.md"

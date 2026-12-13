@@ -66,3 +66,7 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/S2-MPR-B2c-6.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/POST-R5-ROADMAP.md"
