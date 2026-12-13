@@ -65,9 +65,10 @@ function checkPhysical(m){
   for(const c of Object.values(m.cables)){stock(c);assert(str(c.name,100)&&integer(c.cores,1,128),'Проверьте кабель.');}
   for(const l of Object.values(m.links)){
     for(const w of Object.values(l.wires)){
-      assert(str(w.name,100)&&own(coreColors,w.color)&&own(signalRoles,w.role)&&optionalText(w.a,60)&&optionalText(w.b,60),'Проверьте обозначения провода.');
+      assert(str(w.name,100)&&own(coreColors,w.color)&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
       assert(validWireColor(w.role,w.color),'Проверьте цвет PE и N.');
       const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f)[l.from.port].medium;
+      terminalFor(f,l.from.port,w.a);terminalFor(t,l.to.port,w.b);
       assert(rolesFor(md,f.kind==='neutralBus'||t.kind==='neutralBus').includes(w.role),'Функция жилы не соответствует портам.');
       if(w.cable){const c=byId(m.cables,w.cable);assert(c&&integer(w.core,1,c.cores),'Номер жилы вне кабеля.');const key=w.cable+':'+w.core;assert(!usage.has(key),'Эта жила кабеля уже занята.');usage.add(key);}
       else stock(w);
@@ -115,7 +116,7 @@ function boardRoute(w,bid){return w?.routes&&own(w.routes,bid)?w.routes[bid]:[];
 function stockBase(){return {mark:'',material:'Cu',section:null,length:null};}
 function newWire(md,number){
   const role=md==='PE'?'PE':md==='DC'?'plus':md==='CTRL'?'signal':'L';
-  return {...stockBase(),name:'W'+number,role,color:defaultColor[role],a:'',b:'',cable:'',core:null,routes:{}};
+  return {...stockBase(),name:'W'+number,role,color:defaultColor[role],a:null,b:null,cable:'',core:null,routes:{}};
 }
 function physicalRows(m){return entries(m,'links').flatMap(([linkKey,link])=>wireEntries(link).map(([wireKey,wire])=>({wireKey,linkKey,wire,link})));}
 function areaTitle(m,aid){const a=byId(m.areas,aid);if(!a)return '';return a.type==='room'?areaTitle(m,a.parent)+' / '+a.name:a.name;}
@@ -137,8 +138,8 @@ function demoPhysical(m){
   for(const [nid,role,mode,watts,volts] of [['room','load','AC1',690,230],['socket','load','AC1',1150,230],['appliance','load','AC1',2300,230],['lights','load','DC',24,12],['grid','source','AC1',5750,230],['gen','source','AC1',3450,230]]){
     m.nodes[nid].power={role,mode,watts,volts,pf:1};
   }
-  const nBus={kind:'neutralBus',tag:'XN1',name:'Нейтраль группы',rating:'N',note:'',width:1,place:{board:'main',row:2,slot:8}};
-  const peBus={...nBus,kind:'earthBus',tag:'XPE1',name:'Защитная шина',rating:'PE',place:{board:'main',row:2,slot:10}};
+  const nBus={kind:'neutralBus',tag:'XN1',name:'Нейтраль группы',rating:'N',note:'',width:1,place:{board:'main',row:2,slot:8},terminals:{}};
+  const peBus={...nBus,kind:'earthBus',tag:'XPE1',name:'Защитная шина',rating:'PE',place:{board:'main',row:2,slot:10},terminals:{}};
   setEntity(m,'nodes','xn',nBus);setEntity(m,'nodes','xpe',peBus);
   for(const key of ['socket','appliance'])m.nodes[key].kind='groundedLoad';
   entries(m,'links').forEach(([,l],i)=>{
@@ -153,9 +154,29 @@ function demoPhysical(m){
   for(const dest of ['socket','appliance']){
     const [,feeder]=entries(m,'links').find(([,l])=>l.to.node===dest),cid=feeder.wires[feeder.wireOrder[0]].cable;
     for(const [origin,port,toPort,role,core] of [['xn','n','in','N',2],['xpe','pe','pe','PE',3]]){
-      const w={...newWire(role==='N'?'AC':'PE',0),name:dest+'-'+role,role,color:defaultColor[role],cable:cid,core,a:role,b:role};
+      const w={...newWire(role==='N'?'AC':'PE',0),name:dest+'-'+role,role,color:defaultColor[role],cable:cid,core};
       const key='wire-'+dest+role;setEntity(m,'links','link-'+dest+role,{from:{node:origin,port},to:{node:dest,port:toPort},label:'',wires:{[key]:w},wireOrder:[key]});
     }
   }
-
+  // These are explicit synthetic fixture definitions, not manufacturer data.
+  // No inference of physical terminals or assignments is performed for user projects.
+  const pair=[['in','in',.5,'top'],['out','out',.5,'bottom']];
+  const twoPole=[['in','in',.25,'top'],['in-N','in',.75,'top'],['out','out',.25,'bottom'],['out-N','out',.75,'bottom']];
+  const ats=[['a','a',.25,'top'],['b','b',.75,'top'],['out','out',.5,'bottom']];
+  const specs={
+    main:twoPole,rcd:twoPole,breaker:pair,timer:pair,fuse:pair,mppt:pair,
+    ats,relay:pair,contactor:[['in','in',.25,'top'],['coil','coil',.75,'top'],['out','out',.5,'bottom']],
+    bus:[['io','io',.5,'bottom']],neutralBus:[['n','n',.5,'bottom']],earthBus:[['pe','pe',.5,'bottom']],
+    grid:[['out','out',.5,'bottom']],generator:[['out','out',.5,'bottom']],pv:[['out','out',.5,'bottom']],
+    battery:[['io','io',.5,'bottom']],ups:[['ac','ac',.5,'top'],['dc','dc',.25,'bottom'],['out','out',.75,'bottom']],
+    load:[['in','in',.5,'top']],loadDC:[['in','in',.5,'top']],
+    groundedLoad:[['in','in',.25,'top'],['in-N','in',.75,'top'],['pe','pe',.5,'bottom']]
+  };
+  for(const n of Object.values(m.nodes)){
+    n.terminals=Object.fromEntries(specs[n.kind].map(([key,port,x,side])=>[key,{ports:{[port]:true},entry:{x,side}}]));
+  }
+  for(const {link:l,wire:w} of physicalRows(m)){
+    w.a=l.from.port;
+    w.b=w.role==='N'&&m.nodes[l.to.node].kind==='groundedLoad'?'in-N':l.to.port;
+  }
 }

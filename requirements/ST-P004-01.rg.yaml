@@ -38,3 +38,47 @@ relations:
     target:
       kind: artifact
       path: ".github/workflows/pages.yml"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/model.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/engineering.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/wiring.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/physical-ui.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/diagram.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/design.css"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/p004-native.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/p004-browser.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/smoke.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/r5-integration.cjs"

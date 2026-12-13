@@ -94,6 +94,27 @@ function portEntries(n) {
   const result=Object.entries(nodePorts(n));
   return n.kind==='custom' ? result.sort(([a],[b])=>a<b?-1:a>b?1:0) : result;
 }
+function terminalEntries(n){
+  return Object.entries(n.terminals).sort(([a],[b])=>a<b?-1:a>b?1:0);
+}
+function checkTerminals(n){
+  assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');
+  const used=new Set();
+  for(const [key,t] of terminalEntries(n)){
+    assert(str(key,80)&&dict(t)&&!own(t,'id')&&Object.keys(t).length===2&&dict(t.ports)&&own(t,'entry'),'Проверьте описание физической клеммы.');
+    for(const [p,v] of Object.entries(t.ports))assert(own(nodePorts(n),p)&&v===true,'Не найден порт физической клеммы.');
+    if(t.entry===null)continue;
+    const e=t.entry;
+    assert(dict(e)&&Object.keys(e).length===2&&Number.isFinite(e.x)&&e.x>=0&&e.x<=1&&['top','bottom'].includes(e.side),'Проверьте точку ввода клеммы.');
+    const pos=e.side+':'+e.x;assert(!used.has(pos),'Точки ввода клемм совпадают.');used.add(pos);
+  }
+}
+function terminalFor(n,port,key){
+  if(key===null)return null;
+  const t=byId(n.terminals,key);
+  assert(t&&own(t.ports,port),'Не найдена совместимая физическая клемма.');
+  return t;
+}
 function validatePorts(n) {
   const ps=n.ports;
   assert(ps && typeof ps==='object' && !Array.isArray(ps) && Object.keys(ps).length<=32,'Допустимо до 32 пользовательских портов.');
@@ -103,7 +124,7 @@ function validatePorts(n) {
   }
 }
 function checkModel(m) {
-  assert(m?.format==='AES/3','Эта версия студии открывает проекты AES/3.');
+  assert(m?.format==='AES/4','Эта версия студии открывает проекты AES/4.');
   assert(str(m.title)&&dict(m.order)&&Object.keys(m.order).length===projectCollections.length,'Повреждена структура проекта.');
   const ids=new Set(),cells=new Set(),edges=new Set();
   const limits=[120,3000,10000,1000,10000];
@@ -117,6 +138,7 @@ function checkModel(m) {
   for(const n of Object.values(m.nodes)){
     assert(typeof n.kind==='string'&&own(kinds,n.kind)&&str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(n.width,0,48),'Проверьте свойства устройства.');
     if(n.kind==='custom')validatePorts(n);
+    checkTerminals(n);
     if(n.location!==undefined)assert(optionalText(n.location),'Проверьте место установки.');
     if(n.place!==null){
       const p=n.place,b=byId(m.boards,p?.board);
@@ -136,7 +158,7 @@ function checkModel(m) {
   checkPhysical(m);
   return m;
 }
-function newProject(title){return {format:'AES/3',title,boards:{},nodes:{},links:{},areas:{},cables:{},order:{boards:[],nodes:[],links:[],areas:[],cables:[]}};}
+function newProject(title){return {format:'AES/4',title,boards:{},nodes:{},links:{},areas:{},cables:{},order:{boards:[],nodes:[],links:[],areas:[],cables:[]}};}
 // Synthetic editor fixture, not an actual installation or wiring design.
 function makeDemo() {
   const m=newProject('Учебный стенд AC/DC');
@@ -144,7 +166,7 @@ function makeDemo() {
   setEntity(m,'boards','reserve',{tag:'ЩР-02',name:'Щит резерва',location:'Зона B',rows:2,slots:12});
   setEntity(m,'boards','solar',{tag:'ЩП-01',name:'Учебный щит DC',location:'Зона C',rows:1,slots:10});
   function add(id,kind,tag,name,rating,board=null,row=1,slot=1,width=kinds[kind][2]){
-    setEntity(m,'nodes',id,{kind,tag,name,rating,note:'',width,place:board?{board,row,slot}:null});
+    setEntity(m,'nodes',id,{kind,tag,name,rating,note:'',width,place:board?{board,row,slot}:null,terminals:{}});
   }
   add('q1','main','QF1','Вводной автомат','2P','main',1,1);
   add('sa1','ats','SA1','Выбор источника','АВР','main',1,3);

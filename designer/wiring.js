@@ -14,11 +14,21 @@ function nodeBox(nid,n,x,y,w,h){
   }
   return {id:nid,n,x,y,w,h,pins};
 }
+function terminalPoint(box,key){
+  const t=byId(box.n.terminals,key);if(!t?.entry)return null;
+  const side=t.entry.side==='top'?-1:1;
+  return {x:box.x+box.w*t.entry.x,y:box.y+(side===1?box.h:0),side,node:box.id};
+}
+function wireReady(l,w){
+  return !!(w&&terminalFor(node(l.from.node),l.from.port,w.a)?.entry&&terminalFor(node(l.to.node),l.to.port,w.b)?.entry);
+}
+const pointerToken=s=>s.replace(/~/g,'~0').replace(/\//g,'~1');
+function terminalAddress(nid,key){return '/nodes/'+pointerToken(nid)+'/terminals/'+pointerToken(key);}
 function drawBox(box,isBoard){
   const {id:nid,n,x,y,w,h}=box,k=kinds[n.kind],limit=Math.max(3,Math.floor((w-9)/6));
   let out='<g class="wirednode" data-node="'+esc(nid)+'" tabindex="0" role="button" aria-label="'+esc(n.tag+' · '+n.name)+'"><title>'+esc(n.tag+' · '+n.name)+'</title>';
   if(isBoard){
-    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===nid?' selected':'')+'" data-kind="'+esc(n.kind)+'">'+deviceFace(n)+'</div></foreignObject>';
+    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===nid?' selected':'')+'" data-kind="'+esc(n.kind)+'">'+deviceFace(n,true)+'</div></foreignObject>';
   }else{
     out+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(selected===nid?'#fff4df':'#fcfdf9')+'" stroke="'+(selected===nid?'#b36b18':'#91a39a')+'"/>'+
       '<path d="M'+(x+3)+' '+(y+9)+'h'+(w-6)+'" stroke="var(--'+k[3]+')" stroke-width="3"/>'+svgText(x+5,y+25,clipped(n.tag,limit),'drawtag')+svgText(x+5,y+40,clipped(n.name,limit),'drawlabel');
@@ -26,8 +36,18 @@ function drawBox(box,isBoard){
   out+='</g>';
   return out;
 }
-function drawPins({id:nid,n,pins}){
-  let out='';
+function drawPins(box,isBoard=false){
+  const {id:nid,n,pins}=box;let out='';
+  if(isBoard){
+    for(const [key,t] of terminalEntries(n)){
+      const pin=terminalPoint(box,key);if(!pin)continue;
+      const title=n.tag+' · клемма '+key,cy=pin.y-pin.side*7;
+      out+='<g data-pin="'+esc(terminalAddress(nid,key))+'" class="wirepin physicalpin" tabindex="0" role="button" aria-label="'+esc(title)+'"><title>'+esc(title)+'</title>'+
+        '<circle cx="'+pin.x+'" cy="'+cy+'" r="3.5" fill="#c6cec5" stroke="#829087"/><path d="M'+(pin.x-2)+' '+(cy+2)+'l4 -4" stroke="#68796c"/>'+
+        '<circle cx="'+pin.x+'" cy="'+pin.y+'" r="9" fill="transparent"/><circle class="terminalentry" cx="'+pin.x+'" cy="'+pin.y+'" r="3.2" fill="#fff" stroke="#527b68" stroke-width="1.5"/></g>';
+    }
+    return out;
+  }
   for(const [key,pin] of pins){
     const data='data-pin="'+esc(nid+':'+key)+'"',title=n.tag+' · '+pin.p.label+' ('+pin.p.medium+')';
     out+='<g '+data+' class="wirepin" tabindex="0" role="button" aria-label="'+esc(title)+'"><title>'+esc(title+' · протяните или выберите два порта')+'</title>'+
@@ -60,9 +80,11 @@ function drawGeometry(ns,ls,b){
   }
   const exitGroups=new Map();
   for(const [lid,l] of ls){
-    const from=boxes.get(l.from.node)?.pins.get(l.from.port),to=boxes.get(l.to.node)?.pins.get(l.to.port);
-    if(!from&&!to)continue;
     for(const [wid,wire] of l.wireOrder.length?wireEntries(l):[[null,null]]){
+      if(b&&!wireReady(l,wire))continue;
+      const f=boxes.get(l.from.node),t=boxes.get(l.to.node);
+      const from=f&&(b?terminalPoint(f,wire.a):f.pins.get(l.from.port)),to=t&&(b?terminalPoint(t,wire.b):t.pins.get(l.to.port));
+      if(!from&&!to)continue;
       const item={l,linkKey:lid,wire,wireKey:wid,from,to};
       if(!from||!to){
         if(!b)continue;
@@ -117,14 +139,14 @@ function wireDrawing(ns,ls,bid=null){
     const manual=editing?routeEdit.points:(b&&boardRoute(w,bid));
     const d=linePath(displayedPoints(a,z,manual,i,boxes,!!b));
     const color=w?coreColors[w.color][1]:'#84958d',data=w?'data-wire="'+esc(wid)+'"':'data-link="'+esc(lid)+'"';
-    const tip=w?w.name+' · '+coreColors[w.color][0]+' · '+node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)):'Логическая связь без провода';
+    const tip=w?(b?'':'Условная проекция · ')+w.name+' · '+coreColors[w.color][0]+' · '+node(l.from.node).tag+' / '+(w.a??'не назначена')+' → '+node(l.to.node).tag+' / '+(w.b??'не назначена'):'Логическая связь без провода';
     const unrelated=b&&boardFocus&&selected&&![l.from.node,l.to.node].includes(selected)&&!editing&&!chosen;
     const alpha=unrelated?0.12:reach&&!reach.has(l.from.node)?0.2:1;
-    (chosen?front:pieces).push('<g '+data+(w?' tabindex="0" role="button" aria-label="'+esc(tip)+'"':'')+' class="drawedge" opacity="'+alpha+'"><title>'+esc(tip)+'</title><path d="'+d+'" fill="none" stroke="transparent" stroke-width="9"/><path class="visiblewire" d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+(chosen||editing?4:2.3)+'" '+(w?'':'stroke-dasharray="3 4"')+'/>'+(w?.color==='pe'?'<path d="'+d+'" fill="none" stroke="#f2d848" stroke-dasharray="6 5" stroke-width="2"/>':'')+'</g>');
+    (chosen?front:pieces).push('<g '+data+(w?' tabindex="0" role="button" aria-label="'+esc(tip)+'"':'')+' class="drawedge" opacity="'+alpha+'"><title>'+esc(tip)+'</title><path d="'+d+'" fill="none" stroke="transparent" stroke-width="9"/><path class="visiblewire" d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+(chosen||editing?4:2.3)+'" '+(b&&w?'':'stroke-dasharray="3 4"')+'/>'+(w?.color==='pe'?'<path d="'+d+'" fill="none" stroke="#f2d848" stroke-dasharray="6 5" stroke-width="2"/>':'')+'</g>');
     if(editing)manual.forEach((p,j)=>handles.push('<circle data-bend="'+j+'" class="bend" cx="'+p.x+'" cy="'+p.y+'" r="6" fill="#ffb45a" stroke="#5c462c"/>'));
   });
   const devices=[...boxes.values()],faces=devices.map(box=>drawBox(box,!!b)).join(''),edges=pieces.join('')+front.join('');
-  const content=rows.join('')+(b?faces+edges:edges+faces)+devices.map(drawPins).join('')+handles.join('');
+  const content=rows.join('')+(b?faces+edges:edges+faces)+devices.map(box=>drawPins(box,!!b)).join('')+handles.join('');
   const w=b?width:width*zoom,h=b?height:height*zoom;
   const boardStyle=b&&boardScale==='actual'?' style="width:'+width+'px;height:'+height+'px;min-width:0"':'';
   return '<div class="'+(b?'boarddrawing':'netcanvas')+'"><svg class="wiringsvg"'+boardStyle+' aria-label="'+(b?'Проводка щита':'Сеть устройств')+'" viewBox="0 0 '+width+' '+height+'" width="'+w+'" height="'+h+'">'+content+'</svg></div>';
@@ -132,8 +154,9 @@ function wireDrawing(ns,ls,bid=null){
 function panelWireList(bid){
   const links=entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===bid||node(l.to.node).place?.board===bid);
   if(links.length&&links.every(([,l])=>l.wireOrder.length===0))return '<div class="wireempty"><strong>У связей этого щита пока нет проводов.</strong><span>Для цветной трассы укажите провод в связи или откройте демонстрационный щит.</span>'+act('addWireTo','Добавить первый провод','plus','',extraAttr('id',links[0][0]))+act('studio','Открыть выбор проекта','folder')+'</div>';
-  const buttons=links.flatMap(([,l])=>wireEntries(l).map(([wid,w])=>act('wireOptions',w.name+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',wid))));
-  return '<details class="wirecatalog"><summary>Провода щита ('+buttons.length+')</summary><div class="chooseitems">'+buttons.join('')+'</div></details>';
+  const buttons=links.flatMap(([,l])=>wireEntries(l).map(([wid,w])=>act('wireOptions',w.name+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag+(wireReady(l,w)?'':' · физические концы не определены'),'link','',extraAttr('id',wid))));
+  const unresolved=links.reduce((n,[,l])=>n+wireEntries(l).filter(([,w])=>!wireReady(l,w)).length,0);
+  return (unresolved?'<div class="wirehint" role="status">Не определены физические концы или геометрия: '+unresolved+' провод(а). Назначьте клеммы в свойствах провода.</div>':'')+'<details class="wirecatalog"><summary>Провода щита ('+buttons.length+')</summary><div class="chooseitems">'+buttons.join('')+'</div></details>';
 }
 function wirePalette(ref){
   if(!ref)return '';
@@ -143,9 +166,9 @@ function wirePalette(ref){
   return '<div class="wirepalette"><div><b>'+esc(w.name)+'</b><span>'+esc(node(l.from.node).tag+' → '+node(l.to.node).tag)+'</span></div><div role="group" aria-label="Цвет провода">'+buttons+'</div><small>'+coreColors[w.color][0]+' · '+signalRoles[w.role]+'</small>'+act('editWire','Свойства провода','edit','',extraAttr('id',wid))+'</div>';
 }
 function wireInspector(ref){
-  const {wire:w,wireKey:wid}=ref,attr=extraAttr('id',wid);
+  const {wire:w,wireKey:wid,link:l}=ref,attr=extraAttr('id',wid);
   return '<aside class="panel inspector wireinspector"><div class="panelhead"><h2>'+icon('link')+'Провод</h2>'+iconbtn('clearWire','Снять выбор','x')+'</div>'+wirePalette(ref)+
-    '<div class="wirecommands"><small>Прокладка · '+(boardRoute(w,boardId).length?'ручная':'автоматическая')+'</small>'+act('startRoute','Редактировать изгибы','edit','',attr)+act('resetRoute','Автопрокладка','net','',attr)+'</div></aside>';
+    '<div class="wirecommands"><small>Прокладка · '+(boardRoute(w,boardId).length?'ручная':'автоматическая')+'</small>'+(wireReady(l,w)?act('startRoute','Редактировать изгибы','edit','',attr)+act('resetRoute','Автопрокладка','net','',attr):'<small>Физические концы не определены.</small>')+'</div></aside>';
 }
 function routeControls(){
   if(!routeEdit)return '<div class="wirebar">'+act('boardFocus',boardFocus?'Показать все провода':'Подсветить провода аппарата','link',boardFocus?'active':'','aria-pressed="'+boardFocus+'"')+act('boardScale',boardScale==='fit'?'Масштаб 1:1':'Вписать щит','rail')+'</div><div class="wirehint">Протяните провод между клеммами или выберите две клеммы по очереди. Нажмите провод для выбора цвета. Потяните участок провода мышью, чтобы сдвинуть трассу.</div>';
@@ -155,22 +178,38 @@ function wireMenu(ref){
   const {wire:w,wireKey:wid,link:l}=ref;selectedWire=wid;render();
   const route=b=>boardRoute(w,b).length?'ручная':'автоматическая';
   modal(w.name+' · '+signalRoles[w.role],wirePalette(ref)+'<div class="menu-actions">'+
-   (page==='board'?act('startRoute','Ручная прокладка','edit','',extraAttr('id',wid))+act('resetRoute','Автопрокладка','net','',extraAttr('id',wid)):'')+'</div>'+(page==='board'?'<p>Трасса в этом щите: '+route(boardId)+'.</p>':''));
+   (page==='board'&&wireReady(l,w)?act('startRoute','Ручная прокладка','edit','',extraAttr('id',wid))+act('resetRoute','Автопрокладка','net','',extraAttr('id',wid)):'')+'</div>'+(page==='board'?'<p>'+(wireReady(l,w)?'Трасса в этом щите: '+route(boardId)+'.':'Физические концы или геометрия не определены.')+'</p>':''));
 }
-function parsePin(key){const [node,port]=key.split(':');return {node,port};}
+function parsePin(key){
+  if(key.startsWith('/nodes/')){
+    const parts=key.split('/'),decode=s=>s.replace(/~1/g,'/').replace(/~0/g,'~');
+    return {node:decode(parts[2]),terminal:decode(parts[4])};
+  }
+  const [node,port]=key.split(':');return {node,port};
+}
 function completePins(first,last){
   if(first===last)return;
-  let a=parsePin(first),b=parsePin(last),p=nodePorts(node(a.node))[a.port],q=nodePorts(node(b.node))[b.port];
-  if(p.dir==='in'||q.dir==='out'){[a,b]=[b,a];[p,q]=[q,p];}
-  if(a.node===b.node||p.dir==='in'||q.dir==='out'||p.medium!==q.medium){message('Нужны совместимые порты двух разных устройств.');return;}
-  const existing=entries(model,'links').find(([,l])=>l.from.node===a.node&&l.from.port===a.port&&l.to.node===b.node&&l.to.port===b.port)?.[0];
-  wireForm(existing,null,{from:a,to:b});
+  const a=parsePin(first),b=parsePin(last);
+  if(a.node===b.node){message('Нужны клеммы двух разных устройств.');return;}
+  const choices=e=>own(e,'terminal')?Object.keys(node(e.node).terminals[e.terminal].ports).sort():[e.port];
+  const pairs=[];
+  for(const [x,y] of [[a,b],[b,a]])for(const p of choices(x))for(const q of choices(y)){
+    const f=nodePorts(node(x.node))[p],t=nodePorts(node(y.node))[q];
+    if(f.dir!=='in'&&t.dir!=='out'&&f.medium===t.medium)pairs.push({from:{node:x.node,port:p},to:{node:y.node,port:q},a:x.terminal??null,b:y.terminal??null});
+  }
+  if(!pairs.length){message('Нужны совместимые порты двух разных устройств.');return;}
+  const open=seed=>{
+    const existing=entries(model,'links').find(([,l])=>l.from.node===seed.from.node&&l.from.port===seed.from.port&&l.to.node===seed.to.node&&l.to.port===seed.to.port)?.[0];
+    wireForm(existing,null,seed);
+  };
+  if(pairs.length===1||(!own(a,'terminal')&&!own(b,'terminal'))){open(pairs[0]);return;}
+  modal('Выбрать электрические концы',field('Связь',select('pair',pairs.map((p,i)=>opt(String(i),node(p.from.node).tag+' / '+p.from.port+' → '+node(p.to.node).tag+' / '+p.to.port,'0')).join(''))),commitButtons('Выбрать'),()=>open(pairs[+val('pair')]));
 }
 function clearPin(){pickedPort=null;document.querySelectorAll('.pinpicked').forEach(el=>el.classList.remove('pinpicked'));}
 function choosePin(el){
   const pin=el.dataset.pin;
   if(pickedPort){const first=pickedPort;clearPin();completePins(first,pin);}
-  else{pickedPort=pin;el.classList.add('pinpicked');message('Выберите вторую клемму. Esc — отмена.');}
+  else{pickedPort=pin;el.classList.add('pinpicked');message('Выберите второй конец. Esc — отмена.');}
 }
 function bounded(svg,e){
   const p=svgPoint(svg,e),box=svg.viewBox.baseVal;
