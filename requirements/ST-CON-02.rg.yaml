@@ -66,3 +66,11 @@ relations:
     target:
       kind: artifact
       path: "designer/m1-native.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-host.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-host-browser.py"
