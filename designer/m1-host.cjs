@@ -212,7 +212,7 @@ const oldStart=editor.indexOf('let portable=false;');assert(oldStart>0);
 editor=editor.slice(0,oldStart)+[
  'function workspaceName(){return "HTML_DBMS";}',
  'async function loadProject(key){',
- '  assert(!projectBusy,"Транзакция уже выполняется");projectBusy=true;',
+ '  assert(!projectBusy,"Транзакция уже выполняется");projectLock(true);',
  '  try{const head=await api.getHead(),projects=await api.read("/projects");',
  '    assert(dict(projects),"Некорректный словарь проектов");',
  '    for(const p of Object.values(projects))checkModel(p);',
@@ -220,7 +220,7 @@ editor=editor.slice(0,oldStart)+[
  '    assert(await api.getHead()===head,"Устаревший HEAD");',
  '    model=projects[chosen];projectKey=chosen;projectHead=head;persistState="HTML_DBMS";',
  '    boardId="";selected="";networkBoard="*";nav("board");',
- '  }finally{projectBusy=false;}',
+ '  }finally{projectLock(false);}',
  '}',
  'async function studioPicker(){',
  '  assert(!projectBusy,"Транзакция уже выполняется");',

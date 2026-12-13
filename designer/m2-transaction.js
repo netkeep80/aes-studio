@@ -7,10 +7,12 @@ function sameJSON(a,b){
 function projectLock(value){
   projectBusy=value;mount.inert=value;$('#dialog').inert=value;
 }
-async function commitProjects(ops,selectedKey,expected){
+async function commitProjects(plan){
   assert(!projectBusy,'Транзакция уже выполняется');
   const head=projectHead;let reopen=false;projectLock(true);
   try{
+    assert(await api.getHead()===head,'Устаревший HEAD');
+    const {ops,selectedKey,expected}=await plan(head);
     assert(await api.getHead()===head,'Устаревший HEAD');
     const result=await api.patch(ops);
     // A successful host response is the commit boundary. Never claim rollback
@@ -31,19 +33,21 @@ async function change(fn,base=model){
   const before=clone(model),next=clone(base);fn(next);checkModel(next);
   if(sameJSON(before,next))return;
   const at=address('projects',projectKey);
-  return commitProjects([{op:'test',path:at,value:before},{op:'replace',path:at,value:next}],projectKey,next);
+  return commitProjects(()=>({ops:[{op:'test',path:at,value:before},{op:'replace',path:at,value:next}],selectedKey:projectKey,expected:next}));
 }
-async function readProjects(){
-  assert(!projectBusy,'Транзакция уже выполняется');
-  const head=projectHead;assert(await api.getHead()===head,'Устаревший HEAD');
+async function readProjects(head){
+  assert(await api.getHead()===head,'Устаревший HEAD');
   const all=await api.read('/projects');assert(dict(all),'Некорректный словарь проектов');
   for(const p of Object.values(all))checkModel(p);
   assert(await api.getHead()===head&&sameJSON(all[projectKey],model),'Устаревший проект');
   return all;
 }
 async function addProject(key,project){
-  checkModel(project);const all=await readProjects();assert(str(key)&&!own(all,key),'Ключ проекта занят');
-  return commitProjects([{op:'test',path:'/projects',value:all},{op:'add',path:address('projects',key),value:project}],key,project);
+  checkModel(project);
+  return commitProjects(async head=>{
+    const all=await readProjects(head);assert(str(key)&&!own(all,key),'Ключ проекта занят');
+    return {ops:[{op:'test',path:'/projects',value:all},{op:'add',path:address('projects',key),value:project}],selectedKey:key,expected:project};
+  });
 }
 function copyProjectForm(){
   modal('Копировать проект',field('Название',textInput('title',model.title+' — копия')),commitButtons('Копировать'),async()=>{
@@ -53,9 +57,11 @@ function copyProjectForm(){
 }
 function removeProjectForm(){
   confirmAction('Удалить проект?',model.title,'Удалить',async()=>{
-    const all=await readProjects(),key=projectKey,other=Object.keys(all).sort(keyCompare).find(k=>k!==key);
-    assert(other!==undefined,'Удаление последнего проекта требует отдельного пустого состояния M2');
-    await commitProjects([{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],other,all[other]);
+    await commitProjects(async head=>{
+      const all=await readProjects(head),key=projectKey,other=Object.keys(all).sort(keyCompare).find(k=>k!==key);
+      assert(other!==undefined,'Удаление последнего проекта требует отдельного пустого состояния M2');
+      return {ops:[{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],selectedKey:other,expected:all[other]};
+    });
   });
 }
 function undo(){message('Выберите исторический IDH в штатной истории HTML_DBMS. Встроенный Undo/Redo пока не реализован.');}
