@@ -7,18 +7,24 @@ const old=new Function(original.slice(0,baseBoundary)+'\nreturn {makeDemo,calcul
 const s=[...fs.readFileSync(process.argv[3],'utf8').matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)[1];
 const boundary=s.indexOf("'use strict';\nconst glyphs=");
 const wiring=s.slice(s.indexOf('function svgText('),s.indexOf('function wireDrawing('));
-const c=new Function(s.slice(0,boundary)+'\n'+wiring+'\nlet model;const node=key=>model.nodes[key],esc=s=>String(s);return {makeDemo,checkModel,physicalRows,calculateCircuit,nodeBox,drawGeometry,displayedPoints,linePath,terminalPoint,terminalAddress,terminalFor,drawPins,put,setEntity,removeEntity,drop,setModel:m=>model=m};')();
-const m=c.makeDemo();assert.equal(m.format,'AES/4');c.setModel(m);
+const c=new Function(s.slice(0,boundary)+'\n'+wiring+'\nlet model;const node=key=>model.nodes[key],esc=s=>String(s);return {makeDemo,checkModel,physicalRows,calculateCircuit,nodeBox,drawGeometry,displayedPoints,linePath,terminalPoint,terminalAddress,terminalFor,drawPins,put,setEntity,removeEntity,drop,entries,wireEntries,setModel:m=>model=m};')();
+const m=c.makeDemo();assert.equal(m.format,'AES/5');c.setModel(m);
 assert.equal(c.physicalRows(m).length,28);
 const expected=structuredClone(before),projected=structuredClone(m);
 projected.format=expected.format;
+projected.order={};
+for(const name of ['boards','nodes','links','areas','cables']){
+ projected.order[name]=Object.entries(projected[name]).sort((a,b)=>a[1].rank-b[1].rank).map(([k,v])=>{delete v.rank;return k});
+}
+for(const l of Object.values(projected.links))l.wireOrder=Object.entries(l.wires).sort((a,b)=>a[1].rank-b[1].rank).map(([k,v])=>{delete v.rank;return k});
+for(const item of [...Object.values(projected.cables),...Object.values(projected.links).flatMap(l=>Object.values(l.wires))])if(item.design)item.design.members=Object.keys(item.design.members).sort();
 for(const n of Object.values(projected.nodes))delete n.terminals;
 for(const [lid,l] of Object.entries(projected.links))for(const [wid,w] of Object.entries(l.wires)){
  w.a=expected.links[lid].wires[wid].a;w.b=expected.links[lid].wires[wid].b;
 }
 assert.deepEqual(projected,expected,'all non-terminal demo data unchanged');
 for(const [key,item] of Object.entries(m.cables))assert.deepEqual(c.calculateCircuit(m,item),old.calculateCircuit(before,before.cables[key]));
-const scene=(x,bid='main')=>{c.setModel(x);return c.drawGeometry(Object.entries(x.nodes).filter(([,n])=>n.place?.board===bid),Object.entries(x.links),x.boards[bid]);};
+const scene=(x,bid='main')=>{c.setModel(x);return c.drawGeometry(c.entries(x,'nodes').filter(([,n])=>n.place?.board===bid),c.entries(x,'links'),x.boards[bid]);};
 function witness(x,bid='main'){
  const g=scene(x,bid);
  for(const item of g.edgeItems){
@@ -36,9 +42,9 @@ function witness(x,bid='main'){
  }
  return g;
 }
-for(const bid of m.order.boards)witness(m,bid);
+for(const [bid] of c.entries(m,'boards'))witness(m,bid);
 const a=structuredClone(m),link=a.links.line2;
-c.put(link.wires,link.wireOrder,'p004-wire',{...structuredClone(link.wires.w2),a:'out-N',name:'P004 second'});
+c.put(link.wires,'p004-wire',{...structuredClone(link.wires.w2),a:'out-N',name:'P004 second'});
 c.checkModel(a);let g=witness(a);
 const w1=g.edgeItems.find(x=>x.wireKey==='w2'),w2=g.edgeItems.find(x=>x.wireKey==='p004-wire');
 assert.notEqual(w1.from.x,w2.from.x);
@@ -62,9 +68,9 @@ for(const key of ['__proto__','constructor',' Q/1~ ']){
  witness(x);
 }
 const badCases=[
- x=>x.order.boards.pop(),x=>x.order.boards.push(x.order.boards[0]),x=>x.order.boards[0]='absent',x=>x.boards.main.id='main',
- x=>x.links.line1.wires.w1.id='w1',x=>x.links.line1.wireOrder.push('absent'),x=>x.diagramRoutes={free:{'w:w1':{key:'w:w1',color:'#112233'}}},
- x=>x.links.line1.to.node='missing',x=>x.links.line1.to.node=1,x=>{x.boards.q1={...x.boards.main};x.order.boards.push('q1');},
+ x=>delete x.boards.main.rank,x=>x.boards.main.rank=x.boards.reserve.rank,x=>x.boards.main.rank=3,x=>x.boards.main.id='main',
+ x=>x.links.line1.wires.w1.id='w1',x=>x.links.line1.wireOrder=['absent'],x=>x.diagramRoutes={free:{'w:w1':{key:'w:w1',color:'#112233'}}},
+ x=>x.links.line1.to.node='missing',x=>x.links.line1.to.node=1,x=>{x.boards.q1={...x.boards.main,rank:3};},
  x=>x.format='AES/2',x=>x.nodes=[],x=>x.links.line1.wires=[],x=>x.cables.c16.design.members=[1],x=>x.format='AES/3',
  x=>delete x.nodes.q1.terminals,x=>x.nodes.q1.terminals.out.id='out',x=>x.nodes.q1.terminals.out.entry.x=1.1,x=>x.nodes.q1.terminals.out.entry.side='left',
  x=>x.nodes.q1.terminals.out.ports={missing:true},x=>x.nodes.q1.terminals.out.ports={out:false},

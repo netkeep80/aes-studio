@@ -37,7 +37,7 @@ function planScene(data,preview){
   const byBox=new Map(boxes.map(b=>[b.id,b])),ports=new Map();
   const edges=[...data.bundles].sort(([a],[b])=>a.localeCompare(b)).map(([key,bundle],i)=>{
     // Use canonical endpoint order so reversing a functional link does not reverse a saved polyline.
-    const [a,b]=JSON.parse(key).map(id=>byBox.get(id));
+    const [a,b]=addressParts(key).map(id=>byBox.get(id));
     const edge={key,bundle,a,b,color:planInk(i),label:bundle.cables.size+' К / '+bundle.loose+' П'+(bundle.unknown?' / '+bundle.unknown+' ?':''),title:a.title+' ↔ '+b.title};
     for(const [box,other,end] of [[a,b,'start'],[b,a,'end']]){
       const dx=other.x-box.x,dy=other.y-box.y;
@@ -58,7 +58,7 @@ function planScene(data,preview){
   return {view:overviewMode,boxes,edges,preview:p=>planScene(data,p)};
 }
 function freeScene(nodes,links,preview){
-  const cols=Math.max(2,Math.min(6,Math.ceil(Math.sqrt(model.order.nodes.length))));
+  const cols=Math.max(2,Math.min(6,Math.ceil(Math.sqrt(count(model.nodes)))));
   const all=entries(model,'nodes').map(([nid,n],i)=>{
     const w=Math.max(148,Math.min(220,Object.keys(nodePorts(n)).length*16));
     return {id:nid,n,w,h:54,x:n.freeXY?.x??44+i%cols*218,y:n.freeXY?.y??52+Math.floor(i/cols)*122,saved:!!n.freeXY};
@@ -70,9 +70,9 @@ function freeScene(nodes,links,preview){
   for(const [lid,l] of links){
     const a=byBox.get(l.from.node),b=byBox.get(l.to.node);if(!a||!b)continue;
     const lead=(box,end)=>{const pin=box.pins.get(end.port);return {x:pin.x,y:pin.y,dx:0,dy:pin.side};};
-    const conductors=l.wireOrder.length?wireEntries(l):[[null,null]];
+    const conductors=count(l.wires)?wireEntries(l):[[null,null]];
     for(const [index,[wid,wire]] of conductors.entries()){
-      const key=(wire?'w:':'l:')+(wid||lid);
+      const key=edgeAddress(lid,wid);
       edges.push({key,a,b,l,linkKey:lid,wire,wireKey:wid,spread:(index-(conductors.length-1)/2)*Math.min(8,64/conductors.length),start:lead(a,l.from),end:lead(b,l.to),color:wire?coreColors[wire.color][1]:'#82928a',
         title:(wire?'Условная проекция · '+wire.name:'Функциональная связь')+' · '+a.n.tag+' → '+b.n.tag});
     }

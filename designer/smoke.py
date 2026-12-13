@@ -97,7 +97,7 @@ def verify(playwright, url, tmp):
     export("JSON · только модель", tmp / "imported.json")
     assert json.loads((tmp / "imported.json").read_bytes()) == saved
     export("HTML · редактор и модель", tmp / "project.html")
-    # The actual exported container is /5, and the native proof recovers the exact AES/4 document.
+    # The actual exported container is /5, and the native proof recovers the exact AES/5 document.
     portable_source = (tmp / "project.html").read_text(encoding="utf-8")
     import re
     envelope = json.loads(re.search(r'<script id="db-store" type="application/json">(.*?)</script>', portable_source, re.S).group(1))
@@ -148,7 +148,7 @@ def verify_wiring(browser, url, tmp):
         return page.get_by_role("button", name=name, exact=True)
 
     def draft():
-        return page.evaluate("JSON.parse(localStorage.getItem('aes-studio:AES4:work:'+location.pathname))")
+        return page.evaluate("JSON.parse(localStorage.getItem('aes-studio:AES5:work:'+location.pathname))")
 
     def drag_pin(start, end):
         source = page.locator(f'.wiringsvg [data-pin="{start}"]')
@@ -178,7 +178,7 @@ def verify_wiring(browser, url, tmp):
     button("Сохранить провод").click()
     model = draft()
     lid, link = next((k,l) for k,l in model["links"].items() if any(w["name"]=="W-ручной" for w in l["wires"].values()))
-    wid = link["wireOrder"][0]
+    wid = min(link["wires"], key=lambda k:link["wires"][k]["rank"])
     assert link["from"]["node"] == "q4" and link["to"]["node"] == "q3"
     assert link["wires"][wid]["a"]=="out" and link["wires"][wid]["b"]=="in"
     page.locator(".wirecatalog summary").click()
@@ -212,7 +212,7 @@ def verify_wiring(browser, url, tmp):
     expect(page.get_by_role("heading",name="Журнал соединений проводов")).to_be_visible()
     expect(page.locator(".matstats")).to_contain_text("м")
     button("Расчёты").click()
-    stock = next(c for c in draft()["cables"].values() if c["design"]["members"]==["appliance"])
+    stock = next(c for c in draft()["cables"].values() if c["design"]["members"]=={"appliance":True})
     button(stock["name"]).click()
     expect(page.locator("#calcresult")).to_contain_text("10 А")
     expect(page.locator("#calcresult")).to_contain_text("1.5 мм²")
@@ -229,7 +229,7 @@ def verify_wiring(browser, url, tmp):
     expect(portable.locator("#release")).to_have_text(studio_version)
     portable.get_by_role("button", name=f"Версия студии {studio_version} · выбрать проект", exact=True).click()
     expect(portable.get_by_role("dialog")).to_contain_text("Встроенная версия автономного HTML")
-    expect(portable.get_by_role("dialog")).to_contain_text("Формат проекта AES/4")
+    expect(portable.get_by_role("dialog")).to_contain_text("Формат проекта AES/5")
     portable.keyboard.press("Escape")
     portable.get_by_role("button",name="Сохранить",exact=True).click()
     with portable.expect_download() as result:
@@ -261,7 +261,7 @@ def verify_studio(browser, url, tmp):
     version.click()
     expect(dialog.get_by_text("AES Studio " + studio_version, exact=True)).to_be_visible()
     expect(dialog).to_contain_text("Версия загруженной сборки")
-    expect(dialog).to_contain_text("Формат проекта AES/4")
+    expect(dialog).to_contain_text("Формат проекта AES/5")
     expect(dialog).to_contain_text("Целевая многопроектная архитектура HTML_DBMS/5 пока не подключена.")
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()
@@ -276,14 +276,15 @@ def verify_studio(browser, url, tmp):
 
     # Start from a stored draft in the current native format.
     fixture = page.evaluate("""() => {
-      const m=makeDemo(),lid=m.order.links.find(k=>{const l=m.links[k];return l.wireOrder.some(w=>l.wires[w].role==='L') && m.nodes[l.from.node].place?.board==='main';});
-      const link=m.links[lid],wid=link.wireOrder.find(w=>link.wires[w].role==='L');
-      link.wires={[wid]:link.wires[wid]};link.wireOrder=[wid];
-      m.links={[lid]:link};m.order.links=[lid];m.title='Мой рабочий щит';
-      localStorage.setItem('aes-studio:AES4:work:'+location.pathname,JSON.stringify(m));
+      const m=makeDemo(),[lid]=entries(m,'links').find(([,l])=>wireEntries(l).some(([,w])=>w.role==='L') && m.nodes[l.from.node].place?.board==='main');
+      const link=m.links[lid],[wid]=wireEntries(link).find(([,w])=>w.role==='L');
+      link.wires={[wid]:{...link.wires[wid],rank:0}};
+      m.links={[lid]:{...link,rank:0}};m.title='Мой рабочий щит';
+      localStorage.setItem('aes-studio:AES5:work:'+location.pathname,JSON.stringify(m));
       return m;
     }""")
-    wid = fixture["links"][fixture["order"]["links"][0]]["wireOrder"][0]
+    link = min(fixture["links"].values(),key=lambda l:l["rank"])
+    wid = min(link["wires"],key=lambda k:link["wires"][k]["rank"])
     page.reload()
     expect(page.locator(".projectcard")).to_have_text("Мой рабочий щит")
     edge = page.locator(f'.boarddrawing .drawedge[data-wire="{wid}"]')
@@ -304,7 +305,7 @@ def verify_studio(browser, url, tmp):
         }""")
 
     def wire():
-        return page.evaluate("""id=>Object.values(JSON.parse(localStorage.getItem('aes-studio:AES4:work:'+location.pathname)).links).find(l=>Object.hasOwn(l.wires,id)).wires[id]""", wid)
+        return page.evaluate("""id=>Object.values(JSON.parse(localStorage.getItem('aes-studio:AES5:work:'+location.pathname)).links).find(l=>Object.hasOwn(l.wires,id)).wires[id]""", wid)
 
     ends = endpoints()
     page.mouse.click(*hit())
@@ -338,7 +339,7 @@ def verify_studio(browser, url, tmp):
     page.get_by_role("button", name="Отменить", exact=True).click()
     assert wire()["routes"]["main"] == route
     version.click()
-    expect(dialog).to_contain_text("Формат проекта AES/4")
+    expect(dialog).to_contain_text("Формат проекта AES/5")
     dialog.get_by_role("link", name="Демопроект с проводкой").click()
     expect(page.locator(".workspacecrumb")).to_have_text("Демопроект")
     assert page.locator(".boarddrawing .drawedge[data-wire]").count() > 1
@@ -350,15 +351,15 @@ def verify_studio(browser, url, tmp):
     expect(page.locator(".projectcard")).to_have_text("Мой рабочий щит")
     assert wire()["routes"]["main"] == route and wire()["color"] == "orange"
 
-    # A logical-only AES/4 draft stays editable and explains its empty wire layer.
-    page.evaluate("""() => {const key='aes-studio:AES4:work:'+location.pathname;
-      const m=JSON.parse(localStorage.getItem(key));Object.values(m.links).forEach(l=>{l.wires={};l.wireOrder=[];});
+    # A logical-only AES/5 draft stays editable and explains its empty wire layer.
+    page.evaluate("""() => {const key='aes-studio:AES5:work:'+location.pathname;
+      const m=JSON.parse(localStorage.getItem(key));Object.values(m.links).forEach(l=>{l.wires={};});
       localStorage.setItem(key,JSON.stringify(m));}""")
     page.reload()
     expect(page.get_by_role("button", name="Добавить первый провод")).to_be_visible()
     raw_old = json.dumps({"format":"AES/2","title":"Прежний проект","boards":[],"nodes":[],"links":[],"areas":[],"cables":[]}, ensure_ascii=False)
     page.evaluate("""raw=>{
-        localStorage.removeItem('aes-studio:AES4:work:'+location.pathname);
+        localStorage.removeItem('aes-studio:AES5:work:'+location.pathname);
         localStorage.setItem('aes-studio:AES2:work:'+location.pathname,raw);
     }""", raw_old)
     page.reload()
@@ -372,10 +373,10 @@ def verify_studio(browser, url, tmp):
     assert page.evaluate("localStorage.getItem('aes-studio:AES2:work:'+location.pathname)") == raw_old
     page.keyboard.press("Escape")
     page.locator(".projectcard").click()
-    dialog.get_by_role("textbox").fill("Новый черновик AES/4")
+    dialog.get_by_role("textbox").fill("Новый черновик AES/5")
     dialog.locator('button[type="submit"]').click()
     assert page.evaluate("localStorage.getItem('aes-studio:AES2:work:'+location.pathname)") == raw_old
-    assert page.evaluate("JSON.parse(localStorage.getItem('aes-studio:AES4:work:'+location.pathname)).format") == "AES/4"
+    assert page.evaluate("JSON.parse(localStorage.getItem('aes-studio:AES5:work:'+location.pathname)).format") == "AES/5"
     assert not errors, errors
     context.close()
     print("PASS studio release, old draft recovery, isolated demo, faceplates, direct wire drag, ends, palette, undo, cancel, persisted route and color")

@@ -111,12 +111,14 @@ with sync_playwright() as pw:
             expect(page.locator(".boarddrawing")).to_be_visible()
             page.evaluate("document.fonts.ready")
         baseline,p=pages
-        assert p.evaluate("model.format")=="AES/4"
+        assert p.evaluate("model.format")=="AES/5"
         old=baseline.evaluate("model")
         for bid in ("main","reserve","solar"):
-            p.locator('[data-board="'+bid+'"]').click()
-            assert endpoints(p)
-            p.locator(".layout").screenshot(path=str(evidence/f"{width}-{bid}-physical.png"),animations="disabled")
+            for page in pages: page.locator('[data-board="'+bid+'"]').click()
+            assert endpoints(p)==endpoints(baseline)
+            assert baseline.locator("#main").inner_html()==p.locator("#main").inner_html(),bid
+            imgs=[page.locator(".layout").screenshot(path=str(evidence/f"{width}-{bid}-physical-{i}.png"),animations="disabled") for i,page in enumerate(pages)]
+            assert imgs[0]==imgs[1],bid
         # Reset view state after visiting all three boards.
         for page in pages:
             page.reload()
@@ -124,13 +126,32 @@ with sync_playwright() as pw:
             page.evaluate("document.fonts.ready")
         for name in ("overview","buildings","calc","inventory"):
             for page in pages: section(page,name)
-            assert baseline.locator("#main").inner_html()==p.locator("#main").inner_html(),name
-            assert baseline.locator("#side").inner_html()==p.locator("#side").inner_html(),name
+            # Compare the same DOM after mapping only renamed address attributes on a detached old DOM clone.
+            def dom(page,selector,old):
+                return page.locator(selector).evaluate("""(el,old)=>{
+                  const copy=el.cloneNode(true),esc=s=>s.replace(/~/g,'~0').replace(/\\//g,'~1');
+                  if(old)for(const e of copy.querySelectorAll('[data-bundle],[data-caption-key]')){
+                    for(const k of ['data-bundle','data-caption-key'])if(e.hasAttribute(k)){
+                      const value=e.getAttribute(k);e.setAttribute(k,'/'+JSON.parse(value).map(esc).join('/'));
+                    }
+                  }
+                  return copy.innerHTML;
+                }""",old)
+            assert dom(baseline,"#main",True)==dom(p,"#main",False),name
+            assert dom(baseline,"#side",True)==dom(p,"#side",False),name
             images=[page.locator(".layout").screenshot(animations="disabled",path=str(evidence/f"{width}-{name}-{i}.png")) for i,page in enumerate(pages)]
             assert images[0]==images[1],name
+        # Compare actual grouped and free diagrams; only the address attributes may change.
+        for mode in ("columns","free"):
+            for page in pages:
+                section(page,"network")
+                page.locator('[data-act="networkMode"][data-key="'+mode+'"]').click()
+                page.mouse.move(0,0)
+            images=[page.locator(".layout").screenshot(animations="disabled",path=str(evidence/f"{width}-network-{mode}-{i}.png")) for i,page in enumerate(pages)]
+            assert images[0]==images[1],mode
         if width==1600:
             section(p,"board");p.locator('[data-board="main"]').click()
-            m=p.evaluate("""() => {const m=makeDemo(),l=m.links.line2;put(l.wires,l.wireOrder,'second',{...clone(l.wires.w2),name:'Вторая клемма',a:'out-N'});return checkModel(m);}""")
+            m=p.evaluate("""() => {const m=makeDemo(),l=m.links.line2;put(l.wires,'second',{...clone(l.wires.w2),name:'Вторая клемма',a:'out-N'});return checkModel(m);}""")
             import_project(p,m)
             first=endpoints(p)
             assert next(x for x in first if x[0]=="w2" and x[1].startswith("/nodes/q1/"))[2]!=next(x for x in first if x[0]=="second" and x[1].startswith("/nodes/q1/"))[2]
@@ -159,17 +180,17 @@ with sync_playwright() as pw:
             p.locator("#importfile").set_input_files({"name":"old.json","mimeType":"application/json","buffer":json.dumps(old,ensure_ascii=False).encode()})
             expect(p.locator("#toast")).to_contain_text("Импорт отклонён")
             assert p.evaluate("JSON.stringify(model)")==before
-            # Actual local AES/3 bytes remain untouched even after new AES/4 edits.
+            # Actual local AES/4 bytes remain untouched even after new AES/5 edits.
             raw=json.dumps(old,ensure_ascii=False)
-            p.evaluate("""raw=>{localStorage.setItem('aes-studio:AES3:work:'+location.pathname,raw)}""",raw)
+            p.evaluate("""raw=>{localStorage.setItem('aes-studio:AES4:work:'+location.pathname,raw)}""",raw)
             p.reload()
             p.get_by_role("button",name="Версия студии "+p.locator("#release").inner_text()+" · выбрать проект",exact=True).click()
             with p.expect_download() as downloaded:dialog.get_by_role("button",name="Скачать прежний черновик").click()
             assert Path(downloaded.value.path()).read_text(encoding="utf-8")==raw
-            assert p.evaluate("localStorage.getItem('aes-studio:AES3:work:'+location.pathname)")==raw
+            assert p.evaluate("localStorage.getItem('aes-studio:AES4:work:'+location.pathname)")==raw
             p.keyboard.press("Escape")
         assert not errors,errors
         for context in contexts:context.close()
     custom_terminal(browser)
     browser.close()
-print("P0-04 B GUI PASS: actual SVG endpoints all 3 boards, 8 exact unchanged screen pairs, distinct terminals, permutation, zoom, move, unresolved undo, AES/3 refusal/recovery")
+print("P0-04 B GUI PASS: actual SVG endpoints all 3 boards, 18 exact screen pairs, distinct terminals, permutation, zoom, move, unresolved undo, AES/4 refusal/recovery")
