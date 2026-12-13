@@ -34,3 +34,11 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/POST-R5-ROADMAP.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-host.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-host-browser.py"
