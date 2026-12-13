@@ -74,3 +74,11 @@ relations:
     target:
       kind: artifact
       path: "designer/m1-host-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-transaction.js"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-host-browser.py"
