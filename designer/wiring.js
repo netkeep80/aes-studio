@@ -22,8 +22,7 @@ function terminalPoint(box,key){
 function wireReady(l,w){
   return !!(w&&terminalFor(node(l.from.node),l.from.port,w.a)?.entry&&terminalFor(node(l.to.node),l.to.port,w.b)?.entry);
 }
-const pointerToken=s=>s.replace(/~/g,'~0').replace(/\//g,'~1');
-function terminalAddress(nid,key){return '/nodes/'+pointerToken(nid)+'/terminals/'+pointerToken(key);}
+function terminalAddress(nid,key){return address('nodes',nid,'terminals',key);}
 function drawBox(box,isBoard){
   const {id:nid,n,x,y,w,h}=box,k=kinds[n.kind],limit=Math.max(3,Math.floor((w-9)/6));
   let out='<g class="wirednode" data-node="'+esc(nid)+'" tabindex="0" role="button" aria-label="'+esc(n.tag+' · '+n.name)+'"><title>'+esc(n.tag+' · '+n.name)+'</title>';
@@ -80,7 +79,7 @@ function drawGeometry(ns,ls,b){
   }
   const exitGroups=new Map();
   for(const [lid,l] of ls){
-    for(const [wid,wire] of l.wireOrder.length?wireEntries(l):[[null,null]]){
+    for(const [wid,wire] of count(l.wires)?wireEntries(l):[[null,null]]){
       if(b&&!wireReady(l,wire))continue;
       const f=boxes.get(l.from.node),t=boxes.get(l.to.node);
       const from=f&&(b?terminalPoint(f,wire.a):f.pins.get(l.from.port)),to=t&&(b?terminalPoint(t,wire.b):t.pins.get(l.to.port));
@@ -153,7 +152,7 @@ function wireDrawing(ns,ls,bid=null){
 }
 function panelWireList(bid){
   const links=entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===bid||node(l.to.node).place?.board===bid);
-  if(links.length&&links.every(([,l])=>l.wireOrder.length===0))return '<div class="wireempty"><strong>У связей этого щита пока нет проводов.</strong><span>Для цветной трассы укажите провод в связи или откройте демонстрационный щит.</span>'+act('addWireTo','Добавить первый провод','plus','',extraAttr('id',links[0][0]))+act('studio','Открыть выбор проекта','folder')+'</div>';
+  if(links.length&&links.every(([,l])=>count(l.wires)===0))return '<div class="wireempty"><strong>У связей этого щита пока нет проводов.</strong><span>Для цветной трассы укажите провод в связи или откройте демонстрационный щит.</span>'+act('addWireTo','Добавить первый провод','plus','',extraAttr('id',links[0][0]))+act('studio','Открыть выбор проекта','folder')+'</div>';
   const buttons=links.flatMap(([,l])=>wireEntries(l).map(([wid,w])=>act('wireOptions',w.name+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag+(wireReady(l,w)?'':' · физические концы не определены'),'link','',extraAttr('id',wid))));
   const unresolved=links.reduce((n,[,l])=>n+wireEntries(l).filter(([,w])=>!wireReady(l,w)).length,0);
   return (unresolved?'<div class="wirehint" role="status">Не определены физические концы или геометрия: '+unresolved+' провод(а). Назначьте клеммы в свойствах провода.</div>':'')+'<details class="wirecatalog"><summary>Провода щита ('+buttons.length+')</summary><div class="chooseitems">'+buttons.join('')+'</div></details>';
@@ -182,8 +181,8 @@ function wireMenu(ref){
 }
 function parsePin(key){
   if(key.startsWith('/nodes/')){
-    const parts=key.split('/'),decode=s=>s.replace(/~1/g,'/').replace(/~0/g,'~');
-    return {node:decode(parts[2]),terminal:decode(parts[4])};
+    const parts=addressParts(key);
+    return {node:parts[1],terminal:parts[3]};
   }
   const [node,port]=key.split(':');return {node,port};
 }

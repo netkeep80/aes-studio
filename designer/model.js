@@ -60,22 +60,58 @@ function integer(n,min,max) { return Number.isInteger(n) && n>=min && n<=max; }
 const projectCollections=['boards','nodes','links','areas','cables'];
 const dict=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
 const byId=(map,key)=>typeof key==='string'&&own(map,key)?map[key]:undefined;
-const entries=(m,name)=>m.order[name].map(key=>[key,m[name][key]]);
-const wireEntries=l=>l.wireOrder.map(key=>[key,l.wires[key]]);
-function put(map,order,key,value){
-  if(!own(map,key))order.push(key);
+const keyCompare=(a,b)=>a<b?-1:a>b?1:0;
+const orderedEntries=map=>Object.entries(map).sort(([,a],[,b])=>a.rank-b.rank);
+const entries=(m,name)=>orderedEntries(m[name]);
+const wireEntries=l=>orderedEntries(l.wires);
+const count=map=>Object.keys(map).length;
+function put(map,key,value){
+  value.rank=own(map,key)?map[key].rank:count(map);
   Object.defineProperty(map,key,{value,enumerable:true,writable:true,configurable:true});
 }
-function drop(map,order,key){if(own(map,key)){delete map[key];order.splice(order.indexOf(key),1);}}
-function setEntity(m,name,key,value){put(m[name],m.order[name],key,value);}
-function removeEntity(m,name,key){drop(m[name],m.order[name],key);}
-function checkCollection(map,order,limit,ids){
-  assert(dict(map)&&Array.isArray(order)&&order.length<=limit&&Object.keys(map).length===order.length,'Повреждена структура проекта.');
-  for(const key of order){
-    const value=typeof key==='string'&&byId(map,key);
-    assert(typeof key==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(key)&&!ids.has(key)&&dict(value)&&!own(value,'id'),'Некорректный или повторяющийся ID.');
-    ids.add(key);
+function drop(map,key){
+  if(!own(map,key))return;
+  const rank=map[key].rank;delete map[key];
+  for(const value of Object.values(map))if(value.rank>rank)value.rank--;
+}
+function setEntity(m,name,key,value){put(m[name],key,value);}
+function removeEntity(m,name,key){drop(m[name],key);pruneDiagramRoutes(m);}
+function shape(value,required,optional=[]){
+  assert(dict(value)&&required.every(k=>own(value,k))&&Object.keys(value).every(k=>required.includes(k)||optional.includes(k)),'Некорректные поля AES/5.');
+}
+function checkCollection(map,limit,ids){
+  assert(dict(map)&&count(map)<=limit,'Повреждена структура проекта.');
+  const ranks=new Set(),size=count(map);
+  for(const [key,value] of Object.entries(map)){
+    assert(/^[a-zA-Z0-9_-]{1,80}$/.test(key)&&!ids.has(key)&&dict(value)&&!own(value,'id')&&integer(value.rank,0,size-1)&&!ranks.has(value.rank),'Некорректный ID или ранг.');
+    ids.add(key);ranks.add(value.rank);
   }
+}
+const pointerToken=s=>s.replace(/~/g,'~0').replace(/\//g,'~1');
+function address(...parts){return '/'+parts.map(pointerToken).join('/');}
+function addressParts(key){
+  assert(typeof key==='string'&&key.startsWith('/')&&!/~(?![01])/.test(key),'Некорректный составной адрес.');
+  return key.slice(1).split('/').map(s=>s.replace(/~1/g,'/').replace(/~0/g,'~'));
+}
+const bundleAddress=(a,b)=>address(...[a,b].sort(keyCompare));
+const edgeAddress=(lid,wid)=>wid===null?address('links',lid):address('links',lid,'wires',wid);
+function validDiagramKey(m,view,key){
+  try{
+    const p=addressParts(key);
+    if(view==='free'){
+      if(p[0]!=='links'||!byId(m.links,p[1]))return false;
+      return p.length===2||p.length===4&&p[2]==='wires'&&!!byId(m.links[p[1]].wires,p[3]);
+    }
+    const group=k=>!!(byId(m.boards,k)||byId(m.areas,k)||byId(m.nodes,k));
+    return p.length===2&&keyCompare(p[0],p[1])<0&&group(p[0])&&group(p[1]);
+  }catch{return false;}
+}
+function pruneDiagramRoutes(m){
+  for(const [view,routes] of Object.entries(m.diagramRoutes||{})){
+    for(const key of Object.keys(routes))if(!validDiagramKey(m,view,key))delete routes[key];
+    if(!count(routes))delete m.diagramRoutes[view];
+  }
+  if(m.diagramRoutes&&!count(m.diagramRoutes))delete m.diagramRoutes;
 }
 function fits(model, boardKey, row, slot, width, except='') {
   const board=byId(model.boards,boardKey);
@@ -92,10 +128,10 @@ function vacancy(model,boardKey,width,except='') {
 function nodePorts(n) { return n.kind==='custom' ? n.ports : kinds[n.kind][4]; }
 function portEntries(n) {
   const result=Object.entries(nodePorts(n));
-  return n.kind==='custom' ? result.sort(([a],[b])=>a<b?-1:a>b?1:0) : result;
+  return n.kind==='custom' ? result.sort(([a],[b])=>keyCompare(a,b)) : result;
 }
 function terminalEntries(n){
-  return Object.entries(n.terminals).sort(([a],[b])=>a<b?-1:a>b?1:0);
+  return Object.entries(n.terminals).sort(([a],[b])=>keyCompare(a,b));
 }
 function checkTerminals(n){
   assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');
@@ -119,46 +155,51 @@ function validatePorts(n) {
   const ps=n.ports;
   assert(ps && typeof ps==='object' && !Array.isArray(ps) && Object.keys(ps).length<=32,'Допустимо до 32 пользовательских портов.');
   for(const [key,p] of Object.entries(ps)){
+    shape(p,['label','medium','dir']);
     assert(/^[a-zA-Z][a-zA-Z0-9_-]{0,30}$/.test(key) && dict(p) && !own(p,'id') && str(p.label,60) &&
       ['AC','DC','CTRL','PE'].includes(p.medium) && ['in','out','both'].includes(p.dir),'Проверьте имя, тип и направление порта.');
   }
 }
 function checkModel(m) {
-  assert(m?.format==='AES/4','Эта версия студии открывает проекты AES/4.');
-  assert(str(m.title)&&dict(m.order)&&Object.keys(m.order).length===projectCollections.length,'Повреждена структура проекта.');
+  assert(m?.format==='AES/5','Эта версия студии открывает проекты AES/5.');
+  shape(m,['format','title',...projectCollections],['diagramRoutes']);
+  assert(str(m.title),'Повреждена структура проекта.');
   const ids=new Set(),cells=new Set(),edges=new Set();
   const limits=[120,3000,10000,1000,10000];
   for(const [i,name] of projectCollections.entries()){
-    assert(own(m,name)&&own(m.order,name),'Повреждена структура проекта.');
-    checkCollection(m[name],m.order[name],limits[i],ids);
+    checkCollection(m[name],limits[i],ids);
   }
   for(const b of Object.values(m.boards)){
+    shape(b,['rank','name','tag','location','rows','slots'],['area','xy']);
     assert(str(b.name)&&str(b.tag,32)&&optionalText(b.location)&&integer(b.rows,1,12)&&integer(b.slots,1,48),'Проверьте название и размеры щита.');
   }
   for(const n of Object.values(m.nodes)){
+    shape(n,['rank','kind','tag','name','rating','note','width','place','terminals'],['location','area','power','xy','freeXY',...(n.kind==='custom'?['ports']:[])]);
     assert(typeof n.kind==='string'&&own(kinds,n.kind)&&str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(n.width,0,48),'Проверьте свойства устройства.');
     if(n.kind==='custom')validatePorts(n);
     checkTerminals(n);
     if(n.location!==undefined)assert(optionalText(n.location),'Проверьте место установки.');
     if(n.place!==null){
+      shape(n.place,['board','row','slot']);
       const p=n.place,b=byId(m.boards,p?.board);
       assert(b&&integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
       for(let s=p.slot;s<p.slot+n.width;s++){const k=JSON.stringify([p.board,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
     }
   }
   for(const l of Object.values(m.links)){
+    shape(l,['rank','from','to','label','wires']);shape(l.from,['node','port']);shape(l.to,['node','port']);
     const f=byId(m.nodes,l.from?.node),t=byId(m.nodes,l.to?.node);
     assert(f&&t&&f!==t,'Линия должна соединять два разных устройства.');
     assert(typeof l.from.port==='string'&&typeof l.to.port==='string'&&own(nodePorts(f),l.from.port)&&own(nodePorts(t),l.to.port),'Не найден порт устройства.');
     const a=nodePorts(f)[l.from.port],b=nodePorts(t)[l.to.port];
     assert(a.dir!=='in'&&b.dir!=='out'&&a.medium===b.medium&&optionalText(l.label),'Порты линии несовместимы.');
     const key=JSON.stringify([l.from.node,l.from.port,l.to.node,l.to.port]);assert(!edges.has(key),'Такая связь уже есть.');edges.add(key);
-    checkCollection(l.wires,l.wireOrder,256,ids);
+    checkCollection(l.wires,256,ids);
   }
   checkPhysical(m);
   return m;
 }
-function newProject(title){return {format:'AES/4',title,boards:{},nodes:{},links:{},areas:{},cables:{},order:{boards:[],nodes:[],links:[],areas:[],cables:[]}};}
+function newProject(title){return {format:'AES/5',title,boards:{},nodes:{},links:{},areas:{},cables:{}};}
 // Synthetic editor fixture, not an actual installation or wiring design.
 function makeDemo() {
   const m=newProject('Учебный стенд AC/DC');
@@ -191,7 +232,7 @@ function makeDemo() {
   add('room','load','EL1','Нагрузка A','AC');
   add('socket','load','EL2','Нагрузка B','AC');
   add('appliance','load','EL3','Нагрузка C','AC');
-  function wire(a,ap,b,bp) {setEntity(m,'links','line'+(m.order.links.length+1),{from:{node:a,port:ap},to:{node:b,port:bp},label:'',wires:{},wireOrder:[]});}
+  function wire(a,ap,b,bp) {setEntity(m,'links','line'+(count(m.links)+1),{from:{node:a,port:ap},to:{node:b,port:bp},label:'',wires:{}});}
   wire('grid','out','q1','in');wire('q1','out','sa1','a');wire('gen','out','sa1','b');
   wire('sa1','out','q5','in');wire('gen','out','kt1','in');wire('q5','out','sa2','a');
   wire('kt1','out','sa2','b');wire('kv1','out','km1','coil');wire('sa2','out','km1','in');wire('km1','out','ups','ac');

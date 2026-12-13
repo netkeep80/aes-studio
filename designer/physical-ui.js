@@ -50,7 +50,7 @@ function stockFields(s){
 function readStock(){return {mark:val('mark').trim(),material:val('material'),section:readNumber('section'),length:readNumber('length')};}
 function cableForm(cid=null){
   const c=cid===null?null:byId(model.cables,cid),item=c||stockBase();
-  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(model.order.cables.length+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),()=>{
+  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(count(model.cables)+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),()=>{
     const rec={...item,...readStock(),name:val('name').trim(),cores:+val('cores')};
     change(m=>setEntity(m,'cables',cid??id(),rec));closeDialog();
   });
@@ -77,8 +77,8 @@ function wireForm(lid,wid=null,seed=null){
      if(cable){for(const k of ['mark','section','material','length','design'])delete rec[k];}
      change(m=>{
        let row=lid==null?null:byId(m.links,lid);
-       if(!row){row={from:source,to:target,label:'',wires:{},wireOrder:[]};setEntity(m,'links',id(),row);}
-       put(row.wires,row.wireOrder,wid??id(),rec);
+       if(!row){row={from:source,to:target,label:'',wires:{}};setEntity(m,'links',id(),row);}
+       put(row.wires,wid??id(),rec);
      });closeDialog();message('Провод сохранён.');
    });
   const f=$('#form').elements;
@@ -93,7 +93,7 @@ function wireForm(lid,wid=null,seed=null){
   if(wire)$('#form').dataset.wire=wid;
 }
 function rawWire(wireKey,m=model){
-  for(const linkKey of m.order.links){
+  for(const [linkKey] of entries(m,'links')){
     const link=m.links[linkKey],wire=byId(link.wires,wireKey);
     if(wire)return {wireKey,linkKey,wire,link};
   }
@@ -101,7 +101,7 @@ function rawWire(wireKey,m=model){
 function bundleRows(ls){
   const rows=physicalRows(model).filter(x=>ls.has(x.linkKey));
   return '<div class="bundlelist">'+rows.map(({wireKey:wid,wire:w,link:l})=>act('editWire',w.name+' · '+(byId(model.cables,w.cable)?.name||'Отдельный провод')+' · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'link','',extraAttr('id',wid))).join('')+
-  [...ls].map(k=>[k,byId(model.links,k)]).filter(([,l])=>!l.wireOrder.length).map(([lid,l])=>act('addWireTo','Указать провод · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'plus','',extraAttr('id',lid))).join('')+'</div>';
+  [...ls].map(k=>[k,byId(model.links,k)]).filter(([,l])=>!count(l.wires)).map(([lid,l])=>act('addWireTo','Указать провод · '+node(l.from.node).tag+' → '+node(l.to.node).tag,'plus','',extraAttr('id',lid))).join('')+'</div>';
 }
 function wiresList(lid,l){
   return '<div class="bundlelist">'+wireEntries(l).map(([wid,w])=>act('editWire',w.name+' · '+coreColors[w.color][0],'edit','',extraAttr('id',wid))).join('')+act('addWireTo','Добавить провод','plus','',extraAttr('id',lid))+'</div>';
@@ -125,13 +125,13 @@ function findStock(m,id){
 }
 function circuitForm(sid){
   const item=findStock(model,sid);
-  const d=item.design||{members:[],method:'',factor:1,drop:3}, eligible=entries(model,'nodes').filter(([,n])=>n.power);
-  const members=eligible.map(([nid,n])=>'<label class="member"><input type="checkbox" name="members" value="'+esc(nid)+'" '+(d.members.includes(nid)?'checked':'')+'>'+esc(n.tag+' · '+n.name+' · '+numberText(loadCurrent(n.power))+' А')+'</label>').join('');
+  const d=item.design||{members:{},method:'',factor:1,drop:3}, eligible=entries(model,'nodes').filter(([,n])=>n.power);
+  const members=eligible.map(([nid,n])=>'<label class="member"><input type="checkbox" name="members" value="'+esc(nid)+'" '+(own(d.members,nid)?'checked':'')+'>'+esc(n.tag+' · '+n.name+' · '+numberText(loadCurrent(n.power))+' А')+'</label>').join('');
   const media=physicalRows(model).filter(r=>r.wire.cable===sid||r.wireKey===sid).filter(r=>!['PE','N'].includes(r.wire.role)).map(r=>medium(r.link));
   modal('Расчёт · '+item.name,'<div class="fields">'+field('Метод прокладки',select('method',opt('','Условия не заданы',d.method)+(item.cores?opt('B2','B2 · многожильный кабель в трубе',d.method):opt('B1','B1 · отдельные проводники в трубе',d.method))),true)+
     field('Общий поправочный коэффициент',numeric('factor',d.factor,.01,1))+field('Допустимое падение участка, %',numeric('drop',d.drop,.01,20))+'</div><p>Cu, ПВХ 70 °C, базовая температура воздуха 30 °C. Укажите общий коэффициент условий и группировки. Длина '+numberText(item.length)+' м.</p><fieldset class="members"><legend>Одновременные нагрузки или один источник</legend>'+(members||'Задайте электрические данные в свойствах устройства.')+'</fieldset><div id="calcresult" aria-live="polite"></div><p>Предварительный номинал по перегрузке. Ток КЗ, время отключения, пусковые токи и паспорт аппарата проверяются отдельно. Для DC требуется аппарат с подходящим DC-рейтингом.</p>',
     commitButtons('Сохранить условия'),()=>{const design=read();change(m=>findStock(m,sid).design=design);closeDialog();});
-  function read(){return {method:val('method'),factor:readNumber('factor'),drop:readNumber('drop'),members:[...document.querySelectorAll('input[name=members]:checked')].map(el=>el.value)};}
+  function read(){return {method:val('method'),factor:readNumber('factor'),drop:readNumber('drop'),members:Object.fromEntries([...document.querySelectorAll('input[name=members]:checked')].map(el=>[el.value,true]))};}
   function update(){
     const d=read(),r=calculateCircuit(model,{...item,design:d},media);
     const list=[['Расчётный ток Ib',r.current==null?'—':numberText(r.current)+' А']];

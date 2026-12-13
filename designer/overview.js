@@ -19,9 +19,9 @@ function mapData(){
   }
   for(const [lid,l] of entries(model,'links')){
     const a=byNode.get(l.from.node),b=byNode.get(l.to.node);if(a===b)continue;
-    const key=JSON.stringify([a,b].sort());
+    const key=bundleAddress(a,b);
     if(!bundles.has(key))bundles.set(key,{a,b,links:new Set(),cables:new Set(),loose:0,unknown:0});
-    const bundle=bundles.get(key);bundle.links.add(lid);if(!l.wireOrder.length)bundle.unknown++;
+    const bundle=bundles.get(key);bundle.links.add(lid);if(!count(l.wires))bundle.unknown++;
     for(const [,w] of wireEntries(l)){if(w.cable)bundle.cables.add(w.cable);else bundle.loose++;}
   }
   let i=0;
@@ -52,7 +52,7 @@ Object.assign(actions,{
   removeCable:()=>{const cid=$('#form').dataset.cable;if(physicalRows(model).some(r=>r.wire.cable===cid))throw Error('Кабель содержит жилы. Сначала переназначьте их.');confirmAction('Удалить кабель?',byId(model.cables,cid).name,'Удалить',()=>change(m=>removeEntity(m,'cables',cid)));},
   addWireTo:el=>wireForm(el.dataset.id),
   editWire:el=>{const r=rawWire(el.dataset.id);wireForm(r.linkKey,r.wireKey);},
-  removeWire:()=>{const wid=$('#form').dataset.wire,r=rawWire(wid);confirmAction('Удалить провод?',r.wire.name+' · функциональная связь сохранится.','Удалить',()=>change(m=>{const l=byId(m.links,r.linkKey);drop(l.wires,l.wireOrder,wid);}));},
+  removeWire:()=>{const wid=$('#form').dataset.wire,r=rawWire(wid);confirmAction('Удалить провод?',r.wire.name+' · функциональная связь сохранится.','Удалить',()=>change(m=>{const l=byId(m.links,r.linkKey);drop(l.wires,wid);pruneDiagramRoutes(m);}));},
   boardFocus:()=>{boardFocus=!boardFocus;selectedWire='';render();},
   boardScale:()=>{boardScale=boardScale==='fit'?'actual':'fit';render();},
   boardMode:el=>{routeEdit=null;clearPin();boardMode=el.dataset.key;render();},
