@@ -39,7 +39,7 @@ range('function persist(){','function nav(next)',[
 ].join('\n'));
 replace("past.length?'':'disabled'","'disabled'");replace("future.length?'':'disabled'","'disabled'");
 range('function saveMenu(){','function showNode(target)',[
- 'function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. M1-B не создаёт новый genesis.</p>");}',
+ 'function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. M1-B сохраняет существующую историю.</p>");}',
  'function fileMenu(){modal("Проект",act("projectTitle","Переименовать","edit")+act("studio","Выбрать проект","house"));}',
  'function unavailable(){message("Вне исследованного объёма M1-B");}',
  'function readImport(){unavailable();}'
