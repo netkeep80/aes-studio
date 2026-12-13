@@ -7,7 +7,7 @@ function clipped(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
 function svgPoint(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 function linePath(points){return points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');}
 function nodeBox(nid,n,x,y,w,h){
-  const ps=Object.entries(nodePorts(n)),pins=new Map();
+  const ps=portEntries(n),pins=new Map();
   for(const side of [-1,1]){
     const row=ps.filter(([,p])=>(p.dir==='in'?-1:1)===side);
     row.forEach(([k,p],i)=>pins.set(k,{x:x+w*(i+1)/(row.length+1),y:side<0?y:y+h,side,node:nid,port:k,p}));

@@ -90,6 +90,10 @@ function vacancy(model,boardKey,width,except='') {
   return null;
 }
 function nodePorts(n) { return n.kind==='custom' ? n.ports : kinds[n.kind][4]; }
+function portEntries(n) {
+  const result=Object.entries(nodePorts(n));
+  return n.kind==='custom' ? result.sort(([a],[b])=>a<b?-1:a>b?1:0) : result;
+}
 function validatePorts(n) {
   const ps=n.ports;
   assert(ps && typeof ps==='object' && !Array.isArray(ps) && Object.keys(ps).length<=32,'Допустимо до 32 пользовательских портов.');

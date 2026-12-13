@@ -38,3 +38,27 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/POST-R5-ROADMAP.md"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/model.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/wiring.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/p0-port-order.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/r2-equivalence.py"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
