@@ -167,7 +167,7 @@ function nodeForm(edit=false,at=null){
     field('Название',textInput('name',n?.name||kinds[initialKind][0]),true)+field('Размещение',select('board',opt('','Вне щита',initialBoard)+entries(model,'boards').map(([bid,b])=>opt(bid,b.tag+' · '+b.name,initialBoard)).join('')),true)+
     field('Ширина, модулей',numberInput('width',n?.width??kinds[initialKind][2],0,48))+field('DIN-рейка',numberInput('row',p?.row||1,1,12))+field('Первое место',numberInput('slot',p?.slot||1,1,48))+
     field('Место в доме',textInput('location',n?.location||'',500,false),true)+areaField(n?.area)+powerFields(n)+
-    '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+Object.entries(n?.kind==='custom'?n.ports:kinds.custom[4]).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
+    '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
     field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),()=>{
       const boardVal=val('board'), rec={kind:val('kind'),tag:val('tag').trim(),name:val('name').trim(),rating:val('rating').trim(),note:val('note').trim(),width:+val('width'),place:boardVal?{board:boardVal,row:+val('row'),slot:+val('slot')}:null};
       rec.location=val('location').trim();rec.area=val('area');rec.power=readPower();if(n?.xy)rec.xy=n.xy;if(n?.freeXY)rec.freeXY=n.freeXY;
@@ -196,7 +196,7 @@ function nodeForm(edit=false,at=null){
 }
 function linkForm(existingKey=null){
   if(model.order.nodes.length<2){message('Для связи нужны два устройства.');return;}
-  const orig=existingKey?byId(model.links,existingKey):null, candidates=(dir,md=null,exclude='')=>entries(model,'nodes').flatMap(([nid,n])=>Object.entries(nodePorts(n)).filter(([key,p])=>nid!==exclude&&(p.dir===dir||p.dir==='both')&&(!md||p.medium===md)).map(([key,p])=>({node:nid,port:key,medium:p.medium,title:n.tag+' · '+n.name+' / '+p.label+' ('+p.medium+')'})));
+  const orig=existingKey?byId(model.links,existingKey):null, candidates=(dir,md=null,exclude='')=>entries(model,'nodes').flatMap(([nid,n])=>portEntries(n).filter(([key,p])=>nid!==exclude&&(p.dir===dir||p.dir==='both')&&(!md||p.medium===md)).map(([key,p])=>({node:nid,port:key,medium:p.medium,title:n.tag+' · '+n.name+' / '+p.label+' ('+p.medium+')'})));
   const rep=e=>e.node+':'+e.port, origins=candidates('out');
   const prefer=orig?.from||origins.find(e=>e.node===selected)||origins.find(e=>candidates('in',e.medium,e.node).some(t=>t.node===selected))||origins[0];
   if(!prefer){message('У устройств пока нет выходных портов.');return;}

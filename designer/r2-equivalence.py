@@ -66,6 +66,46 @@ def board_remove(page):
 def import_payload(page, payload):
     page.locator("#importfile").set_input_files({"name":"r4.json","mimeType":"application/json","buffer":payload.encode("utf-8")})
 
+
+def custom_port_witness(page):
+    # The same valid device, connected to a physical wire in the existing demo,
+    # serialized twice with different insertion order of its own port keys.
+    first = page.evaluate("""() => {
+        const m=makeDemo(),n=m.nodes.q1;
+        n.kind='custom';
+        n.ports={p2:{label:'P2',medium:'AC',dir:'in'},out:{label:'Out',medium:'AC',dir:'out'},p1:{label:'P1',medium:'AC',dir:'in'},in:{label:'In',medium:'AC',dir:'in'},A:{label:'A',medium:'AC',dir:'both'}};
+        m.links.line1.to.port='p1';
+        return checkModel(m);
+    }""")
+    second = json.loads(json.dumps(first))
+    second["nodes"]["q1"]["ports"] = dict(reversed(list(second["nodes"]["q1"]["ports"].items())))
+    assert first == second
+    observations = []
+    for data in (first,second):
+        import_payload(page,json.dumps(data,ensure_ascii=False))
+        page.get_by_role("dialog").get_by_role("button",name="Открыть",exact=True).click()
+        assert page.evaluate("model") == first
+        view = []
+        for section in ("board","network","free"):
+            show_section(page,section)
+            view.append((page.locator("#main").inner_html(),page.locator("#side").inner_html(),page.locator(".layout").screenshot(animations="disabled")))
+        # Inspect actual dialogs and selection controls, not a surrogate form.
+        page.evaluate("selected='q1';nodeForm(true)")
+        assert page.locator('.portrow input[aria-label="ID порта"]').evaluate_all("els=>els.map(e=>e.value)") == ["A","in","out","p1","p2"]
+        view.append(page.locator("#form").inner_html())
+        page.evaluate("closeDialog()")
+        page.evaluate("linkForm('line1')")
+        view.append(page.locator("#form").inner_html())
+        page.evaluate("closeDialog();saveMenu()")
+        with page.expect_download() as downloaded:
+            page.locator('[data-act="downloadJSON"]').click()
+        exported=json.loads(Path(downloaded.value.path()).read_text(encoding="utf-8"))
+        assert exported == first
+        assert list(exported["nodes"]["q1"]["ports"]) == list(data["nodes"]["q1"]["ports"])
+        observations.append(view)
+    assert observations[0] == observations[1], "P0-01 geometry, route, or form depends on serialized port order"
+    print("P0-01 custom ports: 3 exact DOM/PNG pairs, 2 forms, JSON roundtrip PASS")
+
 with sync_playwright() as pw:
     chrome = os.environ.get("AES_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
     browser = pw.chromium.launch(executable_path=chrome)
@@ -127,6 +167,7 @@ with sync_playwright() as pw:
             assert p.evaluate("JSON.stringify(model)") == before
             assert p.evaluate("[past.length,future.length]") == history
             print("R4-C strict duplicate and AES/2 import atomic refusal: 2/2 PASS")
+            custom_port_witness(pages[1])
         assert not errors, errors
         for c in contexts:
             c.close()
