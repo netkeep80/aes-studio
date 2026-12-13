@@ -101,7 +101,7 @@ function checkTerminals(n){
   assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');
   const used=new Set();
   for(const [key,t] of terminalEntries(n)){
-    assert(str(key,80)&&dict(t)&&!own(t,'id')&&Object.keys(t).length===2&&dict(t.ports)&&own(t,'entry'),'Проверьте описание физической клеммы.');
+    assert(str(key,80)&&!/[\u0000-\u001f\u007f]/.test(key)&&dict(t)&&!own(t,'id')&&Object.keys(t).length===2&&dict(t.ports)&&own(t,'entry'),'Проверьте описание физической клеммы.');
     for(const [p,v] of Object.entries(t.ports))assert(own(nodePorts(n),p)&&v===true,'Не найден порт физической клеммы.');
     if(t.entry===null)continue;
     const e=t.entry;

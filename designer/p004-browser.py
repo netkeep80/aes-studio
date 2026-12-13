@@ -32,6 +32,72 @@ def endpoints(page):
       }
       return records;
     }""")
+
+def custom_terminal(browser):
+    context=browser.new_context(viewport={"width":1600,"height":1000},offline=True)
+    p=context.new_page()
+    errors=[]
+    p.on("pageerror",lambda e:errors.append(str(e)))
+    p.goto(candidate.as_uri())
+    expect(p.locator(".boarddrawing")).to_be_visible()
+    dialog=p.get_by_role("dialog")
+    p.get_by_role("button",name="Свойства",exact=True).click()
+    dialog.get_by_role("combobox",name="Тип",exact=True).select_option("custom")
+    dialog.get_by_role("button",name="Порт",exact=True).click()
+    row=dialog.locator(".portrow").last
+    row.get_by_label("ID порта").fill("aux")
+    row.get_by_label("Название порта").fill("Дополнительный выход")
+    row.get_by_label("Направление порта").select_option("out")
+    dialog.get_by_role("button",name="Клемма",exact=True).click()
+    row=dialog.locator(".terminalrow").last
+    special=" Q/1~ "
+    row.get_by_label("Ключ клеммы").fill(special)
+    row.get_by_label("Ключи портов (через пробел)").fill("out aux")
+    row.get_by_label("Сторона ввода").select_option("bottom")
+    row.get_by_label("Координата ввода").fill("0.5")
+    dialog.get_by_role("button",name="Применить",exact=True).click()
+    expect(dialog).not_to_be_visible()
+    assert p.evaluate("key=>Object.hasOwn(model.nodes.q1.terminals,key)",special)
+    addr=p.evaluate('key=>terminalAddress("q1",key)',special)
+    assert addr=="/nodes/q1/terminals/ Q~11~0 "
+    p.locator(f'[data-pin="{addr}"] .terminalentry').click()
+    p.locator('[data-pin="/nodes/sa1/terminals/a"] .terminalentry').click()
+    expect(dialog.get_by_role("heading",name="Выбрать электрические концы")).to_be_visible()
+    dialog.get_by_role("combobox",name="Связь",exact=True).select_option(label="QF1 / aux → SA1 / a")
+    dialog.get_by_role("button",name="Выбрать",exact=True).click()
+    expect(dialog.get_by_role("heading",name="Проложить провод")).to_be_visible()
+    assert dialog.get_by_label("Клемма начала").input_value()==special
+    assert dialog.get_by_label("Клемма конца").input_value()=="a"
+    dialog.get_by_label("Обозначение провода").fill("P004 shared terminal")
+    dialog.get_by_role("button",name="Сохранить провод").click()
+    expect(dialog).not_to_be_visible()
+    ref=p.evaluate('physicalRows(model).find(x=>x.wire.name==="P004 shared terminal")')
+    assert ref["link"]["from"]["port"]=="aux" and ref["wire"]["a"]==special
+    wid=ref["wireKey"]
+    def start():
+        return next(x[2:] for x in endpoints(p) if x[0]==wid and x[1]==addr)
+    original=start()
+    p.evaluate("selected='q1';nodeForm(true)")
+    row=dialog.locator(".terminalrow").filter(has=p.locator(f'input[aria-label="Ключ клеммы"][value="{special}"]'))
+    row.get_by_label("Координата ввода").fill("0.6")
+    dialog.get_by_role("button",name="Применить",exact=True).click()
+    expect(dialog).not_to_be_visible()
+    changed=start()
+    assert changed[0]!=original[0] and changed[1]==original[1]
+    assert p.evaluate("wid=>rawWire(wid).wire.a",wid)==special
+    p.locator(".layout").screenshot(path=str(evidence/"1600-custom-shared-terminal.png"),animations="disabled")
+    before=p.evaluate("JSON.stringify(model)")
+    p.evaluate("selected='q1';nodeForm(true)")
+    row=dialog.locator(".terminalrow").filter(has=p.locator(f'input[aria-label="Ключ клеммы"][value="{special}"]'))
+    row.get_by_label("Ключ клеммы").fill("wrong-rename")
+    dialog.get_by_role("button",name="Применить",exact=True).click()
+    expect(dialog.get_by_role("alert")).to_contain_text("Не найдена совместимая физическая клемма")
+    assert p.evaluate("JSON.stringify(model)")==before
+    p.keyboard.press("Escape")
+    assert not errors,errors
+    context.close()
+    print("P0-04 C GUI PASS: actual custom terminal editing, escaped exact key, explicit choice of port, physical gesture, coordinate change preserves address, assigned rename atomic refusal")
+
 with sync_playwright() as pw:
     chrome=os.environ.get("AES_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
     browser=pw.chromium.launch(executable_path=chrome)
@@ -104,5 +170,6 @@ with sync_playwright() as pw:
             p.keyboard.press("Escape")
         assert not errors,errors
         for context in contexts:context.close()
+    custom_terminal(browser)
     browser.close()
 print("P0-04 B GUI PASS: actual SVG endpoints all 3 boards, 8 exact unchanged screen pairs, distinct terminals, permutation, zoom, move, unresolved undo, AES/3 refusal/recovery")

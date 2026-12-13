@@ -127,6 +127,7 @@ jobs:
           path: |
             dist/index.html
             ${{ runner.temp }}/r2-evidence
+            ${{ runner.temp }}/p004-evidence
           if-no-files-found: error
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b

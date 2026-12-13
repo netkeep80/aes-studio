@@ -185,7 +185,7 @@ function nodeForm(edit=false,at=null){
       }
       rec.terminals=Object.create(null);
       for(const row of document.querySelectorAll('.terminalrow')){
-        const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value.trim();
+        const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value;
         assert(!own(rec.terminals,k),'Ключ клеммы должен быть уникальным.');
         assert(!side.value||x.value!=='','Укажите координату ввода.');
         rec.terminals[k]={ports:Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true])),entry:side.value?{x:+x.value,side:side.value}:null};

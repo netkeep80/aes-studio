@@ -52,6 +52,15 @@ delete specials.nodes.q1.terminals.out;
 Object.defineProperty(specials.nodes.q1.terminals,'a/b~c',{value:oldTerm,enumerable:true,writable:true,configurable:true});
 specials.links.line2.wires.w2.a='a/b~c';
 c.checkModel(specials);witness(specials);assert.equal(c.terminalAddress('q1','a/b~c'),'/nodes/q1/terminals/a~1b~0c');
+// Identity is the exact key, including escaped characters and surrounding spaces.
+for(const key of ['__proto__','constructor',' Q/1~ ']){
+ const x=structuredClone(m),t=x.nodes.q1.terminals.out;
+ delete x.nodes.q1.terminals.out;
+ Object.defineProperty(x.nodes.q1.terminals,key,{value:t,enumerable:true,writable:true,configurable:true});
+ x.links.line2.wires.w2.a=key;c.checkModel(x);
+ assert( Object.hasOwn(x.nodes.q1.terminals,key));
+ witness(x);
+}
 const badCases=[
  x=>x.order.boards.pop(),x=>x.order.boards.push(x.order.boards[0]),x=>x.order.boards[0]='absent',x=>x.boards.main.id='main',
  x=>x.links.line1.wires.w1.id='w1',x=>x.links.line1.wireOrder.push('absent'),x=>x.diagramRoutes={free:{'w:w1':{key:'w:w1',color:'#112233'}}},
@@ -60,7 +69,8 @@ const badCases=[
  x=>delete x.nodes.q1.terminals,x=>x.nodes.q1.terminals.out.id='out',x=>x.nodes.q1.terminals.out.entry.x=1.1,x=>x.nodes.q1.terminals.out.entry.side='left',
  x=>x.nodes.q1.terminals.out.ports={missing:true},x=>x.nodes.q1.terminals.out.ports={out:false},
  x=>x.nodes.q1.terminals['out-N'].entry=x.nodes.q1.terminals.out.entry,x=>x.links.line2.wires.w2.a='missing',
- x=>x.links.line2.wires.w2.a='in',x=>x.links.line2.wires.w2.a='',x=>delete x.links.line2.wires.w2.a
+ x=>x.links.line2.wires.w2.a='in',x=>x.links.line2.wires.w2.a='',x=>delete x.links.line2.wires.w2.a,
+ x=>{const t=x.nodes.q1.terminals['out-N'];delete x.nodes.q1.terminals['out-N'];x.nodes.q1.terminals['line\nbreak']=t;}
 ];
 for(const mutate of badCases){const bad=structuredClone(m);mutate(bad);assert.throws(()=>c.checkModel(bad));}
 assert.throws(()=>c.checkModel(before));
@@ -68,4 +78,4 @@ const custom=structuredClone(m);custom.nodes.q1.kind='custom';custom.nodes.q1.po
 custom.links.line1.to.port='p1';custom.nodes.q1.terminals.in.ports={p1:true};c.checkModel(custom);
 const reversed=structuredClone(custom);reversed.nodes.q1.ports=Object.fromEntries(Object.entries(reversed.nodes.q1.ports).reverse());c.checkModel(reversed);
 assert.deepEqual([...c.nodeBox('q1',custom.nodes.q1,0,0,120,54).pins],[...c.nodeBox('q1',reversed.nodes.q1,0,0,120,54).pins]);
-console.log('P0-04 B native PASS: nonterminal demo equality, original calculations, physical SVG endpoints, distinct terminal choices, unresolved refusal, special key, permutation, 27 negative cases; actual candidate code');
+console.log('P0-04 B native PASS: nonterminal demo equality, original calculations, physical SVG endpoints, distinct terminal choices, unresolved refusal, special key, permutation, 28 negative cases; actual candidate code');
