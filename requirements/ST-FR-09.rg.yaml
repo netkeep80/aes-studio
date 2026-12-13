@@ -126,3 +126,7 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-common-route-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/P0-04-TERMINALS.md"

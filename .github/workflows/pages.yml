@@ -48,6 +48,10 @@ jobs:
           fi
           node designer/r5-integration.cjs dist/index.html
           node designer/p0-port-order.cjs dist/index.html
+          git worktree add --detach "$RUNNER_TEMP/p004-reference" 4c52ddc96a602ef8d1913ba31429aed8dc8d352e
+          python3 "$RUNNER_TEMP/p004-reference/designer/build.py" "$RUNNER_TEMP/p004-reference.html"
+          echo "89f1c20024bd13dccafc2798c5e8996cfc33f349bd1dcb1d24653ef060a77a33  $RUNNER_TEMP/p004-reference.html" | sha256sum -c -
+          node designer/p004-terminal-contract.cjs "$RUNNER_TEMP/p004-reference.html"
           if [ "${{ github.event.pull_request.base.sha || github.event.before }}" = 'd8749fcc94e2de0e8d71e823cc17678695d7d0c9' ]; then
             git worktree add --detach "$RUNNER_TEMP/r5-reference" d8749fcc94e2de0e8d71e823cc17678695d7d0c9
             python3 "$RUNNER_TEMP/r5-reference/designer/build.py" "$RUNNER_TEMP/r5-reference.html"

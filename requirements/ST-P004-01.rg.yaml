@@ -1,0 +1,40 @@
+format: repo-guard/requirement-v1
+id: ST-P004-01
+normative: "### ST-P004-01 — Единая геометрия физического присоединения\n\nВ физической проекции каждый проводник должен ссылаться на конкретные физические клеммы в пределах узлов электрического намерения; адрес и геометрия клеммы имеют один канонический источник. Изображение, интерактивный выбор и конечная точка трассы используют одно преобразование геометрии. Неизвестный конец или геометрия не считаются доказанным физическим соединением; недопустимые ссылки отклоняются. При изменении только трассы или размещения сохраняются электрические концы и физические адреса. Сопоставление порта не доказывает проводимость или допустимость присоединения. Никаких дублирующих идентификаторов, legacy, второго маршрутизатора и недостоверной геометрии аппаратов. A-срез подтверждает только представимость контракта на принятом маршрутизаторе; FINAL требует нативного валидатора, реальных GUI/SVG испытаний, сохранения данных, полного CI и авторской приёмки."
+lifecycle:
+  accepted: false
+  current: false
+  published: false
+relations:
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-08
+  - predicates: [derives_from]
+    target:
+      kind: requirement
+      id: ST-DATA-15
+  - predicates: [depends_on]
+    target:
+      kind: requirement
+      id: ST-FR-09
+  - predicates: [depends_on]
+    target:
+      kind: requirement
+      id: ST-DATA-01
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/P0-04-TERMINALS.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/POST-R5-ROADMAP.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/p004-terminal-contract.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: ".github/workflows/pages.yml"
