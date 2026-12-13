@@ -67,7 +67,7 @@ def import_payload(page, payload):
     page.locator("#importfile").set_input_files({"name":"r4.json","mimeType":"application/json","buffer":payload.encode("utf-8")})
 
 
-def custom_port_witness(page):
+def custom_port_witness(browser, page):
     # The same valid device, connected to a physical wire in the existing demo,
     # serialized twice with different insertion order of its own port keys.
     first = page.evaluate("""() => {
@@ -82,6 +82,15 @@ def custom_port_witness(page):
     assert first == second
     observations = []
     for data in (first,second):
+        # The previous R4 edit/undo/redo sequence must not influence the
+        # comparison. Give each serialization the same initial UI state.
+        context = browser.new_context(viewport={"width":1600,"height":900}, offline=True)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(candidate.as_uri())
+        expect(page.locator(".boarddrawing")).to_be_visible()
+        page.evaluate("document.fonts.ready")
         import_payload(page,json.dumps(data,ensure_ascii=False))
         page.get_by_role("dialog").get_by_role("button",name="Открыть",exact=True).click()
         assert page.evaluate("model") == first
@@ -107,7 +116,9 @@ def custom_port_witness(page):
         exported=json.loads(Path(downloaded.value.path()).read_text(encoding="utf-8"))
         assert exported == first
         assert list(exported["nodes"]["q1"]["ports"]) == list(data["nodes"]["q1"]["ports"])
+        assert not errors, errors
         observations.append(view)
+        context.close()
     for label, a, b in zip(("board","network columns","network free","port form","link form"), *observations):
         assert a == b, ("P0-01 geometry, route, or form depends on serialized port order", label)
     print("P0-01 custom ports: 3 exact DOM/PNG pairs, 2 forms, JSON roundtrip PASS")
@@ -173,7 +184,7 @@ with sync_playwright() as pw:
             assert p.evaluate("JSON.stringify(model)") == before
             assert p.evaluate("[past.length,future.length]") == history
             print("R4-C strict duplicate and AES/2 import atomic refusal: 2/2 PASS")
-            custom_port_witness(pages[1])
+            custom_port_witness(browser, pages[1])
         assert not errors, errors
         for c in contexts:
             c.close()
