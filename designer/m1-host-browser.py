@@ -87,6 +87,38 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.locator(".projectcard")).to_have_text("Принятая правка")
     pick(frame,"__proto__");expect(frame.locator(".projectcard")).to_have_text("Независимый проект")
     assert page.locator("#head").input_value()==current
+    # Revoke an actual pending patch by selecting the historical IDH.
+    rename(frame,"Не должна сохраниться")
+    expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+    expect(frame.locator(".projectcard")).to_have_text("Независимый проект")
+    page.locator("#head").fill(initial)
+    expect(page.locator("#entry-area iframe")).to_have_count(0)
+    expect(page.locator("#tx-preview")).not_to_be_visible()
+    # Host async cancellation releases its busy flag; retry opening via existing UI.
+    page.locator("#open-head").click()
+    expect(page.locator("#launch-entry")).to_be_visible(timeout=20000)
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    frame=page.frame_locator("#entry-area iframe")
+    expect(frame.locator(".projectcard")).to_have_text(original,timeout=20000)
+    assert page.locator("#head").input_value()==initial
+    pick(frame,"__proto__");expect(frame.locator(".projectcard")).to_have_text("Независимый проект")
+    # Restore latest verified head; older sandbox must be destroyed again.
+    page.locator("#head").fill(current)
+    expect(page.locator("#entry-area iframe")).to_have_count(0)
+    page.locator("#open-head").click()
+    expect(page.locator("#launch-entry")).to_be_visible(timeout=20000)
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    frame=page.frame_locator("#entry-area iframe")
+    expect(frame.locator(".projectcard")).to_have_text("Принятая правка",timeout=20000)
+    revoked=Path(tmp)/"revoked.html"
+    with page.expect_download() as downloaded:page.locator("#save").click()
+    downloaded.value.save_as(revoked)
+    raw_after=re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>',revoked.read_text(encoding="utf-8")).group(1)
+    import json
+    assert json.loads(raw_after)==json.loads(raw),"revoked transaction changed physical store"
+    print("M1-B historical IDH and pending transaction session revocation: exact store unchanged PASS")
     assert not errors,errors
     print("M1-B real host PASS: original GUI, project selection without write, cancel, one commit, unchanged code/library/settings/peer, native save and offline historical reopen")
     browser.close()

@@ -38,6 +38,13 @@ range('function persist(){','function nav(next)',[
  'function undo(){message("История доступна в HTML_DBMS; M1-B не реализует Undo/Redo");}'
 ].join('\n'));
 replace("past.length?'':'disabled'","'disabled'");replace("future.length?'':'disabled'","'disabled'");
+replace("$('#form').addEventListener('submit',e=>{e.preventDefault();try{onSubmit?.();}catch(err){$('#form .formerror').textContent=err.message;}});",[
+ 'function acceptForm(){const form=$("#form");if(!form.reportValidity())return;try{onSubmit?.();}catch(err){const error=form.querySelector(".formerror");if(error)error.textContent=err.message;else message(err.message);}}',
+ '$("#form").addEventListener("submit",e=>{e.preventDefault();acceptForm();});',
+ '$("#form").addEventListener("click",e=>{if(e.target.closest("button[type=submit]")){e.preventDefault();acceptForm();}});',
+ '$("#form").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing&&!e.repeat&&e.target.matches("input")&&!e.target.matches("[type=checkbox],[type=radio],[type=file]")){e.preventDefault();acceptForm();}});'
+].join('\n'));
+
 range('function saveMenu(){','function showNode(target)',[
  'function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. M1-B сохраняет существующую историю.</p>");}',
  'function fileMenu(){modal("Проект",act("projectTitle","Переименовать","edit")+act("studio","Выбрать проект","house"));}',
