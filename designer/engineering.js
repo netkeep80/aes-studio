@@ -50,14 +50,14 @@ function checkPhysical(m){
       for(const [key,r] of Object.entries(routes)){
         shape(r,[],['color','points']);
         assert(++count<=100000&&str(key,400)&&validDiagramKey(m,view,key),'Некорректная трасса схемы.');
-        assert(r.color==null||/^#[a-f0-9]{6}$/i.test(r.color),'Некорректный цвет трассы.');
+        assert(r.color==null||typeof r.color==='string'&&/^#[a-f0-9]{6}$/i.test(r.color),'Некорректный цвет трассы.');
         if(r.points!=null)assert(Array.isArray(r.points)&&r.points.length>=2&&r.points.length<=256&&r.points.every((p,i)=>
           pointShape(p)&&finiteRange(p.x,0,51000)&&finiteRange(p.y,0,51000)&&(!i||p.x===r.points[i-1].x||p.y===r.points[i-1].y)),'Трасса должна содержать горизонтальные и вертикальные участки.');
       }
     }
   }
   for(const n of Object.values(m.nodes))if(n.power!=null){
-    const p=n.power;shape(p,['role','mode','watts','volts','pf']);assert(['source','load'].includes(p.role)&&own(serviceModes,p.mode)&&positive(p.watts)&&positive(p.volts)&&finiteRange(p.pf,0.01,1),'Проверьте электрические данные устройства.');
+    const p=n.power;shape(p,['role','mode','watts','volts','pf']);assert(['source','load'].includes(p.role)&&typeof p.mode==='string'&&own(serviceModes,p.mode)&&positive(p.watts)&&positive(p.volts)&&finiteRange(p.pf,0.01,1),'Проверьте электрические данные устройства.');
   }
   const usage=new Set();
   function stock(s){
@@ -71,14 +71,14 @@ function checkPhysical(m){
     for(const w of Object.values(l.wires)){
       shape(w,['rank','name','color','role','a','b','cable','core','material','length','section','mark'],['design','routes']);stock(w);
       assert(typeof w.cable==='string'&&(w.core===null||Number.isInteger(w.core)),'Некорректный адрес жилы.');
-      assert(str(w.name,100)&&own(coreColors,w.color)&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
+      assert(str(w.name,100)&&typeof w.color==='string'&&own(coreColors,w.color)&&typeof w.role==='string'&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
       assert(validWireColor(w.role,w.color),'Проверьте цвет PE и N.');
       const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f)[l.from.port].medium;
       terminalFor(f,l.from.port,w.a);terminalFor(t,l.to.port,w.b);
       assert(rolesFor(md,f.kind==='neutralBus'||t.kind==='neutralBus').includes(w.role),'Функция жилы не соответствует портам.');
       if(w.cable){const c=byId(m.cables,w.cable);assert(c&&integer(w.core,1,c.cores),'Номер жилы вне кабеля.');const key=w.cable+':'+w.core;assert(!usage.has(key),'Эта жила кабеля уже занята.');usage.add(key);}
       else assert(w.core===null,'У отдельного провода нет номера жилы кабеля.');
-      assert(w.routes==null || (typeof w.routes==='object'&&!Array.isArray(w.routes)),'Некорректная запись трасс.');
+      assert(w.routes==null || dict(w.routes),'Некорректная запись трасс.');
       for(const [owner,points] of Object.entries(w.routes||{}))assert(own(m.boards,owner)&&Array.isArray(points)&&points.length<=64&&points.every(pointOK),'Некорректная ручная трасса.');
     }
   }

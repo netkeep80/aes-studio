@@ -85,7 +85,7 @@ def verify(playwright, url, tmp):
     assert link["to"] == {"node": device_key, "port": "in"}
     # A rejected import must leave the previous working model intact.
     invalid = json.loads(json.dumps(saved))
-    invalid["links"][invalid["order"]["links"][0]]["to"]["node"] = "missing"
+    min(invalid["links"].values(),key=lambda l:l["rank"])["to"]["node"] = "missing"
     (tmp / "invalid.json").write_text(json.dumps(invalid))
     page.locator("#importfile").set_input_files(tmp / "invalid.json")
     expect(page.locator("#toast")).to_contain_text("Импорт отклонён")

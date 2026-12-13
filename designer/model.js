@@ -128,10 +128,10 @@ function vacancy(model,boardKey,width,except='') {
 function nodePorts(n) { return n.kind==='custom' ? n.ports : kinds[n.kind][4]; }
 function portEntries(n) {
   const result=Object.entries(nodePorts(n));
-  return n.kind==='custom' ? result.sort(([a],[b])=>a<b?-1:a>b?1:0) : result;
+  return n.kind==='custom' ? result.sort(([a],[b])=>keyCompare(a,b)) : result;
 }
 function terminalEntries(n){
-  return Object.entries(n.terminals).sort(([a],[b])=>a<b?-1:a>b?1:0);
+  return Object.entries(n.terminals).sort(([a],[b])=>keyCompare(a,b));
 }
 function checkTerminals(n){
   assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');

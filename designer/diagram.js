@@ -35,7 +35,8 @@ function planScene(data,preview){
   if(preview)Object.assign(boxes.find(b=>b.id===preview.id),preview,{saved:true});
   placeDiagramCards(boxes);
   const byBox=new Map(boxes.map(b=>[b.id,b])),ports=new Map();
-  const edges=[...data.bundles].sort(([a],[b])=>a.localeCompare(b)).map(([key,bundle],i)=>{
+  // Keep the accepted presentation collation, independent of the stored address encoding.
+  const edges=[...data.bundles].sort(([a],[b])=>JSON.stringify(addressParts(a)).localeCompare(JSON.stringify(addressParts(b)))).map(([key,bundle],i)=>{
     // Use canonical endpoint order so reversing a functional link does not reverse a saved polyline.
     const [a,b]=addressParts(key).map(id=>byBox.get(id));
     const edge={key,bundle,a,b,color:planInk(i),label:bundle.cables.size+' К / '+bundle.loose+' П'+(bundle.unknown?' / '+bundle.unknown+' ?':''),title:a.title+' ↔ '+b.title};

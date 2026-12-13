@@ -54,4 +54,21 @@ const bad=[
  x=>x.links.line1.wires.w1.routes={main:[{x:1,y:2,id:'x'}]},x=>x.links.line1.wires.w1.cable=[],x=>x.links.line1.wires.w1.core=[],x=>x.format='AES/4'
 ];
 for(const [i,mutate] of bad.entries()){const x=structuredClone(m);mutate(x);assert.throws(()=>api.checkModel(x),undefined,'negative '+i)}
-console.log('AES/5 KVM native PASS: exact AES/4 demo correspondence, 33 rank CRUD groups, six threshold permutations, strict address paths and 27 negative cases; no runtime converter');
+// Check array type confusion across every actual field, including optional geometry and styles.
+const typed=structuredClone(m);
+typed.links.line1.wires.w1.routes.main=[{x:1,y:2}];
+typed.diagramRoutes={free:{'/links/line1/wires/w1':{color:'#123456',points:[{x:1,y:2},{x:1,y:3}]}}};
+api.checkModel(typed);
+let arrayCases=0;
+function visit(value,path=[]){
+ const isPointSequence=Array.isArray(value)&&(path.at(-2)==='routes'||path.at(-1)==='points');
+ if(path.length&&!isPointSequence)for(const invalid of [[],[value]]){
+  const copy=structuredClone(typed),parent=path.slice(0,-1).reduce((o,k)=>o[k],copy);
+  Object.defineProperty(parent,path.at(-1),{value:invalid,enumerable:true,writable:true,configurable:true});
+  assert.throws(()=>api.checkModel(copy),undefined,'array type confusion '+path.join('/'));arrayCases++;
+ }
+ if(value&&typeof value==='object')for(const [key,child] of Object.entries(value))visit(child,[...path,key]);
+}
+visit(typed);
+assert(arrayCases>2800);
+console.log('AES/5 KVM native PASS: exact AES/4 demo correspondence, 33 rank CRUD groups, six threshold permutations, strict address paths, 27 negative cases and '+arrayCases+' array type cases; no runtime converter');
