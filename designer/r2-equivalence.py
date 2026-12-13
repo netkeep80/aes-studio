@@ -88,6 +88,11 @@ def custom_port_witness(page):
         view = []
         for section in ("board","network","free"):
             show_section(page,section)
+            # Selecting a page does not reset its mode. Compare the same
+            # grouped mode even after the preceding free-network observation.
+            if section == "network":
+                page.locator('[data-act="networkMode"][data-key="columns"]').click()
+                page.mouse.move(0,0)
             view.append((page.locator("#main").inner_html(),page.locator("#side").inner_html(),page.locator(".layout").screenshot(animations="disabled")))
         # Inspect actual dialogs and selection controls, not a surrogate form.
         page.evaluate("selected='q1';nodeForm(true)")
@@ -103,7 +108,8 @@ def custom_port_witness(page):
         assert exported == first
         assert list(exported["nodes"]["q1"]["ports"]) == list(data["nodes"]["q1"]["ports"])
         observations.append(view)
-    assert observations[0] == observations[1], "P0-01 geometry, route, or form depends on serialized port order"
+    for label, a, b in zip(("board","network columns","network free","port form","link form"), *observations):
+        assert a == b, ("P0-01 geometry, route, or form depends on serialized port order", label)
     print("P0-01 custom ports: 3 exact DOM/PNG pairs, 2 forms, JSON roundtrip PASS")
 
 with sync_playwright() as pw:
