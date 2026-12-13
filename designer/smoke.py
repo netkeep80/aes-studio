@@ -211,6 +211,20 @@ def verify_wiring(browser, url, tmp):
     button("Провода и кабели").click()
     expect(page.get_by_role("heading",name="Журнал соединений проводов")).to_be_visible()
     expect(page.locator(".matstats")).to_contain_text("м")
+    # Real wire form must commit an assigned cable core without standalone stock fields.
+    assigned_lid, assigned_wid, assigned_wire = next(
+        (lk, wk, w) for lk, l in draft()["links"].items()
+        for wk, w in l["wires"].items() if w["cable"])
+    page.evaluate("([lk,wk])=>wireForm(lk,wk)", [assigned_lid, assigned_wid])
+    dlg.get_by_label("Обозначение провода").fill("W-кабельная-жила")
+    button("Сохранить провод").click()
+    saved = draft()["links"][assigned_lid]["wires"][assigned_wid]
+    assert saved["name"] == "W-кабельная-жила"
+    for field in ("cable", "core", "a", "b", "rank"):
+        assert saved[field] == assigned_wire[field], field
+    assert not set(saved) & {"mark", "section", "material", "length", "design"}
+    expect(dlg).not_to_be_visible()
+    print("AES/5 real assigned cable core edit and persisted stock absence PASS")
     button("Расчёты").click()
     stock = next(c for c in draft()["cables"].values() if c["design"]["members"]=={"appliance":True})
     button(stock["name"]).click()

@@ -43,6 +43,18 @@ for(const tokens of [['a/b','~x'],['a','b','~x'],['__proto__','constructor'],['2
 assert.notEqual(api.address('a/b'),api.address('a','b'));
 const d=structuredClone(m);d.diagramRoutes={panels:{[api.bundleAddress('main','reserve')]:{color:'#112233'}},free:{[api.edgeAddress('line1','w1')]:{points:[{x:1,y:2},{x:1,y:3}]}}};api.checkModel(d);
 api.removeEntity(d,'links','line1');assert(!d.diagramRoutes.free);assert(d.diagramRoutes.panels);api.checkModel(d);
+// A cable core has no independent stock fields after the real wire form saves it.
+const assigned=structuredClone(m);
+const assignedWire=Object.values(assigned.links).flatMap(l=>Object.values(l.wires)).find(w=>w.cable);
+for(const k of ['mark','section','material','length','design'])delete assignedWire[k];
+api.checkModel(assigned);
+const invalidPartial=structuredClone(assigned);
+Object.values(invalidPartial.links).flatMap(l=>Object.values(l.wires)).find(w=>w.cable).material='Cu';
+assert.throws(()=>api.checkModel(invalidPartial));
+const invalidLoose=structuredClone(assigned);
+const loose=Object.values(invalidLoose.links).flatMap(l=>Object.values(l.wires)).find(w=>!w.cable);
+delete loose.material;assert.throws(()=>api.checkModel(invalidLoose));
+console.log('AES/5 cable core stock contract: assigned without stock accepted, partial and incomplete loose stock refused PASS');
 const bad=[
  x=>x.order={boards:[]},x=>x.unexpected=[{id:'a'}],x=>x.nodes.q1.extra=[{id:'b'}],x=>x.links.line1.wires.w1.extra=[{id:'c'}],
  x=>x.nodes.q1.place.extra=[],x=>x.nodes.q1.terminals.out.entry.extra=[],x=>x.nodes.room.power.extra=[],x=>x.nodes.q1.xy={x:1,y:2,extra:[]},

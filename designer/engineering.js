@@ -69,8 +69,11 @@ function checkPhysical(m){
   for(const c of Object.values(m.cables)){shape(c,['rank','name','cores','material','length','section','mark'],['design']);stock(c);assert(str(c.name,100)&&integer(c.cores,1,128),'Проверьте кабель.');}
   for(const l of Object.values(m.links)){
     for(const w of Object.values(l.wires)){
-      shape(w,['rank','name','color','role','a','b','cable','core','material','length','section','mark'],['design','routes']);stock(w);
       assert(typeof w.cable==='string'&&(w.core===null||Number.isInteger(w.core)),'Некорректный адрес жилы.');
+      const stockKeys=['material','length','section','mark'];
+      const hasStock=!w.cable||stockKeys.some(k=>own(w,k))||own(w,'design');
+      shape(w,['rank','name','color','role','a','b','cable','core',...(hasStock?stockKeys:[])],['routes',...(hasStock?['design']:[])]);
+      if(hasStock)stock(w);
       assert(str(w.name,100)&&typeof w.color==='string'&&own(coreColors,w.color)&&typeof w.role==='string'&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
       assert(validWireColor(w.role,w.color),'Проверьте цвет PE и N.');
       const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f)[l.from.port].medium;
