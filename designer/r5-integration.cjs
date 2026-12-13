@@ -14,6 +14,7 @@ function noIds(m){
     assert.equal(Object.keys(m[name]).length,m.order[name].length);
     for(const value of Object.values(m[name]))assert(!Object.hasOwn(value,'id'));
   }
+  for(const n of Object.values(m.nodes))for(const t of Object.values(n.terminals))assert(!Object.hasOwn(t,'id'));
   for(const link of Object.values(m.links)){
     assert(!Array.isArray(link.wires));
     assert.equal(Object.keys(link.wires).length,link.wireOrder.length);
@@ -39,7 +40,7 @@ async function reopen(snap){
   return checkModel(AESDB.readState(store,snap.head,'/entry'));
 }
 (async()=>{
-  const m=makeDemo();assert.equal(m.format,'AES/3');noIds(m);
+  const m=makeDemo();assert.equal(m.format,'AES/4');noIds(m);
   const expected=structuredClone(m),first=await save(m);
   const a=await reopen(first);assert.deepEqual(a,expected);
   for(const key of ['2','1','__proto__','constructor'])setEntity(a,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:1});
@@ -61,6 +62,7 @@ async function reopen(snap){
   assert.deepEqual(await reopen(first),expected,'first snapshot unchanged');
   assert.throws(()=>AESDB.parseJson('{"main":{},"\\u006dain":{}}'));
   assert.throws(()=>checkModel({...b,format:'AES/2'}));
+  assert.throws(()=>checkModel({...b,format:'AES/3'}));
   // Invalidate the content of a well-formed record, leaving the published HEAD intact.
   const damaged=structuredClone(second),record=Object.keys(damaged.records)[0],cipher=damaged.records[record];
   damaged.records[record]=(cipher[0]==='A'?'B':'A')+cipher.slice(1);
@@ -68,5 +70,5 @@ async function reopen(snap){
   let refused=false;try{const report=await AESDB.openDatabase(corrupt,damaged.head);refused=report.status!=='complete';}catch{refused=true;}
   assert(refused,'corrupted snapshot must not open');
   assert.throws(()=>AESDB.readState(corrupt,damaged.head,'/entry'));
-  console.log('R5 integration PASS: actual HTML, native KVM, direct references, permutation, 28→29 wires, two independent /5 snapshots, original unchanged, proof required, corruption/duplicate/AES2 refusal');
+  console.log('R5 integration PASS: actual HTML, native AES/4 KVM, direct references, permutation, 28→29 wires, two independent /5 snapshots, original unchanged, proof required, corruption/duplicate/AES2/AES3 refusal');
 })().catch(error=>{console.error(error);process.exit(1);});

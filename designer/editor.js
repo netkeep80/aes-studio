@@ -52,9 +52,9 @@ function side(){
 }
 function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить','undo',past.length?'':'disabled')+iconbtn('redo','Повторить','redo',future.length?'':'disabled')+'</div></div>';}
 function heading(k,title,meta,actions){return '<div class="heading"><div><div class="kicker">'+esc(k)+'</div><h1>'+esc(title)+'</h1><div class="meta">'+meta+'</div></div><div class="actions">'+actions+'</div></div>';}
-function deviceFace(n){
-  const screws='<div class="termrow">'+'<i class="terminal"></i>'.repeat(Math.min(n.width,5))+'</div>';
-  return screws+'<span class="face"><b>'+esc(n.tag)+'</b><small>'+esc(n.rating||kinds[n.kind][1])+'</small></span><i class="toggle"></i>'+screws;
+function deviceFace(n,svgTerminals=false){
+  const row=side=>'<div class="termrow">'+(svgTerminals?'':terminalEntries(n).filter(([,t])=>t.entry?.side===side).map(([key,t])=>'<i class="terminal" style="left:'+(100*t.entry.x)+'%" title="'+esc(key)+'"></i>').join(''))+'</div>';
+  return row('top')+'<span class="face"><b>'+esc(n.tag)+'</b><small>'+esc(n.rating||kinds[n.kind][1])+'</small></span><i class="toggle"></i>'+row('bottom');
 }
 function cabinet(b,ns){
   let rows='';
@@ -124,10 +124,10 @@ function networkPage(){
   const free=netMode==='free',scene=free?freeScene(ns,ls):null,edge=scene?.edges.find(e=>e.key===freeEdge);
   const drawing=free?'<div class="netcanvas">'+diagramSvg(scene)+'</div>':wireDrawing(ns,ls);
   const details=edge?'<aside class="panel mapdetail"><h2>'+esc(edge.wire?'Провод':'Связь')+'</h2>'+(edge.wire?wirePalette({wire:edge.wire,link:edge.l,wireKey:edge.wireKey,linkKey:edge.linkKey}):act('addWireTo','Добавить провод','plus','',extraAttr('id',edge.linkKey)))+routeTools('free',edge)+'</aside>':inspector(selected);
-  const wireRows=scene?.edges.map(e=>'<tr><td>'+act('selectFree',e.wire?.name||'Без провода','','tablebtn tag',extraAttr('id',e.key))+'</td><td>'+esc(e.a.n.tag+' · '+(e.wire?.a||portName(e.l.from)))+'</td><td>'+esc(e.b.n.tag+' · '+(e.wire?.b||portName(e.l.to)))+'</td><td>'+esc(e.wire?coreColors[e.wire.color][0]:'—')+'</td></tr>').join('');
+  const wireRows=scene?.edges.map(e=>'<tr><td>'+act('selectFree',e.wire?.name||'Без провода','','tablebtn tag',extraAttr('id',e.key))+'</td><td>'+esc(e.a.n.tag+' · '+(e.wire?(e.wire.a??'не назначена'):portName(e.l.from)))+'</td><td>'+esc(e.b.n.tag+' · '+(e.wire?(e.wire.b??'не назначена'):portName(e.l.to)))+'</td><td>'+esc(e.wire?coreColors[e.wire.color][0]:'—')+'</td></tr>').join('');
   return crumb('Сеть связей')+heading('Топология','Сеть связей',projectCounts(),act('addNode','Устройство','plus')+act('addLink','Связь','link','primary'))+
   tabs([['columns','По группам'],['free','Свободная сеть']],netMode,'networkMode')+'<div class="filters"><label>Область <select id="boardfilter">'+boardOptions(networkBoard)+'</select></label><label>Линии <select id="mediumfilter">'+['*','AC','DC','CTRL','PE'].map(k=>opt(k,k==='*'?'Все типы':mediumName[k],networkMedium)).join('')+'</select></label></div>'+
-  '<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('net')+'Схема связей</h2><div class="actions">'+act('fit','Вписать','','fit')+act('zoomOut','−','','iconbtn','aria-label="Уменьшить"')+'<span class="micro">'+Math.round(zoom*100)+'%</span>'+act('zoomIn','+','','iconbtn','aria-label="Увеличить"')+'</div></div>'+drawing+(free?'<div class="wirehint">Перемещайте устройства и участки проводов. Для нового провода протяните связь между клеммами.</div>':'<div class="legend netlegend"><span class="tone-blue">AC</span><span class="tone-orange">DC</span><span class="tone-violet">Управление</span>'+act('trace',trace?'Снять подсветку':'Пути от устройства','net','',node()?'':'disabled')+'</div>')+'</section>'+details+'</div>'+
+  '<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('net')+'Условная схема связей</h2><div class="actions">'+act('fit','Вписать','','fit')+act('zoomOut','−','','iconbtn','aria-label="Уменьшить"')+'<span class="micro">'+Math.round(zoom*100)+'%</span>'+act('zoomIn','+','','iconbtn','aria-label="Увеличить"')+'</div></div>'+drawing+(free?'<div class="wirehint">Перемещайте устройства и участки проводов. Для нового провода соедините функциональные порты; физические клеммы задаются отдельно.</div>':'<div class="legend netlegend"><span class="tone-blue">AC</span><span class="tone-orange">DC</span><span class="tone-violet">Управление</span>'+act('trace',trace?'Снять подсветку':'Пути от устройства','net','',node()?'':'disabled')+'</div>')+'</section>'+details+'</div>'+
   '<section class="panel tablepanel"><div class="panelhead"><h2>'+(free?'Провода и связи':'Соединения')+' <span class="count">'+(free?scene.edges.length:ls.length)+'</span></h2></div>'+(ls.length?'<div class="scroll"><table class="data"><thead><tr><th>'+(free?'Провод':'Тип')+'</th><th>Откуда</th><th>Куда</th><th>'+(free?'Цвет жилы':'Кабель / метка')+'</th></tr></thead><tbody>'+(free?wireRows:rows)+'</tbody></table></div>':empty('Связей в этой области пока нет.'))+'</section>';
 }
 let dialogLifetime=new AbortController();
@@ -158,6 +158,9 @@ function nextTag(kind){const prefix=kinds[kind][1];let i=1;const tags=new Set(Ob
 function portRow(key='',p={label:'',medium:'AC',dir:'in'}) {
   return '<div class="portrow"><input aria-label="ID порта" placeholder="ID" required maxlength="31" value="'+esc(key)+'"><input aria-label="Название порта" placeholder="Название" required maxlength="60" value="'+esc(p.label)+'"><select aria-label="Среда порта">'+Object.keys(mediumName).map(k=>opt(k,k,p.medium)).join('')+'</select><select aria-label="Направление порта">'+[['in','Вход'],['out','Выход'],['both','Оба']].map(([k,t])=>opt(k,t,p.dir)).join('')+'</select>'+iconbtn('removePort','Убрать порт','x')+'</div>';
 }
+function terminalRow(key='',t={ports:{},entry:null}){
+  return '<div class="terminalrow"><input aria-label="Ключ клеммы" required maxlength="80" value="'+esc(key)+'"><input aria-label="Ключи портов (через пробел)" value="'+esc(Object.keys(t.ports).sort().join(' '))+'"><select aria-label="Сторона ввода">'+[['','Не задана'],['top','Сверху'],['bottom','Снизу']].map(([k,v])=>opt(k,v,t.entry?.side||'')).join('')+'</select><input aria-label="Координата ввода" type="number" min="0" max="1" step="any" value="'+(t.entry?.x??'')+'">'+iconbtn('removeTerminal','Убрать клемму','x')+'</div>';
+}
 function nodeForm(edit=false,at=null){
   const nid=edit?selected:id(),n=edit?node():null, initialKind=n?.kind||(page==='board'?'breaker':'load');
   const initialBoard=n?(n.place?.board||''):(page==='board'?boardId:'');
@@ -168,6 +171,7 @@ function nodeForm(edit=false,at=null){
     field('Ширина, модулей',numberInput('width',n?.width??kinds[initialKind][2],0,48))+field('DIN-рейка',numberInput('row',p?.row||1,1,12))+field('Первое место',numberInput('slot',p?.slot||1,1,48))+
     field('Место в доме',textInput('location',n?.location||'',500,false),true)+areaField(n?.area)+powerFields(n)+
     '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
+    '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(n).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
     field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),()=>{
       const boardVal=val('board'), rec={kind:val('kind'),tag:val('tag').trim(),name:val('name').trim(),rating:val('rating').trim(),note:val('note').trim(),width:+val('width'),place:boardVal?{board:boardVal,row:+val('row'),slot:+val('slot')}:null};
       rec.location=val('location').trim();rec.area=val('area');rec.power=readPower();if(n?.xy)rec.xy=n.xy;if(n?.freeXY)rec.freeXY=n.freeXY;
@@ -178,6 +182,13 @@ function nodeForm(edit=false,at=null){
           assert(!own(rec.ports,k),'ID порта должен быть уникальным.');
           rec.ports[k]={label:label.value.trim(),medium:md.value,dir:dir.value};
         }
+      }
+      rec.terminals=Object.create(null);
+      for(const row of document.querySelectorAll('.terminalrow')){
+        const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value;
+        assert(!own(rec.terminals,k),'Ключ клеммы должен быть уникальным.');
+        assert(!side.value||x.value!=='','Укажите координату ввода.');
+        rec.terminals[k]={ports:Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true])),entry:side.value?{x:+x.value,side:side.value}:null};
       }
       change(m=>setEntity(m,'nodes',nid,rec));
       selected=nid;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
@@ -285,11 +296,13 @@ const actions={
   trace:()=>{trace=!trace;render();if(trace)message('Подсвечены достижимые узлы по направлениям связей. Положение контактов не учитывается.');},
   addPort:()=>$('.portlist').insertAdjacentHTML('beforeend',portRow()),
   removePort:el=>el.closest('.portrow').remove(),
+  addTerminal:()=>$('.terminallist').insertAdjacentHTML('beforeend',terminalRow()),
+  removeTerminal:el=>el.closest('.terminalrow').remove(),
   studio:studioPicker,recoverDraft:()=>{if(previousDraft!==null)download(previousDraft,'application/json','AES-черновик.json');},
   files:fileMenu,save:saveMenu,projectTitle:()=>projectName(),newProject:()=>projectName(true),
   demo:()=>confirmAction('Открыть пример?','Синтетический учебный стенд заменит рабочую копию. Изменение можно отменить.','Открыть пример',()=>{change(()=>{},makeDemo());boardId='main';nav('board');}),
   import:()=>{$('#importfile').click();},downloadHTML:exportHtml,downloadJSON:()=>{download(JSON.stringify(model,null,2)+'\n','application/json',filename()+'.json');closeDialog();message('JSON подготовлен.');},
-  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/3. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Схемы показывают функциональные связи и физические провода. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>В браузере на сайте рабочая копия сохраняется локально. При открытии автономного HTML изменения остаются в памяти до сохранения новой копии. Экспортируемый HTML этой сборки содержит один снимок HTML_DBMS/5.</p><p><b>Целевая архитектура:</b> единый инженерный документ и многопроектное хранение с историей на HTML_DBMS/5. Новая предметная модель и расчётные алгоритмы исследуются отдельно и пока не подключены к этому редактору. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
+  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/4. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Сеть связей условная, не является физическим фасадом. Проводка щита показывает только назначенные физические концы с известной геометрией. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>В браузере на сайте рабочая копия сохраняется локально. При открытии автономного HTML изменения остаются в памяти до сохранения новой копии. Экспортируемый HTML этой сборки содержит один снимок HTML_DBMS/5.</p><p><b>Целевая архитектура:</b> единый инженерный документ и многопроектное хранение с историей на HTML_DBMS/5. Новая предметная модель и расчётные алгоритмы исследуются отдельно и пока не подключены к этому редактору. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
 };
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el)return;
@@ -334,18 +347,19 @@ function workspaceLink(demo){
 }
 function studioPicker(){
   const count=physicalRows(model).length;
-  modal('AES Studio '+studioVersion,'<p class="releaseinfo">'+(portable?'Встроенная версия автономного HTML':'Версия загруженной сборки')+' · Формат проекта AES/3</p><p>Контрольный редактор. Целевая многопроектная архитектура HTML_DBMS/5 пока не подключена.</p><dl class="props"><dt>Открыто</dt><dd>'+workspaceName()+'</dd><dt>Проект</dt><dd>'+esc(model.title)+'</dd><dt>Проводов</dt><dd>'+count+'</dd></dl><div class="launchlist">'+workspaceLink(false)+workspaceLink(true)+'</div><p>Демо и рабочий проект сохраняются раздельно. JSON можно перенести между ними через меню «Проект».</p>'+
+  modal('AES Studio '+studioVersion,'<p class="releaseinfo">'+(portable?'Встроенная версия автономного HTML':'Версия загруженной сборки')+' · Формат проекта AES/4</p><p>Контрольный редактор. Целевая многопроектная архитектура HTML_DBMS/5 пока не подключена.</p><dl class="props"><dt>Открыто</dt><dd>'+workspaceName()+'</dd><dt>Проект</dt><dd>'+esc(model.title)+'</dd><dt>Проводов</dt><dd>'+count+'</dd></dl><div class="launchlist">'+workspaceLink(false)+workspaceLink(true)+'</div><p>Демо и рабочий проект сохраняются раздельно. JSON можно перенести между ними через меню «Проект».</p>'+
     (previousDraft!==null?'<p>В браузере также есть черновик, который не удалось открыть. Можно скачать его исходное содержимое.</p>'+act('recoverDraft','Скачать прежний черновик','download'):''));
 }
 function openWorkspace(){
   demoWorkspace=new URL(location.href).searchParams.get('project')==='demo';
-  storageKey='aes-studio:AES3:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
+  storageKey='aes-studio:AES4:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
   model=makeDemo();persistState='Демопроект';
   try{
     diskValue=localStorage.getItem(storageKey);
     // Older drafts are offered verbatim for recovery, never interpreted or overwritten.
-    const priorKey='aes-studio:AES2:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
+    const priorKey='aes-studio:AES3:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
     previousDraft=localStorage.getItem(priorKey);
+    if(previousDraft===null)previousDraft=localStorage.getItem('aes-studio:AES2:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname);
     if(previousDraft===null&&!demoWorkspace)previousDraft=localStorage.getItem('aes-studio:v1:'+location.pathname);
     if(previousDraft!==null&&diskValue===null)message('Открыт демопроект. Прежний черновик можно скачать через номер версии.');
     const backup=localStorage.getItem(storageKey+':recovery');

@@ -64,15 +64,16 @@ function wireForm(lid,wid=null,seed=null){
   const roles=rolesFor(md,[node(source.node).kind,node(target.node).kind].includes('neutralBus'));
   if(!wire&&!roles.includes(w.role)){w.role=roles[0];w.color=defaultColor[w.role];}
   const endpoint=e=>esc(node(e.node).tag+' · '+nodePorts(node(e.node))[e.port].label);
+  const terminalOptions=(end,value)=>opt('','Не назначена',value??'')+terminalEntries(node(end.node)).filter(([,t])=>own(t.ports,end.port)).map(([key,t])=>opt(key,key+(t.entry?'':' · геометрия неизвестна'),value??'')).join('');
   modal(wire?'Свойства провода':'Проложить провод','<p>'+endpoint(source)+' → '+endpoint(target)+'</p><div class="fields">'+
    field('Обозначение провода',textInput('wireName',w.name,100))+field('Назначение жилы',select('role',roles.map(k=>opt(k,signalRoles[k],w.role)).join('')))+
    field('Цвет провода',select('color',Object.entries(coreColors).map(([k,[t]])=>opt(k,t,w.color)).join('')))+
    field('Кабель',select('cable',opt('','Отдельный провод',w.cable)+entries(model,'cables').map(([cid,c])=>opt(cid,c.name,w.cable)).join('')))+
-   field('Номер жилы',numberInput('core',w.core||1,1,128))+field('Клемма начала',textInput('startTerminal',w.a,60,false))+field('Клемма конца',textInput('endTerminal',w.b,60,false))+
+   field('Номер жилы',numberInput('core',w.core||1,1,128))+field('Клемма начала',select('startTerminal',terminalOptions(source,wire?w.a:seed?.a??null)))+field('Клемма конца',select('endTerminal',terminalOptions(target,wire?w.b:seed?.b??null)))+
    '<fieldset class="stockfields wide fields"><legend>Отдельный провод</legend>'+stockFields(w)+'</fieldset></div>',
    commitButtons('Сохранить провод',wire?'removeWire':''),()=>{
      const cable=val('cable');
-     const rec={...w,...(!cable?readStock():{}),name:val('wireName').trim(),role:val('role'),color:val('color'),cable,core:cable?+val('core'):null,a:val('startTerminal').trim(),b:val('endTerminal').trim()};
+     const rec={...w,...(!cable?readStock():{}),name:val('wireName').trim(),role:val('role'),color:val('color'),cable,core:cable?+val('core'):null,a:val('startTerminal')||null,b:val('endTerminal')||null};
      if(cable){for(const k of ['mark','section','material','length','design'])delete rec[k];}
      change(m=>{
        let row=lid==null?null:byId(m.links,lid);
@@ -116,7 +117,7 @@ function cableInventory(){
   return '<section class="panel"><div class="panelhead"><h2>Кабели и отдельные провода</h2>'+act('addCable','Кабель','plus')+'</div><div class="matstats"><b>'+numberText(qty)+' м</b> учтённой длины · позиций без длины: '+unknown+'</div><div class="scroll"><table class="data"><thead><tr><th>Позиция</th><th>Исполнение</th><th>Занято жил</th><th>Длина</th><th>Расчёт</th></tr></thead><tbody>'+stock.map(([sid,s])=>{
    const cable=!!s.cores;
    return '<tr><td>'+act(cable?'editCable':'editWire',s.name,'','tablebtn tag',extraAttr('id',sid))+'</td><td>'+esc(spec(s))+'</td><td>'+(cable?all.filter(r=>r.wire.cable===sid).length+' / '+s.cores:'1')+'</td><td>'+numberText(s.length)+' м</td><td>'+act('designCircuit','Рассчитать','','fit',extraAttr('id',sid))+'</td></tr>';
-  }).join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Журнал соединений проводов</h2></div><div class="scroll"><table class="data"><thead><tr><th>Провод</th><th>Цвет / функция</th><th>Откуда → куда</th><th>Кабель / жила</th></tr></thead><tbody>'+rows.map(({wireKey:wid,wire:w,link:l})=>'<tr><td>'+act('editWire',w.name,'','tablebtn tag',extraAttr('id',wid))+'</td><td><i class="wirekey" style="background:'+coreColors[w.color][1]+'"></i>'+esc(coreColors[w.color][0]+' · '+signalRoles[w.role])+'</td><td>'+esc(node(l.from.node).tag+' / '+(w.a||portName(l.from))+' → '+node(l.to.node).tag+' / '+(w.b||portName(l.to)))+'</td><td>'+esc(w.cable?byId(model.cables,w.cable).name+' / '+w.core:'Отдельный')+'</td></tr>').join('')+'</tbody></table></div></section>';
+  }).join('')+'</tbody></table></div></section><section class="panel tablepanel"><div class="panelhead"><h2>Журнал соединений проводов</h2></div><div class="scroll"><table class="data"><thead><tr><th>Провод</th><th>Цвет / функция</th><th>Откуда → куда</th><th>Кабель / жила</th></tr></thead><tbody>'+rows.map(({wireKey:wid,wire:w,link:l})=>'<tr><td>'+act('editWire',w.name,'','tablebtn tag',extraAttr('id',wid))+'</td><td><i class="wirekey" style="background:'+coreColors[w.color][1]+'"></i>'+esc(coreColors[w.color][0]+' · '+signalRoles[w.role])+'</td><td>'+esc(node(l.from.node).tag+' / '+(w.a??'не назначена')+' → '+node(l.to.node).tag+' / '+(w.b??'не назначена'))+'</td><td>'+esc(w.cable?byId(model.cables,w.cable).name+' / '+w.core:'Отдельный')+'</td></tr>').join('')+'</tbody></table></div></section>';
 }
 function findStock(m,id){
   const cable=byId(m.cables,id);if(cable)return cable;

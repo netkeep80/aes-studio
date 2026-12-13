@@ -74,7 +74,7 @@ function freeScene(nodes,links,preview){
     for(const [index,[wid,wire]] of conductors.entries()){
       const key=(wire?'w:':'l:')+(wid||lid);
       edges.push({key,a,b,l,linkKey:lid,wire,wireKey:wid,spread:(index-(conductors.length-1)/2)*Math.min(8,64/conductors.length),start:lead(a,l.from),end:lead(b,l.to),color:wire?coreColors[wire.color][1]:'#82928a',
-        title:(wire?wire.name:'Функциональная связь')+' · '+a.n.tag+' → '+b.n.tag});
+        title:(wire?'Условная проекция · '+wire.name:'Функциональная связь')+' · '+a.n.tag+' → '+b.n.tag});
     }
   }
   return {view:'free',boxes,edges,all,preview:p=>freeScene(nodes,links,p)};
@@ -108,7 +108,7 @@ function pathMarkup(edge,scene){
   const segments=edge.path.slice(1).map((p,i)=>'<path data-segment="'+i+'" class="seghit '+(p.x===edge.path[i].x?'vertical':'horizontal')+'" d="'+linePath([edge.path[i],p])+'"/>').join('');
   return '<g '+attr+' class="routeedge '+(plan?'bundleedge ':'')+(selected?'routechosen':'')+'" tabindex="0" role="button" aria-label="'+esc(edge.title)+'"><title>'+esc(edge.title)+'</title>'+
     (selected?'<path class="routehalo" d="'+d+'"/>':'')+
-    '<path class="routeink" d="'+d+'" stroke="'+ink+'" stroke-width="'+width+'" '+(!plan&&!edge.wire?'stroke-dasharray="4 4"':'')+'/>'+
+    '<path class="routeink" d="'+d+'" stroke="'+ink+'" stroke-width="'+width+'" '+(!plan?'stroke-dasharray="4 4"':'')+'/>'+
     (striped?'<path d="'+d+'" class="routeink" stroke="#edd84c" stroke-width="1.7" stroke-dasharray="6 4"/>':'')+
     segments+'</g>';
 }
@@ -130,7 +130,7 @@ function diagramSvg(scene){
   const edges=sorted.map(edge=>pathMarkup(edge,scene)).join('');
   const captions=plan?scene.edges.map(edge=>'<g data-caption-key="'+esc(edge.key)+'">'+edgeCaption(edge,scene,labels)+'</g>').join(''):'';
   const cards=scene.boxes.map(b=>plan?planCard(b):drawBox(b,false)).join('');
-  const pins=plan?'':scene.boxes.map(drawPins).join('');
+  const pins=plan?'':scene.boxes.map(box=>drawPins(box,false)).join('');
   diagramScene=scene;
   return '<svg class="orthoSvg '+(plan?'mapsvg':'wiringsvg')+'" viewBox="0 0 '+width+' '+height+'" width="'+width*(plan?1:zoom)+'" height="'+height*(plan?1:zoom)+'" aria-label="'+(plan?'План объектов':'Свободная сеть связей')+'">'+edges+captions+cards+pins+'</svg>';
 }
