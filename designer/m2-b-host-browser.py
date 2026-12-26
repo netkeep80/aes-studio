@@ -126,6 +126,28 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     act("saveRoute").click()
     current=commit(current,"wire-route",cancel=False)
     assert len(project(current)["links"][lid]["wires"][wid]["routes"]["main"])==1
+    # Direct physical conductor segment drag: the other async pointerup
+    # path must await native confirmation, not update the model early.
+    path=frame.locator('.boarddrawing .drawedge[data-wire="'+wid+'"] .visiblewire')
+    path.scroll_into_view_if_needed()
+    def endpoints():
+        return path.evaluate("""p=>[0,p.getTotalLength()].map(n=>{const v=p.getPointAtLength(n);return [v.x,v.y]})""")
+    ends=endpoints()
+    def drag_wire():
+        point=path.evaluate("""p=>{const g=p.closest('.drawedge'),m=p.getScreenCTM(),len=p.getTotalLength();
+          for(let f=.5,step=0;step<90;step++,f=.05+step*.01){
+            const q=p.getPointAtLength(f*len).matrixTransform(m);
+            if(document.elementFromPoint(q.x,q.y)?.closest('.drawedge')===g)return [q.x,q.y];
+          }throw Error('No visible conductor drag target')}""")
+        carrier=page.locator("#entry-area iframe").bounding_box()
+        x,y=carrier["x"]+point[0],carrier["y"]+point[1]
+        page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+26,y+21,steps=8);page.mouse.up()
+    drag_wire();expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+    page.locator("#tx-cancel").click();expect(frame.locator("#toast")).to_contain_text("Отменено")
+    assert snap("wire-drag-cancel")==current and endpoints()==ends
+    old_route=project(current)["links"][lid]["wires"][wid]["routes"]["main"]
+    drag_wire();current=commit(current,"wire-direct-drag",cancel=False)
+    assert project(current)["links"][lid]["wires"][wid]["routes"]["main"]!=old_route and endpoints()==ends
     # Open the catalogue if it was collapsed by the render.
     options=act("wireOptions",wid)
     if not options.is_visible():frame.locator(".wirecatalog summary").click()
@@ -193,6 +215,15 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     current=commit(current,"plan-card",cancel=False)
     assert "xy" in project(current)["areas"]["house"]
     print("M2-B diagram route color/reset and real plan card move PASS",flush=True)
+    # The free-network position path writes freeXY, not the plan's xy.
+    nav("network");frame.locator('[data-act="networkMode"][data-key="free"]').click()
+    free_card=frame.locator('.orthoSvg g[data-node="q1"] rect').first
+    free_card.scroll_into_view_if_needed();box=free_card.bounding_box()
+    x,y=box["x"]+30,box["y"]+20
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+15,y+20,steps=8);page.mouse.up()
+    current=commit(current,"free-card",cancel=False)
+    assert "freeXY" in project(current)["nodes"]["q1"]
+    print("M2-B free-network actual pointer position PASS",flush=True)
     # One physical project edit, then host cancellation, compensation and redo.
     frame.locator('[data-board="main"]').click()
     act("editBoard").click();dialog.locator('[name="name"]').fill("M2B щит")
