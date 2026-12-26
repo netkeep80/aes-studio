@@ -26,14 +26,6 @@ jobs:
           ref: 75d647bba6082d2934ebc78a48f679ac8204f3c1
           path: platform
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        if: github.event_name == 'pull_request'
-        with:
-          repository: netkeep80/html_dbms
-          # Research-only candidate in HTML_DBMS draft PR #82; accepted pin above is unchanged.
-          ref: 25825e5e39ac9440c83a1325c03085b16bf8b521
-          path: platform-history
-          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -139,15 +131,6 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
 
-      - name: M2-B candidate native host and remaining original GUI operations
-        if: github.event_name == 'pull_request'
-        run: |
-          set -eu
-          test "$(git -C platform-history rev-parse HEAD)" = 25825e5e39ac9440c83a1325c03085b16bf8b521
-          node platform-history/tests/history-move.test.cjs
-          node designer/m1-host.cjs dist/index.html platform-history "$RUNNER_TEMP/m2-b-host.html" "$(python3 designer/build.py --version)" history-candidate
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/m2-b-host.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-b-host-browser.py "$RUNNER_TEMP/m2-b-host.html"
       - name: R2 candidate and comparison evidence
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -156,7 +139,6 @@ jobs:
           path: |
             dist/index.html
             ${{ runner.temp }}/m1-host.html
-            ${{ runner.temp }}/m2-b-host.html
             ${{ runner.temp }}/r2-evidence
             ${{ runner.temp }}/p004-evidence
             ${{ runner.temp }}/aes5-evidence
@@ -167,6 +149,43 @@ jobs:
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
+  m2b-native:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: netkeep80/html_dbms
+          # Research-only candidate in HTML_DBMS draft PR #82.
+          ref: 25825e5e39ac9440c83a1325c03085b16bf8b521
+          path: platform-history
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Build exact M2-B candidate and prepare native Chromium
+        run: |
+          set -eu
+          test "$(git -C platform-history rev-parse HEAD)" = 25825e5e39ac9440c83a1325c03085b16bf8b521
+          node platform-history/tests/history-move.test.cjs
+          python3 designer/build.py "$RUNNER_TEMP/m2-b-original.html"
+          node designer/m1-host.cjs "$RUNNER_TEMP/m2-b-original.html" platform-history "$RUNNER_TEMP/m2-b-host.html" "$(python3 designer/build.py --version)" history-candidate
+          python3 -m venv "$RUNNER_TEMP/aes-tests"
+          "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+      - name: M2-A original GUI regression on candidate host
+        run: '"$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/m2-b-host.html"'
+      - name: M2-B remaining original GUI operations and compensation
+        run: '"$RUNNER_TEMP/aes-tests/bin/python" designer/m2-b-host-browser.py "$RUNNER_TEMP/m2-b-host.html"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: aes-studio-m2b-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/m2-b-host.html
+          if-no-files-found: error
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build

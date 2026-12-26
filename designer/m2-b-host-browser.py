@@ -40,6 +40,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         if button:submit(button)
         expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
         assert head()==before["store"]["head"],name
+        expect(dialog).to_have_attribute("inert","")
         if cancel:
             page.locator("#tx-cancel").click()
             expect(page.locator("#tx-preview")).to_have_count(0)
@@ -60,6 +61,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         if isolated:
             expected=copy.deepcopy(before["root"]);expected["projects"][key]=after["root"]["projects"][key]
             assert expected==after["root"],name
+        print("M2-B native exact append:",name,"PASS",flush=True)
         return after
     def project(s):return s["root"]["projects"][key]
     def new_key(before,after,collection):
@@ -74,6 +76,9 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     after=commit(current,"area-add","Сохранить место");aid=new_key(current,after,"areas");current=after
     act("editArea",aid).click();dialog.locator('[name="title"]').fill("M2B здание 2")
     current=commit(current,"area-edit","Сохранить место");assert project(current)["areas"][aid]["name"]=="M2B здание 2"
+    act("editArea",aid).click();submit("Сохранить место")
+    expect(dialog).not_to_be_visible();assert snap("area-noop")==current
+    print("M2-B unchanged form no native append PASS",flush=True)
     act("editArea",aid).click();current=commit(current,"area-delete",remove("removeArea","Удалить"));assert aid not in project(current)["areas"]
     # Cable CRUD, existing native calculation form (the executor is unchanged).
     nav("inventory");frame.locator('[data-act="stockMode"][data-key="wires"]').click()
@@ -86,7 +91,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     dialog.locator('[name="factor"]').fill("0.8")
     current=commit(current,"circuit","Сохранить условия");assert project(current)["cables"][cid]["design"]["factor"]==0.8
     # Native link and wire forms, assignment to the new cable.
-    nav("network");act("addLink").click()
+    nav("network");frame.get_by_role("button",name="Связь",exact=True).click()
     dialog.locator('[name="from"]').select_option("q4:out")
     dialog.locator('[name="to"]').select_option("q3:in")
     dialog.locator('[name="label"]').fill("M2B link")
@@ -223,6 +228,34 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     frame.locator('button[data-node="q1"]').click()
     current=commit(current,"node-delete",remove("deleteNode","Удалить"))
     assert "q1" not in project(current)["nodes"]
+    # Multiproject compensation also covers removal of the final project.
+    # The host must restore the exact KVM keys and original project value.
+    def select_project(project_key):
+        frame.locator(".brand").click()
+        dialog.locator('[name="project"]').select_option(project_key)
+        submit("Открыть проект");expect(dialog).not_to_be_visible()
+    def delete_project(before,name,project_key):
+        select_project(project_key)
+        frame.locator(".topfile[data-act=files]").click()
+        frame.get_by_role("button",name="Удалить проект",exact=True).click()
+        after=commit(before,name,"Удалить",isolated=False)
+        exp=copy.deepcopy(before["root"]);del exp["projects"][project_key]
+        assert after["root"]==exp,name
+        return after
+    remaining=delete_project(current,"delete-peer","__proto__")
+    empty=delete_project(remaining,"delete-final",key)
+    expect(frame.get_by_role("heading",name="Нет проектов",exact=True)).to_be_visible()
+    restored=move("undo",empty,remaining,"restore-final");launch()
+    expect(frame.locator(".projectcard")).to_have_text(project(remaining)["title"])
+    reempty=move("redo",restored,empty,"redo-empty")
+    # Equivalent cold reopen of an empty native collection after Redo.
+    page.goto((Path(tmp)/"redo-empty.html").as_uri())
+    expect(page.locator("#launch-entry")).to_be_visible()
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    expect(frame.get_by_role("heading",name="Нет проектов",exact=True)).to_be_visible(timeout=20000)
+    assert snap("redo-empty-reopened")==reempty
+    print("M2-B last project compensation / redo empty / cold reopen PASS",flush=True)
     assert not errors,errors
     print("M2-B board edit/delete, node delete and host compensation/reopen PASS",flush=True)
     ctx.close();browser.close()
