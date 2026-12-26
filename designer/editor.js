@@ -174,7 +174,12 @@ function nodeForm(edit=false,at=null){
     '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(n).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
     field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),()=>{
       const boardVal=val('board'), rec={kind:val('kind'),tag:val('tag').trim(),name:val('name').trim(),rating:val('rating').trim(),note:val('note').trim(),width:+val('width'),place:boardVal?{board:boardVal,row:+val('row'),slot:+val('slot')}:null};
-      rec.location=val('location').trim();rec.area=val('area');rec.power=readPower();if(n?.xy)rec.xy=n.xy;if(n?.freeXY)rec.freeXY=n.freeXY;
+      // An edit of another field must not materialize absent optional data.
+      const location=val('location').trim(),area=val('area'),power=readPower();
+      if(!n||own(n,'location')||location)rec.location=location;
+      if(!n||own(n,'area')||area)rec.area=area;
+      if(!n||own(n,'power')||power)rec.power=power;
+      if(n?.xy)rec.xy=n.xy;if(n?.freeXY)rec.freeXY=n.freeXY;
       if(rec.kind==='custom'){
         rec.ports=Object.create(null);
         for(const row of document.querySelectorAll('.portrow')){

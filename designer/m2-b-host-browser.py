@@ -60,7 +60,12 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         after=snap(name);retain(before,after)
         if isolated:
             expected=expected_edit(before,after,name)
-            assert expected==after["root"],name
+            def differences(a,b,path=()):
+                if a==b:return []
+                if isinstance(a,dict) and isinstance(b,dict):
+                    return [(path+(k,),a.get(k,"<absent>"),b.get(k,"<absent>")) for k in a.keys()^b.keys()]+[d for k in a.keys()&b.keys() for d in differences(a[k],b[k],path+(k,))]
+                return [(path,a,b)]
+            assert expected==after["root"],(name,differences(expected,after["root"]))
             # Negative control: an unintended edit in the active project must
             # fail even when the expected operation and peer project are intact.
             corrupt=copy.deepcopy(after["root"]);corrupt["projects"][key]["title"]+=" (unrequested)"
@@ -349,6 +354,11 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     dialog.locator('[name="name"]').fill("M2B аппарат")
     current=commit(current,"node-edit","Применить")
     assert project(current)["nodes"]["q1"]["name"]=="M2B аппарат"
+    frame.locator('button[data-node="q1"]').click();submit("Применить")
+    expect(dialog).not_to_be_visible(timeout=3000)
+    assert snap("node-noop")==current
+    print("G152 exact no-op apparatus edit, optional fields remain absent PASS",flush=True)
+
     frame.locator('button[data-node="q1"]').click()
     current=commit(current,"node-delete",remove("deleteNode","Удалить"))
     assert "q1" not in project(current)["nodes"]

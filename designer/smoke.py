@@ -211,7 +211,8 @@ def verify_wiring(browser, url, tmp):
     button("Провода и кабели").click()
     expect(page.get_by_role("heading",name="Журнал соединений проводов")).to_be_visible()
     expect(page.locator(".matstats")).to_contain_text("м")
-    # Real wire form must commit an assigned cable core without standalone stock fields.
+    # G152: editing an existing assigned wire preserves unrelated stored data.
+    # The native M2-B witness separately proves a new assignment has no stock fields.
     assigned_lid, assigned_wid, assigned_wire = next(
         (lk, wk, w) for lk, l in draft()["links"].items()
         for wk, w in l["wires"].items() if w["cable"])
@@ -222,9 +223,9 @@ def verify_wiring(browser, url, tmp):
     assert saved["name"] == "W-кабельная-жила"
     for field in ("cable", "core", "a", "b", "rank"):
         assert saved[field] == assigned_wire[field], field
-    assert not set(saved) & {"mark", "section", "material", "length", "design"}
+    assert saved=={**assigned_wire,"name":"W-кабельная-жила"}, "unrequested wire mutation"
     expect(dlg).not_to_be_visible()
-    print("AES/5 real assigned cable core edit and persisted stock absence PASS")
+    print("AES/5 existing assigned cable core edit and exact unrelated fields PASS")
     button("Расчёты").click()
     stock = next(c for c in draft()["cables"].values() if c["design"]["members"]=={"appliance":True})
     button(stock["name"]).click()
