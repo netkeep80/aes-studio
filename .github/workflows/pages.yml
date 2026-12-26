@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha256: ${{ steps.build.outputs.sha256 }}
+      publication_approved: ${{ steps.build.outputs.publication_approved }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -24,6 +25,13 @@ jobs:
         with:
           repository: netkeep80/html_dbms
           ref: 75d647bba6082d2934ebc78a48f679ac8204f3c1
+          path: platform-research
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: netkeep80/html_dbms
+          # Exact R5 candidate; publication gated by the author-approved pin.
+          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
           path: platform
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -37,19 +45,21 @@ jobs:
           expected="2.2.$(git rev-list --count --first-parent 448e9d7db491978d93868d78b583cbb467b974fd..HEAD)"
           test "$(python3 designer/build.py --version)" = "$expected"
           echo "PASS Studio version $expected"
-          cmp designer/vendor/html_dbms-core.js platform/src/core.js
           python3 designer/build.py
           python3 designer/build.py "$RUNNER_TEMP/rebuild.html"
           cmp dist/index.html "$RUNNER_TEMP/rebuild.html"
-          if [ "${{ github.event.pull_request.base.sha || github.event.before }}" = 'fd8a38d130c12a52aa9b8e8b9634a2b37348c418' ]; then
-            git worktree add --detach "$RUNNER_TEMP/r3-reference" fd8a38d130c12a52aa9b8e8b9634a2b37348c418
-            python3 "$RUNNER_TEMP/r3-reference/designer/build.py" "$RUNNER_TEMP/r3-reference.html"
-            python3 -c 'from pathlib import Path; import sys,hashlib; a=Path(sys.argv[1]).read_bytes(); b=Path(sys.argv[2]).read_bytes(); old=b"const studioVersion=\x272.2.62\x27"; new=b"const studioVersion=\x272.2.63\x27"; assert a.count(old)==1 and b.count(new)==1; assert a.replace(old,new,1)==b; print("R3 HTML byte-exact except version PASS",hashlib.sha256(a).hexdigest(),hashlib.sha256(b).hexdigest())' "$RUNNER_TEMP/r3-reference.html" dist/index.html
-          fi
-          node designer/r5-integration.cjs dist/index.html
-          node designer/m1-native.cjs dist/index.html platform
-          node designer/m1-host.cjs dist/index.html platform "$RUNNER_TEMP/m1-host.html" "$expected"
-          node designer/m2-history.cjs platform "$RUNNER_TEMP/m1-host.html"
+          python3 designer/build.py "$RUNNER_TEMP/studio-demo.html" --demo
+          python3 designer/build.py "$RUNNER_TEMP/studio-demo-rebuild.html" --demo
+          cmp "$RUNNER_TEMP/studio-demo.html" "$RUNNER_TEMP/studio-demo-rebuild.html"
+          node designer/r5-integration.cjs dist/index.html platform
+          node designer/m1-native.cjs "$RUNNER_TEMP/studio-demo.html" platform
+          node designer/m2-history.cjs platform "$RUNNER_TEMP/studio-demo.html"
+          node platform/tests/history-move.test.cjs
+          git worktree add --detach "$RUNNER_TEMP/r5-control" a828da088deec8c3074d34fae908349adc2504f5
+          python3 "$RUNNER_TEMP/r5-control/designer/build.py" "$RUNNER_TEMP/r5-control/dist/index.html"
+          node "$RUNNER_TEMP/r5-control/designer/r5-integration.cjs" "$RUNNER_TEMP/r5-control/dist/index.html"
+          node "$RUNNER_TEMP/r5-control/designer/m1-native.cjs" "$RUNNER_TEMP/r5-control/dist/index.html" platform-research
+          echo "publication_approved=$(node -p "require('./designer/platform-pin.json').publicationApproved")" >> "$GITHUB_OUTPUT"
           git worktree add --detach "$RUNNER_TEMP/p004-reference" 4c52ddc96a602ef8d1913ba31429aed8dc8d352e
           python3 "$RUNNER_TEMP/p004-reference/designer/build.py" "$RUNNER_TEMP/p004-reference.html"
           echo "89f1c20024bd13dccafc2798c5e8996cfc33f349bd1dcb1d24653ef060a77a33  $RUNNER_TEMP/p004-reference.html" | sha256sum -c -
@@ -61,40 +71,35 @@ jobs:
           echo "d000778c2c5509234e8c1bd4210202fde5289c68114af91b269967f07acd6ac7  $RUNNER_TEMP/aes4-reference.html" | sha256sum -c -
           node "$RUNNER_TEMP/aes4-reference/designer/p004-native.cjs" "$RUNNER_TEMP/p004-reference.html" "$RUNNER_TEMP/aes4-reference.html"
           node "$RUNNER_TEMP/aes4-reference/designer/r5-integration.cjs" "$RUNNER_TEMP/aes4-reference.html"
-          node designer/p004-native.cjs "$RUNNER_TEMP/p004-reference.html" dist/index.html
-          node designer/aes5-kvm.cjs "$RUNNER_TEMP/aes4-reference.html" dist/index.html
-          if [ "${{ github.event.pull_request.base.sha || github.event.before }}" = 'd8749fcc94e2de0e8d71e823cc17678695d7d0c9' ]; then
-            git worktree add --detach "$RUNNER_TEMP/r5-reference" d8749fcc94e2de0e8d71e823cc17678695d7d0c9
-            python3 "$RUNNER_TEMP/r5-reference/designer/build.py" "$RUNNER_TEMP/r5-reference.html"
-            python3 -c 'from pathlib import Path; import sys,hashlib; a=Path(sys.argv[1]).read_bytes(); b=Path(sys.argv[2]).read_bytes(); old=b"const studioVersion=\x272.2.64\x27"; new=b"const studioVersion=\x272.2.65\x27"; assert hashlib.sha256(a).hexdigest()=="dffba33e9e83821c2e106e11dc4b77f50cc99ba33ffc845b14638f7d810c2376"; assert a.count(old)==1 and b.count(new)==1; assert a.replace(old,new,1)==b; print("R5 HTML byte-exact except version PASS",hashlib.sha256(a).hexdigest(),hashlib.sha256(b).hexdigest())' "$RUNNER_TEMP/r5-reference.html" dist/index.html
-          fi
+          node designer/p004-native.cjs "$RUNNER_TEMP/p004-reference.html" dist/index.html platform
+          node designer/aes5-kvm.cjs "$RUNNER_TEMP/aes4-reference.html" dist/index.html platform
           sha256sum dist/index.html
           wc -c dist/index.html
           echo "sha256=$(sha256sum dist/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           git worktree add --detach "$RUNNER_TEMP/r4-baseline" f6762495a5dd59c7f71a7929f186bd2d201324cc
           node designer/r4-baseline.cjs "$RUNNER_TEMP/r4-baseline" "$RUNNER_TEMP/p004-reference"
           node designer/physical.test.cjs
-          node designer/studio5-test.cjs platform
-          node designer/studio5-gate-test.cjs platform
-          node designer/studio5-project-test.cjs platform
-          node designer/studio5-transfer-test.cjs platform
-          node designer/studio5-diagram-test.cjs platform
-          node designer/studio5-operations-test.cjs platform
-          node designer/studio5-layout-test.cjs platform
-          node designer/studio5-layout-persistence-witness.cjs platform
-          node designer/studio5-mount-test.cjs platform
-          node designer/studio5-structure-test.cjs platform
-          node designer/studio5-placement-test.cjs platform
-          node designer/studio5-wire-route-test.cjs platform
-          node designer/studio5-wire-obstacle-test.cjs platform
-          node designer/studio5-cable-route-test.cjs platform
-          node designer/studio5-internal-route-test.cjs platform
-          node designer/studio5-common-route-test.cjs platform
-          node designer/studio5-marking-test.cjs platform
-          node designer/studio5-global-network-test.cjs platform
-          node designer/studio5-detail-network-test.cjs platform
-          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5.html" "$expected"
-          node designer/studio5-build.cjs platform "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
+          node designer/studio5-test.cjs platform-research
+          node designer/studio5-gate-test.cjs platform-research
+          node designer/studio5-project-test.cjs platform-research
+          node designer/studio5-transfer-test.cjs platform-research
+          node designer/studio5-diagram-test.cjs platform-research
+          node designer/studio5-operations-test.cjs platform-research
+          node designer/studio5-layout-test.cjs platform-research
+          node designer/studio5-layout-persistence-witness.cjs platform-research
+          node designer/studio5-mount-test.cjs platform-research
+          node designer/studio5-structure-test.cjs platform-research
+          node designer/studio5-placement-test.cjs platform-research
+          node designer/studio5-wire-route-test.cjs platform-research
+          node designer/studio5-wire-obstacle-test.cjs platform-research
+          node designer/studio5-cable-route-test.cjs platform-research
+          node designer/studio5-internal-route-test.cjs platform-research
+          node designer/studio5-common-route-test.cjs platform-research
+          node designer/studio5-marking-test.cjs platform-research
+          node designer/studio5-global-network-test.cjs platform-research
+          node designer/studio5-detail-network-test.cjs platform-research
+          node designer/studio5-build.cjs platform-research "$RUNNER_TEMP/studio5.html" "$expected"
+          node designer/studio5-build.cjs platform-research "$RUNNER_TEMP/studio5-rebuild.html" "$expected"
           cmp "$RUNNER_TEMP/studio5.html" "$RUNNER_TEMP/studio5-rebuild.html"
           sha256sum "$RUNNER_TEMP/studio5.html"
           echo "PASS S6-A deterministic /5 target"
@@ -103,14 +108,16 @@ jobs:
           set -eu
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/smoke.py
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/m1-host-browser.py dist/index.html "$RUNNER_TEMP/m1-host.html"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/m1-host.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" "$RUNNER_TEMP/r5-control/designer/smoke.py"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m1-host-browser.py "$RUNNER_TEMP/r5-control/dist/index.html" "$RUNNER_TEMP/studio-demo.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/studio-demo.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2c-empty-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2c-native-smoke.py "$RUNNER_TEMP/studio-demo.html"
           git worktree add --detach "$RUNNER_TEMP/r2-reference" f6762495a5dd59c7f71a7929f186bd2d201324cc
           python3 "$RUNNER_TEMP/r2-reference/designer/build.py" "$RUNNER_TEMP/r2-reference.html"
           "$RUNNER_TEMP/aes-tests/bin/python" "$RUNNER_TEMP/p004-reference/designer/r2-equivalence.py" "$RUNNER_TEMP/r2-reference.html" "$RUNNER_TEMP/p004-reference.html" "$RUNNER_TEMP/r2-evidence"
           "$RUNNER_TEMP/aes-tests/bin/python" "$RUNNER_TEMP/aes4-reference/designer/p004-browser.py" "$RUNNER_TEMP/p004-reference.html" "$RUNNER_TEMP/aes4-reference.html" "$RUNNER_TEMP/p004-evidence"
-          "$RUNNER_TEMP/aes-tests/bin/python" designer/p004-browser.py "$RUNNER_TEMP/aes4-reference.html" dist/index.html "$RUNNER_TEMP/aes5-evidence"
+          "$RUNNER_TEMP/aes-tests/bin/python" "$RUNNER_TEMP/r5-control/designer/p004-browser.py" "$RUNNER_TEMP/aes4-reference.html" "$RUNNER_TEMP/r5-control/dist/index.html" "$RUNNER_TEMP/aes5-evidence"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-detail-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-global-network-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-marking-browser.py "$RUNNER_TEMP/studio5.html"
@@ -131,21 +138,21 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
 
-      - name: R2 candidate and comparison evidence
+      - name: Native candidate and historical comparison evidence
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: aes-studio-r2-${{ github.event.pull_request.head.sha }}
+          name: aes-studio-m2c-${{ github.event.pull_request.head.sha }}
           path: |
             dist/index.html
-            ${{ runner.temp }}/m1-host.html
+            ${{ runner.temp }}/studio-demo.html
             ${{ runner.temp }}/r2-evidence
             ${{ runner.temp }}/p004-evidence
             ${{ runner.temp }}/aes5-evidence
           if-no-files-found: error
-      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.build.outputs.publication_approved == 'true'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
-      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.build.outputs.publication_approved == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
@@ -162,7 +169,7 @@ jobs:
           repository: netkeep80/html_dbms
           # Research-only candidate in HTML_DBMS draft PR #82.
           ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
-          path: platform-history
+          path: platform
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -170,10 +177,8 @@ jobs:
       - name: Build exact M2-B candidate and prepare native Chromium
         run: |
           set -eu
-          test "$(git -C platform-history rev-parse HEAD)" = ef89dd7ecb64f874cc1679248093d975df7ab3ad
-          node platform-history/tests/history-move.test.cjs
-          python3 designer/build.py "$RUNNER_TEMP/m2-b-original.html"
-          node designer/m1-host.cjs "$RUNNER_TEMP/m2-b-original.html" platform-history "$RUNNER_TEMP/m2-b-host.html" "$(python3 designer/build.py --version)" history-candidate
+          python3 designer/build.py "$RUNNER_TEMP/m2-b-host.html" --demo
+          node platform/tests/history-move.test.cjs
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
       - name: M2-A original GUI regression on candidate host
@@ -187,7 +192,7 @@ jobs:
           path: ${{ runner.temp }}/m2-b-host.html
           if-no-files-found: error
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publication_approved == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -214,9 +214,9 @@ function bounded(svg,e){
   const p=svgPoint(svg,e),box=svg.viewBox.baseVal;
   return {x:Math.round(Math.max(1,Math.min(box.width-1,p.x))),y:Math.round(Math.max(1,Math.min(box.height-1,p.y)))};
 }
-function storeBoardRoute(wid,points){
+async function storeBoardRoute(wid,points){
   const ref=rawWire(wid);
-  change(m=>{
+  return change(m=>{
     const w=byId(byId(m.links,ref.linkKey).wires,wid);
     w.routes??={};
     Object.defineProperty(w.routes,boardId,{value:points,enumerable:true,writable:true,configurable:true});
@@ -299,13 +299,13 @@ document.addEventListener('pointermove',e=>{
     return;}
   const p=svgPoint(g.svg,e);g.line.setAttribute('d',linePath([g.start,p]));
 });
-document.addEventListener('pointerup',e=>{
+document.addEventListener('pointerup',async e=>{
   const g=wiringGesture;if(!g||g.pointer!==e.pointerId)return;wiringGesture=null;
   if(g.svg.hasPointerCapture(e.pointerId))g.svg.releasePointerCapture(e.pointerId);
   if(g.edge){
     selectedWire=g.edge.dataset.wire;
     if(g.points?.length>64){render();message('В трассе уже 64 изгиба. Уберите лишнюю точку.');}
-    else if(g.points){storeBoardRoute(selectedWire,g.points);}
+    else if(g.points){try{await storeBoardRoute(selectedWire,g.points);}catch(e){render();message(e.message);}}
     else render();
     return;
   }

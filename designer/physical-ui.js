@@ -27,9 +27,9 @@ function areaForm(aid=null){
   modal(a?'Свойства места':'Добавить место','<div class="fields">'+field('Название',textInput('title',a?.name||''),true)+
     field('Тип места',select('areaType',opt('building','Здание',a?.type)+opt('room','Помещение',a?.type)))+
     field('Родительское здание',select('parent',opt('','Выберите здание',a?.parent)+areas.map(([bid,b])=>opt(bid,b.name,a?.parent)).join('')))+'</div>',
-    commitButtons('Сохранить место',a?'removeArea':''),()=>{
+    commitButtons('Сохранить место',a?'removeArea':''),async()=>{
       const item={...a,name:val('title').trim(),type:val('areaType'),parent:val('areaType')==='room'?val('parent'):''};
-      change(m=>setEntity(m,'areas',aid??id(),item));closeDialog();
+      await change(m=>setEntity(m,'areas',aid??id(),item));closeDialog();
     });
   const f=$('#form').elements;f.areaType.onchange=()=>f.parent.disabled=f.areaType.value==='building';f.areaType.onchange();
   if(a)$('#form').dataset.area=aid;
@@ -50,9 +50,9 @@ function stockFields(s){
 function readStock(){return {mark:val('mark').trim(),material:val('material'),section:readNumber('section'),length:readNumber('length')};}
 function cableForm(cid=null){
   const c=cid===null?null:byId(model.cables,cid),item=c||stockBase();
-  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(count(model.cables)+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),()=>{
+  modal(c?'Свойства кабеля':'Добавить кабель','<div class="fields">'+field('Обозначение кабеля',textInput('name',c?.name||'КБ-'+(count(model.cables)+1),100))+field('Количество жил',numberInput('cores',c?.cores||3,1,128))+stockFields(item)+'</div>',commitButtons('Сохранить кабель',c?'removeCable':''),async()=>{
     const rec={...item,...readStock(),name:val('name').trim(),cores:+val('cores')};
-    change(m=>setEntity(m,'cables',cid??id(),rec));closeDialog();
+    await change(m=>setEntity(m,'cables',cid??id(),rec));closeDialog();
   });
   if(c)$('#form').dataset.cable=cid;
 }
@@ -71,11 +71,11 @@ function wireForm(lid,wid=null,seed=null){
    field('Кабель',select('cable',opt('','Отдельный провод',w.cable)+entries(model,'cables').map(([cid,c])=>opt(cid,c.name,w.cable)).join('')))+
    field('Номер жилы',numberInput('core',w.core||1,1,128))+field('Клемма начала',select('startTerminal',terminalOptions(source,wire?w.a:seed?.a??null)))+field('Клемма конца',select('endTerminal',terminalOptions(target,wire?w.b:seed?.b??null)))+
    '<fieldset class="stockfields wide fields"><legend>Отдельный провод</legend>'+stockFields(w)+'</fieldset></div>',
-   commitButtons('Сохранить провод',wire?'removeWire':''),()=>{
+   commitButtons('Сохранить провод',wire?'removeWire':''),async()=>{
      const cable=val('cable');
      const rec={...w,...(!cable?readStock():{}),name:val('wireName').trim(),role:val('role'),color:val('color'),cable,core:cable?+val('core'):null,a:val('startTerminal')||null,b:val('endTerminal')||null};
      if(cable&&(!wire||wire.cable!==cable)){for(const k of ['mark','section','material','length','design'])delete rec[k];}
-     change(m=>{
+     await change(m=>{
        let row=lid==null?null:byId(m.links,lid);
        if(!row){row={from:source,to:target,label:'',wires:{}};setEntity(m,'links',id(),row);}
        put(row.wires,wid??id(),rec);
@@ -130,7 +130,7 @@ function circuitForm(sid){
   const media=physicalRows(model).filter(r=>r.wire.cable===sid||r.wireKey===sid).filter(r=>!['PE','N'].includes(r.wire.role)).map(r=>medium(r.link));
   modal('Расчёт · '+item.name,'<div class="fields">'+field('Метод прокладки',select('method',opt('','Условия не заданы',d.method)+(item.cores?opt('B2','B2 · многожильный кабель в трубе',d.method):opt('B1','B1 · отдельные проводники в трубе',d.method))),true)+
     field('Общий поправочный коэффициент',numeric('factor',d.factor,.01,1))+field('Допустимое падение участка, %',numeric('drop',d.drop,.01,20))+'</div><p>Cu, ПВХ 70 °C, базовая температура воздуха 30 °C. Укажите общий коэффициент условий и группировки. Длина '+numberText(item.length)+' м.</p><fieldset class="members"><legend>Одновременные нагрузки или один источник</legend>'+(members||'Задайте электрические данные в свойствах устройства.')+'</fieldset><div id="calcresult" aria-live="polite"></div><p>Предварительный номинал по перегрузке. Ток КЗ, время отключения, пусковые токи и паспорт аппарата проверяются отдельно. Для DC требуется аппарат с подходящим DC-рейтингом.</p>',
-    commitButtons('Сохранить условия'),()=>{const design=read();change(m=>findStock(m,sid).design=design);closeDialog();});
+    commitButtons('Сохранить условия'),async()=>{const design=read();await change(m=>findStock(m,sid).design=design);closeDialog();});
   function read(){return {method:val('method'),factor:readNumber('factor'),drop:readNumber('drop'),members:Object.fromEntries([...document.querySelectorAll('input[name=members]:checked')].map(el=>[el.value,true]))};}
   function update(){
     const d=read(),r=calculateCircuit(model,{...item,design:d},media);

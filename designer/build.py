@@ -1,5 +1,6 @@
-"""Build the self-contained AES editor using only the Python standard library."""
-import re
+"""Build the single native AES Studio entry with its exact HTML_DBMS pin."""
+import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -20,29 +21,14 @@ if sys.argv[1:] == ["--version"]:
     print(version)
     sys.exit(0)
 
-output = Path(sys.argv[1]) if len(sys.argv) > 1 else root.parent / "dist" / "index.html"
-source = (root / "vendor/html_dbms-core.js").read_text(encoding="utf-8")
-core, count = re.subn(r"\nexport \{[^{}]+\};\s*\Z", """
-return {VERSION, newStore, genesis, commit, snapshot, adoptStore, openDatabase, readState, parseJson};
-""", source)
-if count != 1:
-    raise ValueError("Unexpected HTML_DBMS core exports")
-pieces = {
-    "STYLE": (root / "design.css").read_text(encoding="utf-8"),
-    "CORE": "const AESDB = (() => {\n" + core + "})();",
-    "MODEL": (root / "model.js").read_text(encoding="utf-8"),
-    "ENGINEERING": (root / "engineering.js").read_text(encoding="utf-8"),
-    "PHYSICAL": (root / "physical-ui.js").read_text(encoding="utf-8"),
-    "ORTHO": (root / "ortho.js").read_text(encoding="utf-8"),
-    "DIAGRAM": (root / "diagram.js").read_text(encoding="utf-8"),
-    "WIRING": (root / "wiring.js").read_text(encoding="utf-8"),
-    "OVERVIEW": (root / "overview.js").read_text(encoding="utf-8"),
-    "UI": (root / "editor.js").read_text(encoding="utf-8").replace("/*{{VERSION}}*/", version),
-}
-html = (root / "shell.html").read_text(encoding="utf-8")
-for name, value in pieces.items():
-    if name != "STYLE" and "</script" in value.lower():
-        raise ValueError("Unescaped script terminator")
-    html = html.replace("/*{{" + name + "}}*/", value)
-output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(html, encoding="utf-8")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output", nargs="?", type=Path, default=root.parent / "dist" / "index.html")
+parser.add_argument("--platform", type=Path, default=root.parent / "platform")
+parser.add_argument("--demo", action="store_true", help="Build explicit synthetic test fixture")
+args = parser.parse_args()
+pin = json.loads((root / "platform-pin.json").read_text(encoding="utf-8"))
+platform = args.platform.resolve()
+actual = subprocess.check_output(["git", "-C", str(platform), "rev-parse", "HEAD", "HEAD^{tree}"], text=True).splitlines()
+if actual != [pin["commit"], pin["tree"]]:
+    raise ValueError("HTML_DBMS source does not match the exact pin")
+subprocess.run(["node", str(root / "build-native.cjs"), str(platform), str(args.output), version, "demo" if args.demo else "empty"], check=True)

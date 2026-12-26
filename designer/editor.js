@@ -13,10 +13,9 @@ const opt = (v,label,selected) => '<option value="'+esc(v)+'"'+(v===selected?' s
 const empty = (text,btn='') => '<div class="empty">'+esc(text)+(btn?'<div>'+btn+'</div>':'')+'</div>';
 const extraAttr = (name,value) => 'data-'+name+'="'+esc(value)+'"';
 let model, page='board', boardId='', selected='', focusLink='', networkBoard='*', networkMedium='*', zoom=1, trace=false;
-let past=[], future=[], storageKey='', diskValue=null, persistState='', onSubmit=null, timer;
-const studioVersion='/*{{VERSION}}*/', demoEdition='wiring-1';
-let demoWorkspace=false, previousDraft=null;
-const pristine='<!doctype html>\n'+document.documentElement.outerHTML;
+let persistState='', onSubmit=null, timer;
+let projectKey=null, projectHead='', projectBusy=false;
+
 function board(id=boardId){return byId(model.boards,id);}
 function node(id=selected){return byId(model.nodes,id);}
 function occupants(bid){return entries(model,'nodes').filter(([,n])=>n.place?.board===bid).sort(([,a],[,z])=>a.place.row-z.place.row || a.place.slot-z.place.slot);}
@@ -31,18 +30,86 @@ function normalizeUI(){
   if(selectedWire&&!rawWire(selectedWire))selectedWire='';
   if(networkBoard!=='*' && networkBoard!=='!outside' && !board(networkBoard))networkBoard='*';
 }
-function persist(){
-  if(portable){persistState='Изменения в памяти';return;}
-  try{if(localStorage.getItem(storageKey)!==diskValue)throw Error('Другая вкладка изменила проект. Скачайте свою версию.');
-    if(diskValue!==null&&previousDraft===diskValue)localStorage.setItem(storageKey+':recovery',diskValue);
-    const data=JSON.stringify(model);localStorage.setItem(storageKey,data);diskValue=data;persistState='Сохранено локально';
-  }catch(e){persistState=e.message.includes('вкладка')?'Конфликт вкладок':'Только в памяти';message(e.message.includes('вкладка')?e.message:'Автосохранение недоступно. Скачайте проект.');}
+// One native transaction boundary. Shared closure of the original GUI.
+function sameJSON(a,b){
+  if(a===b)return true;
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&sameJSON(a[k],b[k]));
 }
-function change(fn, base=model){
-  const next=clone(base);fn(next);checkModel(next);
-  past.push(model);if(past.length>60)past.shift();future=[];model=next;persist();normalizeUI();render();
+function requireRouteResolved(){assert(!routeEdit,'Сохраните или отмените трассу перед сменой проекта.');}
+function projectLock(value){
+  projectBusy=value;mount.inert=value;$('#dialog').inert=value;
 }
-function undo(redo=false){routeEdit=null;const from=redo?future:past,to=redo?past:future;if(!from.length)return;to.push(model);model=from.pop();persist();normalizeUI();render();}
+function showProject(key,value,head){
+  const switched=projectKey!==key;
+  projectKey=key;model=value;projectHead=head;
+  if(switched||model===null){
+    boardId='';selected='';focusLink='';networkBoard='*';networkMedium='*';zoom=1;trace=false;
+    chosenBundle='';overviewSelection='';routeEdit=null;freeEdge='';selectedWire='';clearPin();
+    diagramScene=null;diagramDrag=null;wiringGesture=null;dragging=null;
+    page='board';document.body.classList.remove('menu');
+  }
+  if(model!==null)normalizeUI();
+  render();
+}
+async function commitProjects(plan){
+  assert(!projectBusy,'Транзакция уже выполняется');
+  const head=projectHead;let reopen=false;projectLock(true);
+  try{
+    assert(await api.getHead()===head,'Устаревший HEAD');
+    const prepared=await plan(head);if(!prepared)return;
+    const {ops,selectedKey,expected}=prepared;
+    if(selectedKey!==projectKey)requireRouteResolved();
+    assert(await api.getHead()===head,'Устаревший HEAD');
+    const result=await api.patch(ops);
+    // A successful host response is the commit boundary. Never claim rollback
+    // if later readback or rendering fails.
+    projectHead=result.head;
+    try{
+      assert(await api.getHead()===projectHead,'HEAD изменился после записи');
+      const actual=selectedKey===null?await api.read('/projects'):checkModel(await api.read(address('projects',selectedKey)));
+      assert(await api.getHead()===projectHead&&sameJSON(actual,expected),'Несогласованный результат записи');
+      persistState='Сохранено в HTML_DBMS';
+      showProject(selectedKey,selectedKey===null?null:actual,projectHead);
+    }catch(error){persistState='Требуется повторное открытие';reopen=true;throw Error('Транзакция записана; повторно откройте контейнер: '+error.message);}
+  }finally{projectLock(reopen);}
+}
+async function change(fn,base=model){
+  assert(!projectBusy,'Транзакция уже выполняется');assert(model!==null,'Проект не выбран');
+  const before=clone(model),next=clone(base);fn(next);checkModel(next);
+  const at=address('projects',projectKey);
+  return commitProjects(()=>sameJSON(before,next)?null:({ops:[{op:'test',path:at,value:before},{op:'replace',path:at,value:next}],selectedKey:projectKey,expected:next}));
+}
+async function readProjects(head){
+  assert(await api.getHead()===head,'Устаревший HEAD');
+  const all=await api.read('/projects');assert(dict(all),'Некорректный словарь проектов');
+  for(const p of Object.values(all))checkModel(p);
+  assert(await api.getHead()===head&&(projectKey===null?Object.keys(all).length===0&&model===null:own(all,projectKey)&&sameJSON(all[projectKey],model)),'Устаревший проект');
+  return all;
+}
+async function addProject(key,project){
+  checkModel(project);
+  return commitProjects(async head=>{
+    const all=await readProjects(head);assert(str(key)&&!own(all,key),'Ключ проекта занят');
+    return {ops:[{op:'test',path:'/projects',value:all},{op:'add',path:address('projects',key),value:project}],selectedKey:key,expected:project};
+  });
+}
+function copyProjectForm(){
+  modal('Копировать проект',field('Название',textInput('title',model.title+' — копия')),commitButtons('Копировать'),async()=>{
+    const title=val('title').trim();assert(str(title),'Введите название проекта');
+    const copy=clone(model);copy.title=title;await addProject(id(),copy);closeDialog();
+  });
+}
+function removeProjectForm(){
+  confirmAction('Удалить проект?',model.title,'Удалить',async()=>{
+    await commitProjects(async head=>{
+      const all=await readProjects(head),key=projectKey,other=Object.keys(all).sort(keyCompare).find(k=>k!==key);
+      assert(key!==null&&own(all,key),'Проект не выбран');
+      return {ops:[{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],selectedKey:other??null,expected:other===undefined?{}:all[other]};
+    });
+  });
+}
+
 function nav(next){freeEdge='';routeEdit=null;selectedWire='';clearPin();page=next;focusLink='';trace=false;document.body.classList.remove('menu');normalizeUI();render();}
 function side(){
   let boards=entries(model,'boards').map(([bid,b])=>'<button class="boardnav '+(page==='board'&&bid===boardId?'on':'')+'" data-board="'+esc(bid)+'">'+icon('box')+'<span>'+esc(b.name)+'<small>'+esc(b.tag)+'</small></span></button>').join('');
@@ -50,7 +117,7 @@ function side(){
    '<div class="sideheading">Рабочая область</div>'+[['overview','План объектов','house'],['board','Конструктор щита','rail'],['network','Сеть связей','net'],['calc','Расчёты','bolt'],['inventory','Ведомость','list']].map(([key,title,k])=>act('nav',title,k,'navbtn '+(page===key?'on':''),extraAttr('page',key))).join('')+
    '<div class="sideblock"><div class="sideheading">Щиты проекта '+act('addBoard','','plus','sideadd','aria-label="Добавить щит" title="Добавить щит"')+'</div>'+boards+'</div><div class="sidefoot">'+act('about','О модели','info')+'</div>';
 }
-function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить','undo',past.length?'':'disabled')+iconbtn('redo','Повторить','redo',future.length?'':'disabled')+'</div></div>';}
+function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить в панели HTML_DBMS','undo','disabled')+iconbtn('redo','Повторить в панели HTML_DBMS','redo','disabled')+'</div></div>';}
 function heading(k,title,meta,actions){return '<div class="heading"><div><div class="kicker">'+esc(k)+'</div><h1>'+esc(title)+'</h1><div class="meta">'+meta+'</div></div><div class="actions">'+actions+'</div></div>';}
 function deviceFace(n,svgTerminals=false){
   const row=side=>'<div class="termrow">'+(svgTerminals?'':terminalEntries(n).filter(([,t])=>t.entry?.side===side).map(([key,t])=>'<i class="terminal" style="left:'+(100*t.entry.x)+'%" title="'+esc(key)+'"></i>').join(''))+'</div>';
@@ -67,7 +134,7 @@ function cabinet(b,ns){
     }
     for(const [nid,n] of devices){
       const k=kinds[n.kind];
-      cells+='<button draggable="true" class="device tone-'+k[3]+(selected===nid?' selected':'')+'" data-node="'+esc(nid)+'" data-kind="'+n.kind+'" style="grid-column:'+n.place.slot+' / span '+n.width+'" title="'+esc(n.tag+' · '+n.name)+'" aria-label="'+esc(n.tag+' · '+n.name)+'" aria-pressed="'+(nid===selected)+'">'+deviceFace(n)+'</button>';
+      cells+='<button class="device tone-'+k[3]+(selected===nid?' selected':'')+'" data-node="'+esc(nid)+'" data-kind="'+n.kind+'" style="grid-column:'+n.place.slot+' / span '+n.width+'" title="'+esc(n.tag+' · '+n.name)+'" aria-label="'+esc(n.tag+' · '+n.name)+'" aria-pressed="'+(nid===selected)+'">'+deviceFace(n)+'</button>';
     }
     rows+='<div class="railblock"><div class="railcap"><b>DIN '+String(r).padStart(2,'0')+'</b><span>'+used+' / '+b.slots+' M</span></div><div class="railscroll"><div class="slotnums">'+nums+'</div><div class="rail"><div class="dinbar"></div>'+cells+'</div></div></div>';
   }
@@ -90,6 +157,8 @@ function boardPage(){
     tabs([['wiring','Проводка'],['placement','Перестановка аппаратов']],boardMode,'boardMode')+'<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('rail')+(boardMode==='wiring'?'Проводка щита':'Компоновка щита')+'</h2><div class="capacity"><i style="--fill:'+used/total*100+'%"></i>'+used+' / '+total+' М</div></div>'+(boardMode==='wiring'?wireDrawing(ns,entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===boardId||node(l.to.node).place?.board===boardId),boardId)+routeControls()+panelWireList(boardId):cabinet(b,ns)+legend())+'</section>'+(boardMode==='wiring'&&selectedWire?wireInspector(rawWire(selectedWire)):inspector(selected))+'</div><section class="panel tablepanel"><div class="panelhead"><h2>Устройства щита <span class="count">'+ns.length+'</span></h2></div>'+(ns.length?table(ns):empty('Добавьте устройство в свободную позицию.'))+'</section>';
 }
 function render(){
+  $('[data-act="tools"]').disabled=model===null;
+  if(model===null){$("#side").innerHTML='<div class="sideheading">Проекты</div>';$("#main").innerHTML=heading("HTML_DBMS","Нет проектов","Создайте первый проект.",act("newProject","Новый проект","plus","primary"));$("#savestate").textContent=persistState;return;}
   const previous=$('.netcanvas,.boarddrawing,.mapscroll');
   const position=previous?[previous.scrollLeft,previous.scrollTop]:[0,0];
   $('#side').innerHTML=side();$('#main').innerHTML=page==='board'?boardPage():page==='network'?networkPage():page==='overview'?overviewPage():page==='calc'?calculationPage():inventoryPage();
@@ -144,13 +213,13 @@ const numberInput=(name,value,min,max)=>'<input name="'+name+'" type="number" va
 const select=(name,opts)=>'<select name="'+name+'">'+opts+'</select>';
 const val=k=>$('#form').elements.namedItem(k).value;
 function confirmAction(title,explain,accept,callback){
-  modal(title,'<p>'+esc(explain)+'</p>',commitButtons(accept),()=>{callback();closeDialog();});
+  modal(title,'<p>'+esc(explain)+'</p>',commitButtons(accept),async()=>{await callback();closeDialog();});
 }
 function boardForm(edit=false){
   const bid=edit?boardId:id(),b=edit?board():{tag:'ЩР-'+String(count(model.boards)+1).padStart(2,'0'),name:'Новый щит',location:'',rows:2,slots:12};
-  modal(edit?'Свойства щита':'Добавить щит','<div class="fields">'+field('Название',textInput('name',b.name),true)+field('Обозначение',textInput('tag',b.tag,32))+field('Расположение',textInput('location',b.location,500,false))+areaField(b.area)+field('DIN-реек',numberInput('rows',b.rows,1,12))+field('Мест на рейке',numberInput('slots',b.slots,1,48))+'</div>',commitButtons(edit?'Применить':'Добавить щит',edit?'deleteBoard':''),()=>{
+  modal(edit?'Свойства щита':'Добавить щит','<div class="fields">'+field('Название',textInput('name',b.name),true)+field('Обозначение',textInput('tag',b.tag,32))+field('Расположение',textInput('location',b.location,500,false))+areaField(b.area)+field('DIN-реек',numberInput('rows',b.rows,1,12))+field('Мест на рейке',numberInput('slots',b.slots,1,48))+'</div>',commitButtons(edit?'Применить':'Добавить щит',edit?'deleteBoard':''),async()=>{
     const updated={...b,area:val('area'),name:val('name').trim(),tag:val('tag').trim(),location:val('location').trim(),rows:+val('rows'),slots:+val('slots')};
-    change(m=>setEntity(m,'boards',bid,updated));
+    await change(m=>setEntity(m,'boards',bid,updated));
     boardId=bid;nav('board');closeDialog();
   });
 }
@@ -172,7 +241,7 @@ function nodeForm(edit=false,at=null){
     field('Место в доме',textInput('location',n?.location||'',500,false),true)+areaField(n?.area)+powerFields(n)+
     '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
     '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(n).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
-    field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),()=>{
+    field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),async()=>{
       const boardVal=val('board'), rec={kind:val('kind'),tag:val('tag').trim(),name:val('name').trim(),rating:val('rating').trim(),note:val('note').trim(),width:+val('width'),place:boardVal?{board:boardVal,row:+val('row'),slot:+val('slot')}:null};
       // An edit of another field must not materialize absent optional data.
       const location=val('location').trim(),area=val('area'),power=readPower();
@@ -195,7 +264,7 @@ function nodeForm(edit=false,at=null){
         assert(!side.value||x.value!=='','Укажите координату ввода.');
         rec.terminals[k]={ports:Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true])),entry:side.value?{x:+x.value,side:side.value}:null};
       }
-      change(m=>setEntity(m,'nodes',nid,rec));
+      await change(m=>setEntity(m,'nodes',nid,rec));
       selected=nid;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
     });
   const f=$('#form').elements;
@@ -216,11 +285,11 @@ function linkForm(existingKey=null){
   const rep=e=>e.node+':'+e.port, origins=candidates('out');
   const prefer=orig?.from||origins.find(e=>e.node===selected)||origins.find(e=>candidates('in',e.medium,e.node).some(t=>t.node===selected))||origins[0];
   if(!prefer){message('У устройств пока нет выходных портов.');return;}
-  modal(orig?'Свойства связи':'Соединить устройства',field('Откуда',select('from',origins.map(e=>opt(rep(e),e.title,rep(prefer))).join('')))+field('Куда',select('to',''))+field('Кабель / метка',textInput('label',orig?.label||'',500,false))+(orig?wiresList(existingKey,orig):''),commitButtons(orig?'Применить':'Создать связь',orig?'deleteLink':''),()=>{
+  modal(orig?'Свойства связи':'Соединить устройства',field('Откуда',select('from',origins.map(e=>opt(rep(e),e.title,rep(prefer))).join('')))+field('Куда',select('to',''))+field('Кабель / метка',textInput('label',orig?.label||'',500,false))+(orig?wiresList(existingKey,orig):''),commitButtons(orig?'Применить':'Создать связь',orig?'deleteLink':''),async()=>{
     const parse=s=>{const [node,port]=s.split(':');return {node,port};};
     assert(val('to'),'Нет совместимого входа. Добавьте подходящее устройство.');
     const l={from:parse(val('from')),to:parse(val('to')),label:val('label').trim()};
-    change(m=>{if(orig){
+    await change(m=>{if(orig){
       const same=rep(orig.from)===rep(l.from)&&rep(orig.to)===rep(l.to);
       if(!same && count(orig.wires))throw Error('Сначала перенесите или удалите физические провода этой связи.');
       Object.assign(byId(m.links,existingKey),l);
@@ -232,10 +301,9 @@ function linkForm(existingKey=null){
   f.from.onchange=destinations;destinations();
 }
 function projectName(create=false){
-  modal(create?'Новый проект':'Название проекта',field('Название',textInput('title',create?'Новая электросистема':model.title))+(create?'<p>Текущая рабочая копия будет заменена. Изменение можно отменить.</p>':''),commitButtons(create?'Создать':'Применить'),()=>{
-    const title=val('title').trim();assert(str(title),'Введите название проекта.');
-    if(create){change(()=>{},newProject(title));nav('board');}
-    else change(m=>{m.title=title;});closeDialog();
+  modal(create?"Новый проект":"Название проекта",field("Название",textInput("title",create?"Новая электросистема":model.title)),commitButtons(create?"Создать":"Применить"),async()=>{
+    const title=val("title").trim();assert(str(title),"Введите название проекта.");
+    if(create)await addProject(id(),newProject(title));else await change(m=>{m.title=title;});closeDialog();
   });
 }
 function eraseNode(){
@@ -252,37 +320,8 @@ function eraseBoard(){
     removeEntity(m,'boards',bid);for(const n of Object.values(m.nodes))if(n.place?.board===bid){n.place=null;n.area=b.area||n.area||'';}
   }));
 }
-function saveMenu(){
-  modal('Сохранить проект','<div class="menu-actions">'+act('downloadHTML','HTML · редактор и модель','download','pale')+act('downloadJSON','JSON · только модель','file')+'</div><p>HTML открывается с диска и содержит текущий снимок. JSON можно загрузить в другую копию AES Studio.</p>');
-}
-function fileMenu(){
-  modal('Проект','<div class="menu-actions">'+act('newProject','Новый проект','plus')+act('projectTitle','Переименовать проект','edit')+act('import','Открыть JSON','upload')+act('save','Сохранить копию','download')+act('demo','Открыть демонстрационный проект','house')+'</div>');
-}
-function download(contents,type,name){
-  const url=URL.createObjectURL(new Blob([contents],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
-}
-function filename(){return(model.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,85)||'AES')+'.aes';}
-async function exportHtml(){
-  const current=clone(model),name=filename();
-  assert(crypto.subtle,'Для экспорта HTML откройте редактор по HTTPS или локально. Модель доступна в JSON.');
-  const db=AESDB.newStore(),tx=await AESDB.genesis(db,{entry:current},{publish:true});
-  AESDB.commit(db,tx.stage);
-  const doc=new DOMParser().parseFromString(pristine,'text/html');
-  doc.querySelector('#db-store').textContent=JSON.stringify(AESDB.snapshot(db));
-  download('<!doctype html>\n'+doc.documentElement.outerHTML,'text/html;charset=utf-8',name+'.html');
-  closeDialog();message('Автономный HTML подготовлен.');
-}
-async function readImport(file){
-  if(!file)return;
-  try{
-    assert(file.size<8*1024*1024,'Файл превышает 8 МиБ.');
-    const imported=checkModel(AESDB.parseJson(await file.text()));
-    confirmAction('Открыть JSON?',imported.title+' · Щитов: '+count(imported.boards)+', устройств: '+count(imported.nodes)+', связей: '+count(imported.links)+'. Текущий проект можно вернуть кнопкой «Отменить».','Открыть',()=>{
-      change(()=>{},imported);boardId='';selected='';nav('board');
-    });
-  }catch(e){message('Импорт отклонён. '+e.message);}
-  finally{$('#importfile').value='';}
-}
+function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. Весь контейнер сохраняется вместе с историей.</p>");}
+function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+(model===null?"":act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));}
 function showNode(target){
   const n=node(target);if(!n)return;freeEdge='';routeEdit=null;selectedWire='';selected=target;focusLink='';
   if(page==='inventory'){nodeForm(true);return;}
@@ -292,7 +331,7 @@ function showNode(target){
 }
 const actions={
   menu:()=>document.body.classList.toggle('menu'),close:closeDialog,nav:el=>nav(el.dataset.page),
-  undo:()=>undo(),redo:()=>undo(true),addBoard:()=>boardForm(),editBoard:()=>boardForm(true),deleteBoard:eraseBoard,
+  addBoard:()=>boardForm(),editBoard:()=>boardForm(true),deleteBoard:eraseBoard,
   addNode:()=>nodeForm(),editNode:()=>nodeForm(true),deleteNode:eraseNode,addLink:()=>linkForm(),
   deleteLink:()=>{const lid=focusLink,l=byId(model.links,lid);if(l)confirmAction('Удалить связь?',node(l.from.node).tag+' → '+node(l.to.node).tag,'Удалить',()=>change(m=>{removeEntity(m,'links',lid);}));},
   inspectRelated:el=>showNode(el.dataset.target),showNet:()=>{networkBoard='*';networkMedium='*';nav('network');},
@@ -303,14 +342,12 @@ const actions={
   removePort:el=>el.closest('.portrow').remove(),
   addTerminal:()=>$('.terminallist').insertAdjacentHTML('beforeend',terminalRow()),
   removeTerminal:el=>el.closest('.terminalrow').remove(),
-  studio:studioPicker,recoverDraft:()=>{if(previousDraft!==null)download(previousDraft,'application/json','AES-черновик.json');},
-  files:fileMenu,save:saveMenu,projectTitle:()=>projectName(),newProject:()=>projectName(true),
-  demo:()=>confirmAction('Открыть пример?','Синтетический учебный стенд заменит рабочую копию. Изменение можно отменить.','Открыть пример',()=>{change(()=>{},makeDemo());boardId='main';nav('board');}),
-  import:()=>{$('#importfile').click();},downloadHTML:exportHtml,downloadJSON:()=>{download(JSON.stringify(model,null,2)+'\n','application/json',filename()+'.json');closeDialog();message('JSON подготовлен.');},
-  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/5. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Сеть связей условная, не является физическим фасадом. Проводка щита показывает только назначенные физические концы с известной геометрией. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>В браузере на сайте рабочая копия сохраняется локально. При открытии автономного HTML изменения остаются в памяти до сохранения новой копии. Экспортируемый HTML этой сборки содержит один снимок HTML_DBMS/5.</p><p><b>Целевая архитектура:</b> единый инженерный документ и многопроектное хранение с историей на HTML_DBMS/5. Новая предметная модель и расчётные алгоритмы исследуются отдельно и пока не подключены к этому редактору. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
+  studio:studioPicker,files:fileMenu,save:saveMenu,projectTitle:()=>projectName(),
+  newProject:()=>projectName(true),copyProject:copyProjectForm,removeProject:removeProjectForm,
+  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/5. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Сеть связей условная, не является физическим фасадом. Проводка щита показывает только назначенные физические концы с известной геометрией. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>Правки подтверждаются штатной транзакцией HTML_DBMS/5. Отмена и повтор доступны в панели HTML_DBMS. Сохраните весь контейнер штатной кнопкой HTML_DBMS.</p><p>Нативное многопроектное хранение AES/5. Переносимый импорт и экспорт проектов исследуются отдельно. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
 };
 document.addEventListener('click',async e=>{
-  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el)return;
+  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el||projectBusy)return; if(model===null&&!['menu','files','save','studio','newProject','close','about'].includes(el.dataset.act))return;
   try{
     if(el.dataset.act){await actions[el.dataset.act]?.(el);return;}
     if(el.dataset.board){routeEdit=null;boardId=el.dataset.board;selected='';nav('board');return;}
@@ -322,74 +359,45 @@ document.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-node][role="button"]')){e.preventDefault();showNode(e.target.dataset.node);}
   if($('#dialog').open||e.target.closest('input,textarea,select'))return;
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey);}
   if(e.key==='Escape')document.body.classList.remove('menu');
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='boardfilter'){networkBoard=e.target.value;selected='';trace=false;render();}
   if(e.target.id==='mediumfilter'){networkMedium=e.target.value;selected='';trace=false;render();}
 });
-$('#form').addEventListener('submit',e=>{e.preventDefault();try{onSubmit?.();}catch(err){$('#form .formerror').textContent=err.message;}});
-$('#importfile').onchange=e=>readImport(e.target.files[0]);
-let dragging='';
-document.addEventListener('dragstart',e=>{const el=e.target.closest('.device');if(el){dragging=el.dataset.node;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragging);}});
-document.addEventListener('dragover',e=>{if(dragging && e.target.closest('[data-slot]')){e.preventDefault();e.target.closest('[data-slot]').classList.add('over');}});
-document.addEventListener('dragleave',e=>e.target.closest('[data-slot]')?.classList.remove('over'));
-document.addEventListener('dragend',()=>{dragging='';document.querySelectorAll('.over').forEach(el=>el.classList.remove('over'));});
-document.addEventListener('drop',e=>{
-  const cell=e.target.closest('[data-slot]');if(!cell||!dragging)return;e.preventDefault();const nid=dragging,n=node(nid);dragging='';cell.classList.remove('over');
-  try{change(m=>{byId(m.nodes,nid).place={board:boardId,row:+cell.dataset.row,slot:+cell.dataset.slot};});selected=nid;render();}catch(err){message(err.message);}
-});
-let portable=false;
-function workspaceName(){return portable?'Автономный HTML':demoWorkspace?'Демопроект':'Рабочий проект';}
-function workspaceLink(demo){
-  const url=new URL(portable?'https://netkeep80.github.io/aes-studio/':location.href);
-  if(demo)url.searchParams.set('project','demo');else url.searchParams.delete('project');
-  url.hash='';
-  const title=demo?'Демопроект с проводкой':'Рабочий проект';
-  if(!portable&&demoWorkspace===demo)return '<div class="launch selected"><b>'+title+'</b><span>Открыт сейчас</span></div>';
-  return '<a class="launch" href="'+esc(url.href)+'"'+(portable||['Только в памяти','Конфликт вкладок'].includes(persistState)?' target="_blank" rel="noopener"':'')+'><b>'+title+'</b><span>Открыть ↗</span></a>';
+async function acceptForm(){const form=$("#form");if(projectBusy||!form.reportValidity())return;try{await onSubmit?.();}catch(err){const error=form.querySelector(".formerror");if(error&&$("#dialog").open)error.textContent=err.message;else message(err.message);}}
+$("#form").addEventListener("submit",e=>{e.preventDefault();acceptForm();});
+$("#form").addEventListener("click",e=>{if(e.target.closest("button[type=submit]")){e.preventDefault();acceptForm();}});
+$("#form").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing&&!e.repeat&&e.target.matches("input")&&!e.target.matches("[type=checkbox],[type=radio],[type=file]")){e.preventDefault();acceptForm();}});
+let dragging=null;
+function clearPlacement(){document.querySelectorAll(".over").forEach(el=>el.classList.remove("over"));}
+document.addEventListener("pointerdown",e=>{const el=e.target.closest(".device");if(!el||e.button!==0||dragging||projectBusy)return;dragging={el,nid:el.dataset.node,pointer:e.pointerId,x:e.clientX,y:e.clientY,active:false};el.setPointerCapture(e.pointerId);});
+document.addEventListener("pointermove",e=>{const g=dragging;if(!g||g.pointer!==e.pointerId)return;if(!g.active&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<5)return;g.active=true;clearPlacement();document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]")?.classList.add("over");});
+document.addEventListener("pointerup",async e=>{const g=dragging;if(!g||g.pointer!==e.pointerId)return;dragging=null;clearPlacement();if(g.el.hasPointerCapture(e.pointerId))g.el.releasePointerCapture(e.pointerId);if(!g.active)return;e.preventDefault();const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(!cell)return;try{await change(m=>{byId(m.nodes,g.nid).place={board:boardId,row:+cell.dataset.row,slot:+cell.dataset.slot};});selected=g.nid;render();}catch(err){message(err.message);}});
+for(const kind of ["pointercancel","lostpointercapture"])document.addEventListener(kind,e=>{if(dragging?.pointer===e.pointerId){dragging=null;clearPlacement();}});
+function workspaceName(){return "HTML_DBMS";}
+async function loadProject(key){
+  assert(!projectBusy,"Транзакция уже выполняется");projectLock(true);
+  try{const head=await api.getHead(),projects=await api.read("/projects");
+    assert(dict(projects),"Некорректный словарь проектов");
+    for(const p of Object.values(projects))checkModel(p);
+    const chosen=key??Object.keys(projects).sort(keyCompare)[0]??null;assert(chosen===null||own(projects,chosen),"Проект отсутствует");
+    assert(await api.getHead()===head,"Устаревший HEAD");
+    if(chosen!==projectKey)requireRouteResolved();
+    persistState="HTML_DBMS";showProject(chosen,chosen===null?null:projects[chosen],head);
+  }finally{projectLock(false);}
 }
-function studioPicker(){
-  const count=physicalRows(model).length;
-  modal('AES Studio '+studioVersion,'<p class="releaseinfo">'+(portable?'Встроенная версия автономного HTML':'Версия загруженной сборки')+' · Формат проекта AES/5</p><p>Контрольный редактор. Целевая многопроектная архитектура HTML_DBMS/5 пока не подключена.</p><dl class="props"><dt>Открыто</dt><dd>'+workspaceName()+'</dd><dt>Проект</dt><dd>'+esc(model.title)+'</dd><dt>Проводов</dt><dd>'+count+'</dd></dl><div class="launchlist">'+workspaceLink(false)+workspaceLink(true)+'</div><p>Демо и рабочий проект сохраняются раздельно. JSON можно перенести между ними через меню «Проект».</p>'+
-    (previousDraft!==null?'<p>В браузере также есть черновик, который не удалось открыть. Можно скачать его исходное содержимое.</p>'+act('recoverDraft','Скачать прежний черновик','download'):''));
-}
-function openWorkspace(){
-  demoWorkspace=new URL(location.href).searchParams.get('project')==='demo';
-  storageKey='aes-studio:AES5:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
-  model=makeDemo();persistState='Демопроект';
-  try{
-    diskValue=localStorage.getItem(storageKey);
-    // Older drafts are offered verbatim for recovery, never interpreted or overwritten.
-    const priorKey='aes-studio:AES4:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname;
-    previousDraft=localStorage.getItem(priorKey);
-    if(previousDraft===null)previousDraft=localStorage.getItem('aes-studio:AES3:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname);
-    if(previousDraft===null)previousDraft=localStorage.getItem('aes-studio:AES2:'+(demoWorkspace?'demo:'+demoEdition:'work')+':'+location.pathname);
-    if(previousDraft===null&&!demoWorkspace)previousDraft=localStorage.getItem('aes-studio:v1:'+location.pathname);
-    if(previousDraft!==null&&diskValue===null)message('Открыт демопроект. Прежний черновик можно скачать через номер версии.');
-    const backup=localStorage.getItem(storageKey+':recovery');
-    if(backup!==null)previousDraft=backup;
-    if(diskValue!==null){
-      try{model=checkModel(AESDB.parseJson(diskValue));persistState='Сохранено локально';}
-      catch{previousDraft=diskValue;message('Открыт демопроект. Прежний черновик доступен для скачивания через номер версии.');}
-    }
-  }catch{persistState='Только в памяти';}
+async function studioPicker(){
+  assert(!projectBusy,"Транзакция уже выполняется");
+  projectLock(true);try{const projects=await readProjects(projectHead);
+    if(!Object.keys(projects).length){modal("AES Studio "+studioVersion,empty("Нет проектов.",act("newProject","Новый проект","plus","primary")));return;}
+    modal("AES Studio "+studioVersion,field("Проект",select("project",Object.keys(projects).sort(keyCompare).map(k=>opt(k,projects[k].title+" — "+k,projectKey)).join(""))),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});
+  }finally{projectLock(false);}
 }
 async function start(){
-  document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});$('.hamburger').innerHTML=icon('menu');
-  $('#release').textContent=studioVersion;
-  $('.brand').setAttribute('aria-label','Версия студии '+studioVersion+' · выбрать проект');
-  const embedded=JSON.parse($('#db-store').textContent);
-  if(Object.hasOwn(embedded,'format')){
-    portable=true;const internal=AESDB.adoptStore(embedded);const dbHead=embedded.head;
-    const report=await AESDB.openDatabase(internal,dbHead);
-    assert(report.status==='complete','Не удалось проверить снимок HTML_DBMS/5.');
-    model=checkModel(AESDB.readState(internal,dbHead,'/entry'));persistState='Снимок HTML';
-  }else{
-    openWorkspace();
-  }
-  if(location.hash==='#plan')page='overview';
-  if(location.hash==='#network-free'){page='network';netMode='free';}
-  normalizeUI();render();
+  document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML=icon(el.dataset.icon);});$(".hamburger").innerHTML=icon("menu");
+  $("#release").textContent=studioVersion;$(".brand").setAttribute("aria-label","Версия студии "+studioVersion+" · выбрать проект");
+  $("#dialog").addEventListener("cancel",e=>{if(projectBusy)e.preventDefault();});
+  for(const kind of ["click","keydown","change","input","pointerdown","pointerup","pointermove","dragstart","drop"])document.addEventListener(kind,e=>{if(projectBusy){e.preventDefault();e.stopImmediatePropagation();}},true);
+  await loadProject();
 }

@@ -37,7 +37,7 @@ relations:
   - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/m1-host.cjs"
+      path: "designer/build-native.cjs"
   - predicates: [documents]
     target:
       kind: artifact

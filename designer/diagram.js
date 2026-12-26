@@ -142,9 +142,9 @@ function routeTools(view,edge){
 }
 function activeDiagramEdge(){return diagramScene?.edges.find(e=>e.key===(diagramScene.view==='free'?freeEdge:chosenBundle));}
 function changeRouteStyle(patch){
-  const edge=activeDiagramEdge();if(edge)change(m=>setDiagramStyle(m,diagramScene.view,edge.key,patch));
+  const edge=activeDiagramEdge();if(edge)return change(m=>setDiagramStyle(m,diagramScene.view,edge.key,patch));
 }
-document.addEventListener('change',e=>{if(e.target.id==='groupcolor')changeRouteStyle({color:e.target.value});});
+document.addEventListener('change',async e=>{if(e.target.id==='groupcolor')try{await changeRouteStyle({color:e.target.value});}catch(err){render();message(err.message);}});
 Object.assign(actions,{
   diagramAuto:()=>changeRouteStyle({points:null}),diagramAutoColor:()=>changeRouteStyle({color:null}),
   networkMode:el=>{clearPin();netMode=el.dataset.key;freeEdge='';selectedWire='';trace=false;render();},
@@ -156,7 +156,7 @@ function selectDiagramEdge(key){
   else{chosenBundle=key;overviewSelection='';}
   render();
 }
-function endDiagramDrag(commit){
+async function endDiagramDrag(commit){
   const g=diagramDrag;if(!g)return;
   diagramDrag=null;
   if(g.svg.hasPointerCapture(g.pointer))g.svg.releasePointerCapture(g.pointer);
@@ -164,13 +164,13 @@ function endDiagramDrag(commit){
   if(g.edge){
     if(g.scene.view==='free'){freeEdge=g.edge.key;selectedWire=g.edge.wireKey||'';}
     else{chosenBundle=g.edge.key;overviewSelection='';}
-    if(g.points)change(m=>setDiagramStyle(m,g.scene.view,g.edge.key,{points:g.points}));
+    if(g.points)await change(m=>setDiagramStyle(m,g.scene.view,g.edge.key,{points:g.points}));
     else render();
   }else{
     const free=g.scene.view==='free';
     if(free){freeEdge='';selectedWire='';selected=g.card.id;}
     else{chosenBundle='';overviewSelection=g.card.id;}
-    if(g.position)change(m=>{
+    if(g.position)await change(m=>{
       const owner=free?byId(m.nodes,g.card.id):byId(m.areas,g.card.id)||byId(m.boards,g.card.id)||byId(m.nodes,g.card.id);
       owner[free?'freeXY':'xy']=g.position;
     });else render();
@@ -224,7 +224,7 @@ document.addEventListener('pointermove',e=>{
     });
   }
 });
-document.addEventListener('pointerup',e=>{if(diagramDrag?.pointer===e.pointerId)endDiagramDrag(true);});
+document.addEventListener('pointerup',async e=>{if(diagramDrag?.pointer===e.pointerId)try{await endDiagramDrag(true);}catch(err){render();message(err.message);}});
 document.addEventListener('pointercancel',e=>{if(diagramDrag?.pointer===e.pointerId)endDiagramDrag(false);});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&diagramDrag){endDiagramDrag(false);return;}
