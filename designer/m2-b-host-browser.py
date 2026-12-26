@@ -55,7 +55,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         expect(page.locator("#tx-preview")).to_have_count(0)
         if button:expect(dialog).not_to_be_visible()
         expect(frame.locator("#dialog")).not_to_have_attribute("inert","")
-        page.wait_for_function("(old)=>document.getElementById('head').value!==old",before["store"]["head"])
+        page.wait_for_function("(old)=>document.getElementById('head').value!==old",arg=before["store"]["head"])
         after=snap(name);retain(before,after)
         if isolated:
             expected=copy.deepcopy(before["root"]);expected["projects"][key]=after["root"]["projects"][key]
@@ -97,11 +97,38 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     edit_link();act("addWireTo",lid,dialog).click()
     dialog.locator('[name="wireName"]').fill("M2B cable wire")
     dialog.locator('[name="cable"]').select_option(cid)
+    dialog.locator('[name="startTerminal"]').select_option("out")
+    dialog.locator('[name="endTerminal"]').select_option("in")
     after=commit(current,"wire-add","Сохранить провод")
     wid=next(iter(project(after)["links"][lid]["wires"]));assert project(after)["links"][lid]["wires"][wid]["cable"]==cid;current=after
     edit_link();act("editWire",wid,dialog).click()
     dialog.locator('[name="wireName"]').fill("M2B cable wire 2")
     current=commit(current,"wire-edit","Сохранить провод");assert project(current)["links"][lid]["wires"][wid]["name"]=="M2B cable wire 2"
+    # Direct color and native board-route reset on a physically attached wire.
+    frame.locator('[data-board="main"]').click()
+    frame.locator(".wirecatalog summary").click()
+    act("wireOptions",wid).click()
+    chip=dialog.locator('[data-act="wireColor"][aria-pressed="false"]').first
+    chosen=chip.get_attribute("data-color");chip.click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click();expect(dialog.locator(".formerror")).to_contain_text("Отменено")
+    assert snap("wire-color-cancel")==current
+    dialog.locator('[data-act="wireColor"][data-color="'+chosen+'"]').click()
+    current=commit(current,"wire-color",cancel=False)
+    assert project(current)["links"][lid]["wires"][wid]["color"]==chosen
+    act("startRoute",wid,dialog).click()
+    frame.locator(".wiringsvg").click(position={"x":81,"y":40})
+    act("saveRoute").click()
+    current=commit(current,"wire-route",cancel=False)
+    assert len(project(current)["links"][lid]["wires"][wid]["routes"]["main"])==1
+    # Open the catalogue if it was collapsed by the render.
+    options=act("wireOptions",wid)
+    if not options.is_visible():frame.locator(".wirecatalog summary").click()
+    options.click();act("resetRoute",wid,dialog).click()
+    current=commit(current,"wire-reset",cancel=False)
+    expect(dialog).not_to_be_visible()
+    assert not project(current)["links"][lid]["wires"][wid].get("routes",{}).get("main")
+    nav("network")
     edit_link();act("editWire",wid,dialog).click()
     current=commit(current,"wire-delete",remove("removeWire","Удалить"));assert not project(current)["links"][lid]["wires"]
     edit_link();current=commit(current,"link-delete",remove("deleteLink","Удалить"));assert lid not in project(current)["links"]
@@ -128,13 +155,38 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     act("diagramAutoColor").click()
     current=commit(current,"map-auto-color",cancel=False)
     assert "color" not in project(current).get("diagramRoutes",{}).get("panels",{}).get(bundle,{})
+    # Pick a visible long SVG segment and drag it perpendicular to its path.
+    # A rejected geometric gesture must not write; try another visible segment.
+    chosen_segment=None
+    for i in range(frame.locator(".mapsvg .seghit").count()):
+        seg=frame.locator(".mapsvg .seghit").nth(i)
+        if not seg.evaluate("""e=>{const p=e.getPointAtLength(e.getTotalLength()/2).matrixTransform(e.getScreenCTM());return e.getTotalLength()>45&&document.elementFromPoint(p.x,p.y)===e}"""):
+            continue
+        box=seg.bounding_box()
+        if not box:continue
+        edge_key=seg.evaluate("e=>e.closest('[data-bundle]').dataset.bundle")
+        x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+        dx,dy=(20,0) if box["height"]>box["width"] else (0,20)
+        page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+dx,y+dy,steps=8);page.mouse.up()
+        try:expect(page.locator("#tx-preview")).to_be_visible(timeout=900)
+        except AssertionError:
+            assert head()==current["store"]["head"]
+            continue
+        chosen_segment=edge_key;break
+    assert chosen_segment is not None,"No valid visible route segment gesture"
+    current=commit(current,"map-segment",cancel=False)
+    assert project(current)["diagramRoutes"]["panels"][chosen_segment]["points"]
+    act("diagramAuto").click()
+    current=commit(current,"map-auto-route",cancel=False)
+    assert "points" not in project(current).get("diagramRoutes",{}).get("panels",{}).get(chosen_segment,{})
     # Move a rendered card with actual pointer events; no direct model mutation.
-    card=frame.locator('.mapsvg [data-mapid="main"] rect')
+    frame.locator('[data-act="mapMode"][data-key="buildings"]').click()
+    card=frame.locator('.mapsvg [data-mapid="house"]')
     card.scroll_into_view_if_needed();box=card.bounding_box()
-    x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
-    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x,y+24,steps=10);page.mouse.up()
+    x,y=box["x"]+30,box["y"]+25
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+37,y+40,steps=7);page.mouse.up()
     current=commit(current,"plan-card",cancel=False)
-    assert "xy" in project(current)["boards"]["main"]
+    assert "xy" in project(current)["areas"]["house"]
     print("M2-B diagram route color/reset and real plan card move PASS",flush=True)
     # One physical project edit, then host cancellation, compensation and redo.
     frame.locator('[data-board="main"]').click()
@@ -164,6 +216,10 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     act("editBoard").click();current=commit(redone,"board-delete",remove("deleteBoard","Удалить щит"))
     assert "main" not in project(current)["boards"] and project(current)["nodes"]["q1"]["place"] is None
     nav("inventory");frame.locator('[data-act="stockMode"][data-key="devices"]').click()
+    frame.locator('button[data-node="q1"]').click()
+    dialog.locator('[name="name"]').fill("M2B аппарат")
+    current=commit(current,"node-edit","Применить")
+    assert project(current)["nodes"]["q1"]["name"]=="M2B аппарат"
     frame.locator('button[data-node="q1"]').click()
     current=commit(current,"node-delete",remove("deleteNode","Удалить"))
     assert "q1" not in project(current)["nodes"]

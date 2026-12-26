@@ -6,8 +6,8 @@
 
 В отдельном [draft PR HTML_DBMS #82](https://github.com/netkeep80/html_dbms/pull/82)
 реализован кандидат HDBMS-44. Исследовательский pin
-`fd405a0d11ae3ca81eb5c44c6dc6fba341aaacc8`; SHA-256 host
-`7f4a63d5eb9379ba05d0c0f5cc0f9e46229a01f767a3079ff5b99cc480213d90`.
+`25825e5e39ac9440c83a1325c03085b16bf8b521`; SHA-256 host
+`a3a2c6044e97d9c0e914b2278607b4c79b06c22f3feae97c2f93ef424295fb1e`.
 Штатная принятая платформа 5.1.0, production pin, AES/5 KVM, исходные
 GUI/математические исполнители и прежние проверки сохранены.
 

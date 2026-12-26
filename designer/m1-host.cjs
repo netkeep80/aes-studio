@@ -260,7 +260,7 @@ const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
 const historyCandidate=process.argv[6]==='history-candidate';
 assert(process.argv[6]===undefined||historyCandidate,'Unexpected host assembly mode');
 assert.equal(createHash('sha256').update(base).digest('hex'),historyCandidate?
- '7f4a63d5eb9379ba05d0c0f5cc0f9e46229a01f767a3079ff5b99cc480213d90':
+ 'a3a2c6044e97d9c0e914b2278607b4c79b06c22f3feae97c2f93ef424295fb1e':
  'd55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
 (async()=>{
  // Syntax check without invoking DOM or executing a second model.
