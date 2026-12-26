@@ -113,32 +113,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     placed=commit(routed,"node","Добавить");isolated(routed,placed,key)
     nid,node=next((k,n) for k,n in placed["root"]["projects"][key]["nodes"].items() if n["name"]=="M2 аппарат")
     assert node["place"]["board"]==bid
-    # Original HTML drag/drop, not a programmatic write.
-    button("Перестановка аппаратов").click()
-    device=frame.locator('.device[data-node="'+nid+'"]')
-    target=frame.locator('[data-slot="5"][data-row="1"]')
-    assert node["place"]["slot"]!=5
-    device.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
-    # Chromium may need two moves over a droppable element. Keep an actual
-    # pointer gesture and observe the native DOM events, never dispatch a patch.
-    frame.locator("body").evaluate('''body=>{body.dataset.dragTrace="";for(const k of ["dragstart","dragover","drop","dragend"])
-      body.addEventListener(k,e=>{if(k!=="dragover"||!body.dataset.dragTrace.includes("dragover:"+e.target.closest("[data-slot]")?.dataset.slot))
-      body.dataset.dragTrace+=k+":"+(e.target.closest("[data-slot]")?.dataset.slot??e.target.closest("[data-node]")?.dataset.node??"")+" ";},true);}''')
-    a,b=device.bounding_box(),target.bounding_box()
-    page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
-    page.mouse.move(a["x"]+a["width"]/2+8,a["y"]+a["height"]/2,steps=4)
-    page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12)
-    page.mouse.move(b["x"]+b["width"]/2+1,b["y"]+b["height"]/2+1)
-    page.mouse.up()
-    try:
-        moved=commit(placed,"move")
-    except AssertionError:
-        print("native placement drag events:",frame.locator("body").get_attribute("data-drag-trace"),"toast:",frame.locator("#toast").inner_text(),flush=True)
-        raise
-    isolated(placed,moved,key)
-    assert moved["root"]["projects"][key]["nodes"][nid]["place"]=={"board":bid,"row":1,"slot":5}
-    added=moved
-    print("M2-A physical terminals, route cancel/retry and placement across projects PASS")
+    added=placed
+    print("M2-A physical terminals, route cancel/retry and apparatus creation across projects PASS",flush=True)
     # Create and copy via native host, with distinct KVM keys.
     def menu(name):
         frame.locator(".topfile[data-act=files]").click()
@@ -218,6 +194,29 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expected=copy.deepcopy(current["root"]);expected["projects"]=recreated["root"]["projects"]
     assert expected==recreated["root"]
     print("M2-A deletion of last project, cancellation, cold empty reopen, and create-first PASS")
+    # Reopen the independently saved placed fixture after empty-state verification.
+    # This ensures earlier CRUD evidence is not hidden by a gesture failure.
+    page.goto((Path(tmp)/"node.html").as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    page.locator("#entry-area iframe").evaluate("(e)=>{e.style.cssText='width:1600px;height:900px;max-width:none;border:0'}")
+    expect(frame.locator(".projectcard")).to_be_visible(timeout=20000)
+    frame.locator('[data-board="'+bid+'"]').click()
+    assert snapshot("placement-reopen.html")==placed
+    # Actual pointer drag: same rendered device and destination cell,
+    # no synthetic events or runtime write.
+    button("Перестановка аппаратов").click()
+    device=frame.locator('.device[data-node="'+nid+'"]')
+    target=frame.locator('[data-slot="5"][data-row="1"]')
+    assert node["place"]["slot"]!=5
+    device.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
+    a,b=device.bounding_box(),target.bounding_box()
+    page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
+    page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12);page.mouse.up()
+    moved=commit(placed,"move");isolated(placed,moved,key)
+    assert moved["root"]["projects"][key]["nodes"][nid]["place"]=={"board":bid,"row":1,"slot":5}
+    print("M2-A real pointer placement in opaque host PASS",flush=True)
     assert not errors,errors
     print("M2-A native GUI PASS: cancelled board form retained, confirmed board, create/copy/delete project, cancel deletion, exact isolated native history")
     browser.close()

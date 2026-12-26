@@ -58,14 +58,6 @@ const edits=[
       [
         "else change(m=>{m.title=title;});",
         "else await change(m=>{m.title=title;});"
-      ],
-      [
-        "document.addEventListener('drop',e=>{",
-        "document.addEventListener('drop',async e=>{"
-      ],
-      [
-        "try{change(m=>{byId(m.nodes,nid).place=",
-        "try{await change(m=>{byId(m.nodes,nid).place="
       ]
     ]
   ],
@@ -215,6 +207,16 @@ range('function projectName(create=false){','function eraseNode(){',[
  '    if(create)await addProject(id(),newProject(title));else await change(m=>{m.title=title;});closeDialog();',
  '  });',
  '}'
+].join('\n'));
+// Native HTML drag/drop starts but does not deliver drop inside the pinned opaque sandbox.
+replace('draggable="true" class="device','class="device');
+range("let dragging='';",'let portable=false;',[
+ 'let dragging=null;',
+ 'function clearPlacement(){document.querySelectorAll(".over").forEach(el=>el.classList.remove("over"));}',
+ 'document.addEventListener("pointerdown",e=>{const el=e.target.closest(".device");if(!el||e.button!==0||dragging||projectBusy)return;dragging={el,nid:el.dataset.node,pointer:e.pointerId,x:e.clientX,y:e.clientY,active:false};el.setPointerCapture(e.pointerId);});',
+ 'document.addEventListener("pointermove",e=>{const g=dragging;if(!g||g.pointer!==e.pointerId)return;if(!g.active&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<5)return;g.active=true;clearPlacement();document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]")?.classList.add("over");});',
+ 'document.addEventListener("pointerup",async e=>{const g=dragging;if(!g||g.pointer!==e.pointerId)return;dragging=null;clearPlacement();if(g.el.hasPointerCapture(e.pointerId))g.el.releasePointerCapture(e.pointerId);if(!g.active)return;e.preventDefault();const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(!cell)return;try{await change(m=>{byId(m.nodes,g.nid).place={board:boardId,row:+cell.dataset.row,slot:+cell.dataset.slot};});selected=g.nid;render();}catch(err){message(err.message);}});',
+ 'for(const kind of ["pointercancel","lostpointercapture"])document.addEventListener(kind,e=>{if(dragging?.pointer===e.pointerId){dragging=null;clearPlacement();}});'
 ].join('\n'));
 const oldStart=editor.indexOf('let portable=false;');assert(oldStart>0);
 editor=editor.slice(0,oldStart)+[

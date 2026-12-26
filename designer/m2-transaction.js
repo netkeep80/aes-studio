@@ -13,7 +13,7 @@ function showProject(key,value,head){
   if(switched||model===null){
     boardId='';selected='';focusLink='';networkBoard='*';networkMedium='*';zoom=1;trace=false;
     chosenBundle='';overviewSelection='';routeEdit=null;freeEdge='';selectedWire='';clearPin();
-    diagramScene=null;diagramDrag=null;wiringGesture=null;dragging='';
+    diagramScene=null;diagramDrag=null;wiringGesture=null;dragging=null;
     page='board';document.body.classList.remove('menu');
   }
   if(model!==null)normalizeUI();
