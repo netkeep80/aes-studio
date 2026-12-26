@@ -115,8 +115,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert node["place"]["board"]==bid
     # Original HTML drag/drop, not a programmatic write.
     button("Перестановка аппаратов").click()
-    frame.locator('.device[data-node="'+nid+'"]').drag_to(frame.locator('[data-slot="5"][data-row="1"]'))
-    moved=commit(placed,"move");isolated(placed,moved,key)
+    device=frame.locator('.device[data-node="'+nid+'"]')
+    target=frame.locator('[data-slot="5"][data-row="1"]')
+    assert node["place"]["slot"]!=5
+    device.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
+    # Chromium may need two moves over a droppable element. Keep an actual
+    # pointer gesture and observe the native DOM events, never dispatch a patch.
+    frame.locator("body").evaluate('''body=>{body.dataset.dragTrace="";for(const k of ["dragstart","dragover","drop","dragend"])
+      body.addEventListener(k,e=>{if(k!=="dragover"||!body.dataset.dragTrace.includes("dragover:"+e.target.closest("[data-slot]")?.dataset.slot))
+      body.dataset.dragTrace+=k+":"+(e.target.closest("[data-slot]")?.dataset.slot??e.target.closest("[data-node]")?.dataset.node??"")+" ";},true);}''')
+    a,b=device.bounding_box(),target.bounding_box()
+    page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
+    page.mouse.move(a["x"]+a["width"]/2+8,a["y"]+a["height"]/2,steps=4)
+    page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12)
+    page.mouse.move(b["x"]+b["width"]/2+1,b["y"]+b["height"]/2+1)
+    page.mouse.up()
+    try:
+        moved=commit(placed,"move")
+    except AssertionError:
+        print("native placement drag events:",frame.locator("body").get_attribute("data-drag-trace"),"toast:",frame.locator("#toast").inner_text(),flush=True)
+        raise
+    isolated(placed,moved,key)
     assert moved["root"]["projects"][key]["nodes"][nid]["place"]=={"board":bid,"row":1,"slot":5}
     added=moved
     print("M2-A physical terminals, route cancel/retry and placement across projects PASS")
