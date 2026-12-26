@@ -82,3 +82,7 @@ relations:
     target:
       kind: artifact
       path: "designer/m2-host-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-history.cjs"

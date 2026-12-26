@@ -49,6 +49,7 @@ jobs:
           node designer/r5-integration.cjs dist/index.html
           node designer/m1-native.cjs dist/index.html platform
           node designer/m1-host.cjs dist/index.html platform "$RUNNER_TEMP/m1-host.html" "$expected"
+          node designer/m2-history.cjs platform "$RUNNER_TEMP/m1-host.html"
           git worktree add --detach "$RUNNER_TEMP/p004-reference" 4c52ddc96a602ef8d1913ba31429aed8dc8d352e
           python3 "$RUNNER_TEMP/p004-reference/designer/build.py" "$RUNNER_TEMP/p004-reference.html"
           echo "89f1c20024bd13dccafc2798c5e8996cfc33f349bd1dcb1d24653ef060a77a33  $RUNNER_TEMP/p004-reference.html" | sha256sum -c -

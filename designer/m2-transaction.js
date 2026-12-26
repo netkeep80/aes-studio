@@ -7,12 +7,25 @@ function sameJSON(a,b){
 function projectLock(value){
   projectBusy=value;mount.inert=value;$('#dialog').inert=value;
 }
+function showProject(key,value,head){
+  const switched=projectKey!==key;
+  projectKey=key;model=value;projectHead=head;
+  if(switched||model===null){
+    boardId='';selected='';focusLink='';networkBoard='*';networkMedium='*';zoom=1;trace=false;
+    chosenBundle='';overviewSelection='';routeEdit=null;freeEdge='';selectedWire='';clearPin();
+    diagramScene=null;diagramDrag=null;wiringGesture=null;dragging='';
+    page='board';document.body.classList.remove('menu');
+  }
+  if(model!==null)normalizeUI();
+  render();
+}
 async function commitProjects(plan){
   assert(!projectBusy,'Транзакция уже выполняется');
   const head=projectHead;let reopen=false;projectLock(true);
   try{
     assert(await api.getHead()===head,'Устаревший HEAD');
-    const {ops,selectedKey,expected}=await plan(head);
+    const prepared=await plan(head);if(!prepared)return;
+    const {ops,selectedKey,expected}=prepared;
     assert(await api.getHead()===head,'Устаревший HEAD');
     const result=await api.patch(ops);
     // A successful host response is the commit boundary. Never claim rollback
@@ -20,26 +33,24 @@ async function commitProjects(plan){
     projectHead=result.head;
     try{
       assert(await api.getHead()===projectHead,'HEAD изменился после записи');
-      const actual=checkModel(await api.read(address('projects',selectedKey)));
+      const actual=selectedKey===null?await api.read('/projects'):checkModel(await api.read(address('projects',selectedKey)));
       assert(await api.getHead()===projectHead&&sameJSON(actual,expected),'Несогласованный результат записи');
-      const switched=projectKey!==selectedKey;model=actual;projectKey=selectedKey;persistState='Сохранено в HTML_DBMS';
-      if(switched){boardId='';selected='';networkBoard='*';nav('board');}
-      else{normalizeUI();render();}
+      persistState='Сохранено в HTML_DBMS';
+      showProject(selectedKey,selectedKey===null?null:actual,projectHead);
     }catch(error){persistState='Требуется повторное открытие';reopen=true;throw Error('Транзакция записана; повторно откройте контейнер: '+error.message);}
   }finally{projectLock(reopen);}
 }
 async function change(fn,base=model){
-  assert(!projectBusy,'Транзакция уже выполняется');
+  assert(!projectBusy,'Транзакция уже выполняется');assert(model!==null,'Проект не выбран');
   const before=clone(model),next=clone(base);fn(next);checkModel(next);
-  if(sameJSON(before,next))return;
   const at=address('projects',projectKey);
-  return commitProjects(()=>({ops:[{op:'test',path:at,value:before},{op:'replace',path:at,value:next}],selectedKey:projectKey,expected:next}));
+  return commitProjects(()=>sameJSON(before,next)?null:({ops:[{op:'test',path:at,value:before},{op:'replace',path:at,value:next}],selectedKey:projectKey,expected:next}));
 }
 async function readProjects(head){
   assert(await api.getHead()===head,'Устаревший HEAD');
   const all=await api.read('/projects');assert(dict(all),'Некорректный словарь проектов');
   for(const p of Object.values(all))checkModel(p);
-  assert(await api.getHead()===head&&sameJSON(all[projectKey],model),'Устаревший проект');
+  assert(await api.getHead()===head&&(projectKey===null?Object.keys(all).length===0&&model===null:own(all,projectKey)&&sameJSON(all[projectKey],model)),'Устаревший проект');
   return all;
 }
 async function addProject(key,project){
@@ -59,9 +70,9 @@ function removeProjectForm(){
   confirmAction('Удалить проект?',model.title,'Удалить',async()=>{
     await commitProjects(async head=>{
       const all=await readProjects(head),key=projectKey,other=Object.keys(all).sort(keyCompare).find(k=>k!==key);
-      assert(other!==undefined,'Удаление последнего проекта требует отдельного пустого состояния M2');
-      return {ops:[{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],selectedKey:other,expected:all[other]};
+      assert(key!==null&&own(all,key),'Проект не выбран');
+      return {ops:[{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],selectedKey:other??null,expected:other===undefined?{}:all[other]};
     });
   });
 }
-function undo(){message('Выберите исторический IDH в штатной истории HTML_DBMS. Встроенный Undo/Redo пока не реализован.');}
+function undo(){message('История доступна в штатном HTML_DBMS. Открытие старого IDH не является отменой записи; не перезаписывайте его successor.');}

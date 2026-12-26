@@ -1,5 +1,5 @@
 """M2-A: native asynchronous edits and project operations, real host confirmation."""
-import json, os, re, shutil, sys, tempfile
+import copy, json, os, re, shutil, sys, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 source=Path(sys.argv[1]).resolve()
@@ -48,8 +48,75 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     old=before["root"]["projects"][key];new=added["root"]["projects"][key]
     newkeys=set(new["boards"])-set(old["boards"]);assert len(newkeys)==1
     bid=newkeys.pop();assert new["boards"][bid]["name"]=="M2 щит"
-    expected=before["root"];expected["projects"][key]=new
+    expected=copy.deepcopy(before["root"]);expected["projects"][key]=new
     assert expected==added["root"],"other root members changed"
+    def commit(before, name, submit=None):
+        if submit is not None:dialog.get_by_role("button",name=submit,exact=True).click()
+        expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+        assert head()==before["store"]["head"],name
+        page.locator("#tx-confirm").click()
+        expect(dialog).not_to_have_attribute("inert","")
+        if submit is not None:expect(dialog).not_to_be_visible()
+        after=snapshot(name+".html")
+        assert after["count"]==before["count"]+1,name
+        return after
+    def isolated(before,after,project):
+        expected=copy.deepcopy(before["root"])
+        expected["projects"][project]=after["root"]["projects"][project]
+        assert expected==after["root"],"other root members changed"
+    def select_project(project):
+        h=head()
+        frame.locator(".brand").click()
+        dialog.locator('select[name="project"]').select_option(project)
+        dialog.get_by_role("button",name="Открыть проект",exact=True).click()
+        expect(dialog).not_to_be_visible()
+        assert head()==h
+    # Original physical-pin gesture on the independent project; no synthetic object mutation.
+    peer="__proto__"
+    select_project(peer)
+    expect(frame.locator(".projectcard")).to_have_text("Независимый проект")
+    frame.locator('[data-board="main"]').click()
+    start=frame.locator('.wiringsvg [data-pin="/nodes/q4/terminals/out"] .terminalentry')
+    end=frame.locator('.wiringsvg [data-pin="/nodes/q3/terminals/in"] .terminalentry')
+    start.scroll_into_view_if_needed();end.scroll_into_view_if_needed()
+    a,b=start.bounding_box(),end.bounding_box()
+    page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
+    page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12);page.mouse.up()
+    expect(dialog.get_by_role("heading",name="Проложить провод")).to_be_visible()
+    dialog.locator('input[name="wireName"]').fill("M2 физический провод")
+    dialog.locator('select[name="color"]').select_option("grey")
+    wired=commit(added,"wire","Сохранить провод");isolated(added,wired,peer)
+    lid,wid,wire=next((lk,wk,w) for lk,l in wired["root"]["projects"][peer]["links"].items()
+                      for wk,w in l["wires"].items() if w["name"]=="M2 физический провод")
+    assert wire["a"]=="out" and wire["b"]=="in" and wire["color"]=="grey"
+    frame.locator(".wirecatalog summary").click()
+    frame.locator('[data-act="wireOptions"][data-id="'+wid+'"]').click()
+    button("Ручная прокладка").click()
+    frame.locator(".wiringsvg").click(position={"x":81,"y":40})
+    button("Сохранить трассу").click()
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(button("Сохранить трассу")).to_be_visible()
+    expect(frame.locator("#toast")).to_contain_text("Отменено")
+    assert snapshot("route-cancel.html")==wired
+    button("Сохранить трассу").click()
+    routed=commit(wired,"route");isolated(wired,routed,peer)
+    assert len(routed["root"]["projects"][peer]["links"][lid]["wires"][wid]["routes"]["main"])==1
+    expect(button("Сохранить трассу")).not_to_be_visible()
+    select_project(key)
+    frame.locator('[data-board="'+bid+'"]').click()
+    button("Устройство").click()
+    dialog.locator('input[name="name"]').fill("M2 аппарат")
+    placed=commit(routed,"node","Добавить");isolated(routed,placed,key)
+    nid,node=next((k,n) for k,n in placed["root"]["projects"][key]["nodes"].items() if n["name"]=="M2 аппарат")
+    assert node["place"]["board"]==bid
+    # Original HTML drag/drop, not a programmatic write.
+    button("Перестановка аппаратов").click()
+    frame.locator('.device[data-node="'+nid+'"]').drag_to(frame.locator('[data-slot="5"][data-row="1"]'))
+    moved=commit(placed,"move");isolated(placed,moved,key)
+    assert moved["root"]["projects"][key]["nodes"][nid]["place"]=={"board":bid,"row":1,"slot":5}
+    added=moved
+    print("M2-A physical terminals, route cancel/retry and placement across projects PASS")
     # Create and copy via native host, with distinct KVM keys.
     def menu(name):
         frame.locator(".topfile[data-act=files]").click()
@@ -86,8 +153,49 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     page.locator("#tx-confirm").click()
     expect(dialog).not_to_be_visible()
     deleted=snapshot("deleted.html");assert deleted["count"]==copied["count"]+1
-    expected=copied["root"];del expected["projects"][copy_key]
+    expected=copy.deepcopy(copied["root"]);del expected["projects"][copy_key]
     assert expected==deleted["root"]
+    # Remove all remaining projects, including the last: no placeholder model.
+    current=deleted
+    for i in range(len(current["root"]["projects"])):
+        active=sorted(current["root"]["projects"])[0]
+        select_project(active)
+        menu("Удалить проект")
+        if len(current["root"]["projects"])==1:
+            dialog.get_by_role("button",name="Удалить",exact=True).click()
+            expect(page.locator("#tx-preview")).to_be_visible()
+            page.locator("#tx-cancel").click()
+            expect(dialog.locator(".formerror")).to_contain_text("Отменено")
+            assert snapshot("last-cancel.html")==current
+        after=commit(current,"remove-"+str(i),"Удалить")
+        expected=copy.deepcopy(current["root"]);del expected["projects"][active]
+        assert expected==after["root"]
+        current=after
+    assert current["root"]["projects"]=={}
+    expect(frame.get_by_role("heading",name="Нет проектов",exact=True)).to_be_visible()
+    expect(frame.locator('[data-act="tools"]')).to_be_disabled()
+    expect(frame.locator(".projectcard")).to_have_count(0)
+    # Native save and cold reopen at empty collection.
+    snapshot("empty.html")
+    page.goto((Path(tmp)/"empty.html").as_uri())
+    page.wait_for_function("document.getElementById('head').value.length===64")
+    page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+    page.locator("#launch-entry").click()
+    page.locator("#entry-area iframe").evaluate("(e)=>{e.style.cssText='width:1600px;height:900px;max-width:none;border:0'}")
+    expect(frame.get_by_role("heading",name="Нет проектов",exact=True)).to_be_visible(timeout=20000)
+    assert snapshot("empty-reopened.html")==current
+    frame.locator(".brand").click()
+    expect(dialog.get_by_text("Нет проектов.",exact=True)).to_be_visible()
+    dialog.get_by_role("button",name="Новый проект",exact=True).click()
+    dialog.locator('input[name="title"]').fill("Первый после пустого")
+    recreated=commit(current,"recreated","Создать")
+    expect(frame.locator(".projectcard")).to_have_text("Первый после пустого")
+    assert len(recreated["root"]["projects"])==1
+    first=next(iter(recreated["root"]["projects"].values()))
+    assert first=={"format":"AES/5","title":"Первый после пустого","boards":{},"nodes":{},"links":{},"areas":{},"cables":{}}
+    expected=copy.deepcopy(current["root"]);expected["projects"]=recreated["root"]["projects"]
+    assert expected==recreated["root"]
+    print("M2-A deletion of last project, cancellation, cold empty reopen, and create-first PASS")
     assert not errors,errors
     print("M2-A native GUI PASS: cancelled board form retained, confirmed board, create/copy/delete project, cancel deletion, exact isolated native history")
     browser.close()

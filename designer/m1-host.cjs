@@ -179,9 +179,17 @@ let editor=code['editor.js'];
 function replace(a,b){assert.equal(editor.split(a).length,2,a);editor=editor.replace(a,()=>b);}
 function range(a,b,value){const start=editor.indexOf(a),end=editor.indexOf(b,start+1);assert(start>=0&&end>start,a);editor=editor.slice(0,start)+value+'\n'+editor.slice(end);}
 replace("let past=[], future=[], storageKey='', diskValue=null, persistState='', onSubmit=null, timer;","let persistState='', onSubmit=null, timer;");
-replace("let demoWorkspace=false, previousDraft=null;","const demoWorkspace=false; let projectKey='', projectHead='', projectBusy=false;");
+replace("let demoWorkspace=false, previousDraft=null;","const demoWorkspace=false; let projectKey=null, projectHead='', projectBusy=false;");
 replace("const pristine='<!doctype html>\\n'+document.documentElement.outerHTML;","");
 range('function persist(){','function nav(next)',read('m2-transaction.js'));
+replace("function render(){",[
+ 'function render(){',
+ `  $('[data-act="tools"]').disabled=model===null;`,
+ `  if(model===null){$("#side").innerHTML='<div class="sideheading">Проекты</div>';$("#main").innerHTML=heading("HTML_DBMS","Нет проектов","Создайте первый проект.",act("newProject","Новый проект","plus","primary"));$("#savestate").textContent=persistState;return;}`
+].join('\n'));
+replace("  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el)return;",
+ "  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el||projectBusy)return; if(model===null&&!['menu','files','save','studio','newProject','close','about'].includes(el.dataset.act))return;");
+
 replace("past.length?'':'disabled'","'disabled'");replace("future.length?'':'disabled'","'disabled'");
 replace("$('#form').addEventListener('submit',e=>{e.preventDefault();try{onSubmit?.();}catch(err){$('#form .formerror').textContent=err.message;}});",[
  'async function acceptForm(){const form=$("#form");if(projectBusy||!form.reportValidity())return;try{await onSubmit?.();}catch(err){const error=form.querySelector(".formerror");if(error&&$("#dialog").open)error.textContent=err.message;else message(err.message);}}',
@@ -192,7 +200,7 @@ replace("$('#form').addEventListener('submit',e=>{e.preventDefault();try{onSubmi
 
 range('function saveMenu(){','function showNode(target)',[
  'function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. M1-B сохраняет существующую историю.</p>");}',
- 'function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house"));}',
+ 'function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+(model===null?"":act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));}',
  'function unavailable(){message("Вне исследованного объёма M1-B");}',
  'function readImport(){unavailable();}'
 ].join('\n'));
@@ -216,20 +224,23 @@ editor=editor.slice(0,oldStart)+[
  '  try{const head=await api.getHead(),projects=await api.read("/projects");',
  '    assert(dict(projects),"Некорректный словарь проектов");',
  '    for(const p of Object.values(projects))checkModel(p);',
- '    const chosen=key??Object.keys(projects).sort(keyCompare)[0];assert(own(projects,chosen),"Проект отсутствует");',
+ '    const chosen=key??Object.keys(projects).sort(keyCompare)[0]??null;assert(chosen===null||own(projects,chosen),"Проект отсутствует");',
  '    assert(await api.getHead()===head,"Устаревший HEAD");',
- '    model=projects[chosen];projectKey=chosen;projectHead=head;persistState="HTML_DBMS";',
- '    boardId="";selected="";networkBoard="*";nav("board");',
+ '    persistState="HTML_DBMS";showProject(chosen,chosen===null?null:projects[chosen],head);',
  '  }finally{projectLock(false);}',
  '}',
  'async function studioPicker(){',
  '  assert(!projectBusy,"Транзакция уже выполняется");',
- '  const head=await api.getHead(),projects=await api.read("/projects");assert(await api.getHead()===head,"Устаревший HEAD");',
- '  modal("AES Studio "+studioVersion,field("Проект",select("project",Object.keys(projects).sort(keyCompare).map(k=>opt(k,projects[k].title+" — "+k,projectKey)).join(""))),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});',
+ '  projectLock(true);try{const projects=await readProjects(projectHead);',
+ '    if(!Object.keys(projects).length){modal("AES Studio "+studioVersion,empty("Нет проектов.",act("newProject","Новый проект","plus","primary")));return;}',
+ '    modal("AES Studio "+studioVersion,field("Проект",select("project",Object.keys(projects).sort(keyCompare).map(k=>opt(k,projects[k].title+" — "+k,projectKey)).join(""))),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});',
+ '  }finally{projectLock(false);}',
  '}',
  'async function start(){',
  '  document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML=icon(el.dataset.icon);});$(".hamburger").innerHTML=icon("menu");',
  '  $("#release").textContent=studioVersion;$(".brand").setAttribute("aria-label","Версия студии "+studioVersion+" · выбрать проект");',
+ '  $("#dialog").addEventListener("cancel",e=>{if(projectBusy)e.preventDefault();});',
+ '  for(const kind of ["click","keydown","change","input","pointerdown","pointerup","pointermove","dragstart","drop"])document.addEventListener(kind,e=>{if(projectBusy){e.preventDefault();e.stopImmediatePropagation();}},true);',
  '  await loadProject();',
  '}'
 ].join('\n')+'\n';
