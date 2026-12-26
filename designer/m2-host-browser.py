@@ -51,7 +51,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     old=before["root"]["projects"][key];new=added["root"]["projects"][key]
     newkeys=set(new["boards"])-set(old["boards"]);assert len(newkeys)==1
     bid=newkeys.pop();assert new["boards"][bid]["name"]=="M2 щит"
-    expected=copy.deepcopy(before["root"]);expected["projects"][key]=new
+    expected=copy.deepcopy(before["root"]);expected["projects"][key]["boards"][bid]={"tag":"ЩР-"+str(len(old["boards"])+1).zfill(2),"name":"M2 щит","location":"","rows":2,"slots":12,"area":"","rank":len(old["boards"])}
     assert expected==added["root"],"other root members changed"
     def commit(before, name, submit=None):
         if submit is not None:dialog.get_by_role("button",name=submit,exact=True).click()
@@ -62,11 +62,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         if submit is not None:expect(dialog).not_to_be_visible()
         after=snapshot(name+".html")
         assert after["count"]==before["count"]+1,name
+        assert all(after["store"]["records"][k]==v for k,v in before["store"]["records"].items()),name
         return after
-    def isolated(before,after,project):
-        expected=copy.deepcopy(before["root"])
-        expected["projects"][project]=after["root"]["projects"][project]
-        assert expected==after["root"],"other root members changed"
     def select_project(project):
         h=head()
         frame.locator(".brand").click()
@@ -88,10 +85,19 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(dialog.get_by_role("heading",name="Проложить провод")).to_be_visible()
     dialog.locator('input[name="wireName"]').fill("M2 физический провод")
     dialog.locator('select[name="color"]').select_option("grey")
-    wired=commit(added,"wire","Сохранить провод");isolated(added,wired,peer)
+    wired=commit(added,"wire","Сохранить провод")
     lid,wid,wire=next((lk,wk,w) for lk,l in wired["root"]["projects"][peer]["links"].items()
                       for wk,w in l["wires"].items() if w["name"]=="M2 физический провод")
     assert wire["a"]=="out" and wire["b"]=="in" and wire["color"]=="grey"
+    expected=copy.deepcopy(added["root"]);links=expected["projects"][peer]["links"]
+    if lid not in links:
+        links[lid]={"from":{"node":"q4","port":"out"},"to":{"node":"q3","port":"in"},"label":"","wires":{},"rank":len(links)}
+    assert links[lid]["from"]=={"node":"q4","port":"out"} and links[lid]["to"]=={"node":"q3","port":"in"}
+    wires=links[lid]["wires"];assert wid not in wires
+    wires[wid]={"name":"M2 физический провод","role":"L","color":"grey","a":"out","b":"in","cable":"","core":None,
+                 "routes":{},"mark":"","material":"Cu","section":None,"length":None,"rank":len(wires)}
+    assert expected==wired["root"],"wire operation changed unrelated data"
+
     frame.locator(".wirecatalog summary").click()
     frame.locator('[data-act="wireOptions"][data-id="'+wid+'"]').click()
     button("Ручная прокладка").click()
@@ -102,17 +108,39 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(button("Сохранить трассу")).to_be_visible()
     expect(frame.locator("#toast")).to_contain_text("Отменено")
     assert snapshot("route-cancel.html")==wired
+    # G152 D01: do not silently discard the route when choosing a peer.
+    points=frame.locator(".wiringsvg [data-bend]").evaluate_all("(els)=>els.map(e=>[e.getAttribute('cx'),e.getAttribute('cy')])")
+    assert len(points)==1
+    frame.locator(".brand").click()
+    dialog.locator('[name="project"]').select_option(key)
+    dialog.get_by_role("button",name="Открыть проект",exact=True).click()
+    expect(dialog.locator(".formerror")).to_contain_text("Сохраните или отмените трассу")
+    assert snapshot("route-switch-refused.html")==wired
+    dialog.get_by_role("button",name="Отмена",exact=True).click()
+    expect(button("Сохранить трассу")).to_be_visible()
+    assert frame.locator(".wiringsvg [data-bend]").evaluate_all("(els)=>els.map(e=>[e.getAttribute('cx'),e.getAttribute('cy')])")==points
+
     button("Сохранить трассу").click()
-    routed=commit(wired,"route");isolated(wired,routed,peer)
+    routed=commit(wired,"route")
+    expected=copy.deepcopy(wired["root"]);expected["projects"][peer]["links"][lid]["wires"][wid]["routes"]["main"]=[{"x":int(float(x)),"y":int(float(y))} for x,y in points]
+    assert expected==routed["root"],"route operation changed unrelated data"
     assert len(routed["root"]["projects"][peer]["links"][lid]["wires"][wid]["routes"]["main"])==1
     expect(button("Сохранить трассу")).not_to_be_visible()
     select_project(key)
     frame.locator('[data-board="'+bid+'"]').click()
     button("Устройство").click()
     dialog.locator('input[name="name"]').fill("M2 аппарат")
-    placed=commit(routed,"node","Добавить");isolated(routed,placed,key)
+    expected_node={"kind":dialog.locator('[name="kind"]').input_value(),"tag":dialog.locator('[name="tag"]').input_value(),
+                   "name":"M2 аппарат","rating":"","note":"","width":int(dialog.locator('[name="width"]').input_value()),
+                   "place":{"board":bid,"row":int(dialog.locator('[name="row"]').input_value()),"slot":int(dialog.locator('[name="slot"]').input_value())},
+                   "location":"","area":"","power":None,"terminals":{}}
+    placed=commit(routed,"node","Добавить")
     nid,node=next((k,n) for k,n in placed["root"]["projects"][key]["nodes"].items() if n["name"]=="M2 аппарат")
     assert node["place"]["board"]==bid
+    expected=copy.deepcopy(routed["root"]);nodes=expected["projects"][key]["nodes"]
+    assert nid not in nodes;nodes[nid]={**expected_node,"rank":len(nodes)}
+    assert expected==placed["root"],"node operation changed unrelated data"
+
     added=placed
     print("M2-A physical terminals, route cancel/retry and apparatus creation across projects PASS",flush=True)
     # Create and copy via native host, with distinct KVM keys.
@@ -130,6 +158,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     created_keys=set(created["root"]["projects"])-set(added["root"]["projects"]);assert len(created_keys)==1
     created_key=created_keys.pop()
     assert created["root"]["projects"][created_key]["format"]=="AES/5"
+    expected=copy.deepcopy(added["root"])
+    expected["projects"][created_key]={"format":"AES/5","title":"M2 пустой проект","boards":{},"nodes":{},"links":{},"areas":{},"cables":{}}
+    assert expected==created["root"]
+
     menu("Копировать проект")
     dialog.locator('input[name="title"]').fill("M2 копия")
     dialog.get_by_role("button",name="Копировать",exact=True).click()
@@ -140,6 +172,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     copied_keys=set(copied["root"]["projects"])-set(created["root"]["projects"]);assert len(copied_keys)==1
     copy_key=copied_keys.pop()
     assert copied["root"]["projects"][copy_key]=={**created["root"]["projects"][created_key],"title":"M2 копия"}
+    expected=copy.deepcopy(created["root"]);expected["projects"][copy_key]={**created["root"]["projects"][created_key],"title":"M2 копия"}
+    assert expected==copied["root"]
+
     menu("Удалить проект")
     dialog.get_by_role("button",name="Удалить",exact=True).click()
     expect(page.locator("#tx-preview")).to_be_visible()
@@ -216,7 +251,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a,b=device.bounding_box(),target.bounding_box()
     page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
     page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12);page.mouse.up()
-    moved=commit(placed,"move");isolated(placed,moved,key)
+    moved=commit(placed,"move")
+    expected=copy.deepcopy(placed["root"]);expected["projects"][key]["nodes"][nid]["place"]={"board":bid,"row":1,"slot":5}
+    assert expected==moved["root"],"placement changed unrelated data"
     assert moved["root"]["projects"][key]["nodes"][nid]["place"]=={"board":bid,"row":1,"slot":5}
     print("M2-A real pointer placement in opaque host PASS",flush=True)
     assert not errors,errors

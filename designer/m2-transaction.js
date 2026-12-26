@@ -4,6 +4,7 @@ function sameJSON(a,b){
   if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
   const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&sameJSON(a[k],b[k]));
 }
+function requireRouteResolved(){assert(!routeEdit,'Сохраните или отмените трассу перед сменой проекта.');}
 function projectLock(value){
   projectBusy=value;mount.inert=value;$('#dialog').inert=value;
 }
@@ -26,6 +27,7 @@ async function commitProjects(plan){
     assert(await api.getHead()===head,'Устаревший HEAD');
     const prepared=await plan(head);if(!prepared)return;
     const {ops,selectedKey,expected}=prepared;
+    if(selectedKey!==projectKey)requireRouteResolved();
     assert(await api.getHead()===head,'Устаревший HEAD');
     const result=await api.patch(ops);
     // A successful host response is the commit boundary. Never claim rollback

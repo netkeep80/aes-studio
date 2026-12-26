@@ -74,7 +74,7 @@ function wireForm(lid,wid=null,seed=null){
    commitButtons('Сохранить провод',wire?'removeWire':''),()=>{
      const cable=val('cable');
      const rec={...w,...(!cable?readStock():{}),name:val('wireName').trim(),role:val('role'),color:val('color'),cable,core:cable?+val('core'):null,a:val('startTerminal')||null,b:val('endTerminal')||null};
-     if(cable){for(const k of ['mark','section','material','length','design'])delete rec[k];}
+     if(cable&&(!wire||wire.cable!==cable)){for(const k of ['mark','section','material','length','design'])delete rec[k];}
      change(m=>{
        let row=lid==null?null:byId(m.links,lid);
        if(!row){row={from:source,to:target,label:'',wires:{}};setEntity(m,'links',id(),row);}

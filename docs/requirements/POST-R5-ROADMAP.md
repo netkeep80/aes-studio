@@ -186,3 +186,33 @@ M2-A R4 CI 51932299934/160563848558: source/build/RepoGuard/multiproject and M1 
 M2-A R5 CI 51932591101/160564771602: native build and previous M1/physical GUI steps PASS; gesture trace records dragstart only, no dragover/drop/dragend after real mouse moves, no transaction. R6 replaces HTML drag/drop event plumbing in static research assembly with Pointer Events for the same original placement buttons, using pointer capture as existing wire/diagram interactions do; same destination cell, same original change mutation and validator, no second implementation or new RPC. Native device image/styles untouched, only draggable attribute is removed. Reopen placement fixture separately after CRUD/empty assertions so independent results remain observable. Full browser CI required; no claim that cause is universal across browsers.
 
 M2-A R6 CI 51932956228/160565924534: build, RepoGuard, multiproject, M1, pin/route/apparatus, create/copy/delete, last-delete cancel/retry and exact empty cold reopen succeeded through the respective assertions. Browser then timed out matching exact text «Нет проектов.» inside .empty which also contains the create button. R7 targets that actual DOM element, explicitly checks the message, absence of project select and presence of create button; no application code change or criterion reduction. Continue create-first and real pointer placement assertions and full CI.
+
+## GLOBAL AUDIT G152 — принятая владельцем коррекция
+
+[Полный аудит](https://github.com/netkeep80/aes-studio/pull/90#issuecomment-8101504690),
+[контрпримеры](https://github.com/netkeep80/aes-studio/pull/90#issuecomment-8101391499),
+[редакция плана](https://github.com/netkeep80/aes-studio/issues/2#issuecomment-8101515397).
+Authority ANet G152: 70526b436080a2176eaacf329a5fa6c304ca2446.
+Владелец принял результаты и коррекцию, подтвердил HOLD M2-B R4 и поручил R5:
+регрессии D01–D05, исправление причин, повторный независимый аудит. D04 —
+запрет обычной записи приложения на занятый successor; отдельная явно
+подтверждаемая административная перезапись сохраняется.
+
+M2-C: после устранения блокирующих замечаний завершить нативную интеграцию
+оригинального GUI непосредственно в исходных модулях; один entry, один host,
+одна транзакционная граница, без текстовых замен поведения во время сборки,
+второго ядра, localStorage сохранения или второго журнала. Старые автономные
+файлы не переписывать. Отдельная пустая рабочая БД и synthetic demo.
+До производственного выпуска требуются допуск upstream и точный pin, полная
+матрица нативных проверок и отдельное разрешение владельца; PR #90/#82 не merge.
+
+M3-A: перед окончательной фиксацией переносимого формата исследовать конечную
+семантику составных аппаратов, область локальных ключей, вложенные экземпляры,
+канонические адреса, терминалы, внутренние отношения и замыкание зависимостей.
+Без реализации конструктора на этом этапе. M3-B: переносимый проект, одна
+нативная транзакция импорта, конфликт/отказ без записи. M4 — конструктор, M5 —
+библиотека и перенос модулей. M6 декомпозировать по связности, пространственной
+геометрии, материалам и общим участкам, режимам и характеристикам, защите и
+аварийным расчётам; M7 — отдельный прикладной AES. P0-03 контроль KVM каждого
+переносимого среза продолжается. D06–D08 остаются в реестре до предметного
+решения, не выводить принятие новой нормы из принятия рабочего плана.

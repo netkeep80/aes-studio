@@ -228,6 +228,7 @@ editor=editor.slice(0,oldStart)+[
  '    for(const p of Object.values(projects))checkModel(p);',
  '    const chosen=key??Object.keys(projects).sort(keyCompare)[0]??null;assert(chosen===null||own(projects,chosen),"Проект отсутствует");',
  '    assert(await api.getHead()===head,"Устаревший HEAD");',
+ '    if(chosen!==projectKey)requireRouteResolved();',
  '    persistState="HTML_DBMS";showProject(chosen,chosen===null?null:projects[chosen],head);',
  '  }finally{projectLock(false);}',
  '}',
@@ -260,7 +261,7 @@ const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
 const historyCandidate=process.argv[6]==='history-candidate';
 assert(process.argv[6]===undefined||historyCandidate,'Unexpected host assembly mode');
 assert.equal(createHash('sha256').update(base).digest('hex'),historyCandidate?
- 'a3a2c6044e97d9c0e914b2278607b4c79b06c22f3feae97c2f93ef424295fb1e':
+ 'acea571efb5c3dcae5e129abc3a6a36814adde4ea38bd6a9c8c0ff108c9c38fb':
  'd55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
 (async()=>{
  // Syntax check without invoking DOM or executing a second model.

@@ -59,18 +59,107 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         page.wait_for_function("(old)=>document.getElementById('head').value!==old",arg=before["store"]["head"])
         after=snap(name);retain(before,after)
         if isolated:
-            expected=copy.deepcopy(before["root"]);expected["projects"][key]=after["root"]["projects"][key]
+            expected=expected_edit(before,after,name)
             assert expected==after["root"],name
+            # Negative control: an unintended edit in the active project must
+            # fail even when the expected operation and peer project are intact.
+            corrupt=copy.deepcopy(after["root"]);corrupt["projects"][key]["title"]+=" (unrequested)"
+            assert expected!=corrupt,name
         print("M2-B native exact append:",name,"PASS",flush=True)
         return after
     def project(s):return s["root"]["projects"][key]
     def new_key(before,after,collection):
         delta=set(project(after)[collection])-set(project(before)[collection]);assert len(delta)==1
         return delta.pop()
+    def drop_ranked(collection,item):
+        rank=collection[item]["rank"];del collection[item]
+        for record in collection.values():
+            if record["rank"]>rank:record["rank"]-=1
+    def points(value):
+        assert isinstance(value,list) and 0<len(value)<=64
+        for pt in value:
+            assert set(pt)=={"x","y"} and all(isinstance(v,(int,float)) and abs(v)<=100000 for v in pt.values())
+        return value
+    def xy(value):
+        assert isinstance(value,dict) and set(value)=={"x","y"}
+        assert all(isinstance(v,(int,float)) and abs(v)<=100000 for v in value.values())
+        return value
+    def expected_edit(before,after,name):
+        # Independent expected root: only generated keys and geometric
+        # coordinates from the witnessed pointer gesture are taken from output.
+        root=copy.deepcopy(before["root"]);p=root["projects"][key];actual=project(after)
+        def new(collection,record):
+            k=new_key(before,after,collection)
+            p[collection][k]={**record,"rank":len(p[collection])}
+        def wire():return p["links"][lid]["wires"][wid]
+        def actual_wire():return actual["links"][lid]["wires"][wid]
+        def style(view,k,prop,value):
+            by_view=p.setdefault("diagramRoutes",{}).setdefault(view,{})
+            record=by_view.setdefault(k,{})
+            if value is None:del record[prop]
+            else:record[prop]=value
+            if not record:del by_view[k]
+            if not by_view:del p["diagramRoutes"][view]
+            if not p["diagramRoutes"]:del p["diagramRoutes"]
+        if name=="area-add":new("areas",{"name":"M2B здание","type":"building","parent":""})
+        elif name=="area-edit":p["areas"][aid]["name"]="M2B здание 2"
+        elif name=="area-delete":drop_ranked(p["areas"],aid)
+        elif name=="cable-add":new("cables",{"mark":"","material":"Cu","section":None,"length":None,"name":"M2B cable","cores":3})
+        elif name=="cable-edit":p["cables"][cid]["length"]=12
+        elif name=="circuit":p["cables"][cid]["design"]={"method":"B2","factor":0.8,"drop":3,"members":{}}
+        elif name=="link-add":new("links",{"from":{"node":"q4","port":"out"},"to":{"node":"q3","port":"in"},"label":"M2B link","wires":{}})
+        elif name=="link-edit":p["links"][lid]["label"]="M2B link 2"
+        elif name=="wire-add":
+            wires=p["links"][lid]["wires"];keys=set(actual["links"][lid]["wires"])-set(wires);assert len(keys)==1
+            wires[keys.pop()]={"name":"M2B cable wire","role":"L","color":"brown","a":"out","b":"in","cable":cid,"core":1,"routes":{},"rank":0}
+        elif name=="wire-edit":wire()["name"]="M2B cable wire 2"
+        elif name=="wire-color":wire()["color"]=chosen
+        elif name in ("wire-route","wire-direct-drag"):
+            wire().setdefault("routes",{})["main"]=points(actual_wire()["routes"]["main"])
+        elif name=="wire-reset":del wire()["routes"]["main"]
+        elif name=="wire-delete":drop_ranked(p["links"][lid]["wires"],wid)
+        elif name=="link-delete":drop_ranked(p["links"],lid)
+        elif name=="cable-delete":drop_ranked(p["cables"],cid)
+        elif name=="map-color":style("panels",bundle,"color",ink)
+        elif name=="map-auto-color":style("panels",bundle,"color",None)
+        elif name=="map-segment":style("panels",chosen_segment,"points",points(actual["diagramRoutes"]["panels"][chosen_segment]["points"]))
+        elif name=="map-auto-route":style("panels",chosen_segment,"points",None)
+        elif name=="plan-card":p["areas"]["house"]["xy"]=xy(actual["areas"]["house"]["xy"])
+        elif name=="free-card":p["nodes"]["q1"]["freeXY"]=xy(actual["nodes"]["q1"]["freeXY"])
+        elif name=="board-edit":p["boards"]["main"]["name"]="M2B щит"
+        elif name=="board-delete":
+            assert not p.get("diagramRoutes"),"fixture must have no remaining diagram routes"
+            board=p["boards"]["main"];drop_ranked(p["boards"],"main")
+            for node in p["nodes"].values():
+                if node["place"] and node["place"]["board"]=="main":
+                    node["place"]=None;node["area"]=board.get("area") or node.get("area") or ""
+            for link in p["links"].values():
+                for w in link["wires"].values():w.get("routes",{}).pop("main",None)
+        elif name=="node-edit":p["nodes"]["q1"]["name"]="M2B аппарат"
+        elif name=="node-delete":
+            assert not p.get("diagramRoutes"),"fixture must have no remaining diagram routes"
+            for stock in [*p["cables"].values(),*(w for link in p["links"].values() for w in link["wires"].values())]:
+                if "q1" in stock.get("design",{}).get("members",{}):stock["design"]["members"]={}
+            drop_ranked(p["nodes"],"q1")
+            for lk,link in list(p["links"].items()):
+                if any(link[end]["node"]=="q1" for end in ("from","to")):drop_ranked(p["links"],lk)
+        else:raise AssertionError("Missing independent oracle: "+name)
+        return root
     def remove(action,button):
         act(action,scope=dialog).click()
         return button
     launch();initial=snap("initial");current=initial
+    # G152 D05: existing assigned W17 has stored stock attributes. An unchanged
+    # form is not a request to normalize them or append history.
+    nav("network");frame.locator('button[data-link="line17"]').click()
+    act("editWire","w17",dialog).click()
+    original_wire=initial["root"]["projects"][key]["links"]["line17"]["wires"]["w17"]
+    assert original_wire["cable"]=="c16" and all(k in original_wire for k in ("mark","material","length","section"))
+    submit("Сохранить провод")
+    expect(dialog).not_to_be_visible(timeout=3000)
+    assert snap("w17-noop")==initial
+    print("G152 D05 unchanged assigned W17: zero native append PASS",flush=True)
+
     nav("overview");act("addArea").click()
     dialog.locator('[name="title"]').fill("M2B здание")
     after=commit(current,"area-add","Сохранить место");aid=new_key(current,after,"areas");current=after
@@ -231,6 +320,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     def move(direction,before,target,name,confirm=True):
         page.locator("#history-"+direction).click();expect(page.locator("#tx-preview")).to_be_visible(timeout=30000)
         assert head()==before["store"]["head"]
+        expect(page.locator("#tx-history-warning")).to_contain_text("несохранённый ввод")
         page.locator("#tx-confirm" if confirm else "#tx-cancel").click()
         if not confirm:
             expect(page.locator("#status")).to_contain_text("Отменено")
@@ -239,7 +329,10 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         expect(page.locator("#launch-entry")).to_be_visible(timeout=20000)
         after=snap(name);retain(before,after);assert after["root"]==target["root"],name
         return after
+    # G152 D03: actual unsaved form input, not a synthetic model change.
+    act("editBoard").click();dialog.locator('[name="name"]').fill("draft-2026")
     move("undo",renamed,current,"undo-cancel",False)
+    expect(dialog.locator('[name="name"]')).to_have_value("draft-2026")
     expect(frame.locator(".projectcard")).to_be_visible()
     undone=move("undo",renamed,current,"undone")
     # Cold reopen builds the cursor solely from authenticated native history.
