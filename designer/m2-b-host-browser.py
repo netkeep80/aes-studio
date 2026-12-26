@@ -1,0 +1,172 @@
+"""M2-B: original GUI actions with trusted native compensation; no entry-side history API."""
+import copy,json,os,re,shutil,sys,tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+source=Path(sys.argv[1]).resolve()
+with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
+    chrome=os.environ.get("AES_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+    browser=pw.chromium.launch(executable_path=chrome)
+    ctx=browser.new_context(viewport={"width":1800,"height":1200},offline=True,accept_downloads=True)
+    page=ctx.new_page();errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    frame=page.frame_locator("#entry-area iframe");dialog=frame.locator("#dialog")
+    page.goto(source.as_uri())
+    def launch():
+        expect(page.locator("#launch-entry")).to_be_visible(timeout=20000)
+        page.once("dialog",lambda d:d.accept() if d.message.startswith("Запустить JavaScript приложения") else d.dismiss())
+        page.locator("#launch-entry").click()
+        page.locator("#entry-area iframe").evaluate("(e)=>{e.style.cssText='width:1600px;height:900px;max-width:none;border:0'}")
+        expect(frame.locator(".projectcard")).to_be_visible(timeout=20000)
+    def head():return page.locator("#head").input_value()
+    def snap(name):
+        out=Path(tmp)/(name+".html")
+        with page.expect_download() as downloaded:page.locator("#save").click()
+        downloaded.value.save_as(out)
+        raw=re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>',out.read_text("utf8"))[1]
+        return json.loads(page.evaluate("""async ({raw,head})=>{const db=HTML_DBMS,s=db.parseStore(raw);
+          if((await db.openDatabase(s,head)).status!=='complete')throw Error('proof');
+          return JSON.stringify({root:db.readState(s,head),store:db.snapshot(s)})}""",{"raw":raw,"head":head()}))
+    def act(name,id=None,scope=None):
+        sel='[data-act="'+name+'"]'
+        if id is not None:sel+='[data-id="'+id+'"]'
+        return (scope or frame).locator(sel)
+    def nav(name):frame.locator('[data-act="nav"][data-page="'+name+'"]').click()
+    def submit(name):dialog.get_by_role("button",name=name,exact=True).click()
+    def retain(before,after):
+        a,b=before["store"]["records"],after["store"]["records"]
+        assert len(b)==len(a)+1 and all(b[k]==v for k,v in a.items())
+    key="P/2~x"
+    def commit(before,name,button=None,cancel=True,isolated=True):
+        if button:submit(button)
+        expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+        assert head()==before["store"]["head"],name
+        if cancel:
+            page.locator("#tx-cancel").click()
+            expect(page.locator("#tx-preview")).to_have_count(0)
+            if button:
+                expect(dialog.locator(".formerror")).to_contain_text("Отменено")
+            else:
+                expect(frame.locator("#toast")).to_contain_text("Отменено")
+            assert snap(name+"-cancel")==before,name
+            if button:submit(button)
+            else:raise AssertionError("non-form cancellation requires explicit gesture retry")
+            expect(page.locator("#tx-preview")).to_be_visible(timeout=20000)
+        page.locator("#tx-confirm").click()
+        expect(page.locator("#tx-preview")).to_have_count(0)
+        if button:expect(dialog).not_to_be_visible()
+        expect(frame.locator("#dialog")).not_to_have_attribute("inert","")
+        page.wait_for_function("(old)=>document.getElementById('head').value!==old",before["store"]["head"])
+        after=snap(name);retain(before,after)
+        if isolated:
+            expected=copy.deepcopy(before["root"]);expected["projects"][key]=after["root"]["projects"][key]
+            assert expected==after["root"],name
+        return after
+    def project(s):return s["root"]["projects"][key]
+    def new_key(before,after,collection):
+        delta=set(project(after)[collection])-set(project(before)[collection]);assert len(delta)==1
+        return delta.pop()
+    def remove(action,button):
+        act(action,scope=dialog).click()
+        return button
+    launch();initial=snap("initial");current=initial
+    nav("overview");act("addArea").click()
+    dialog.locator('[name="title"]').fill("M2B здание")
+    after=commit(current,"area-add","Сохранить место");aid=new_key(current,after,"areas");current=after
+    act("editArea",aid).click();dialog.locator('[name="title"]').fill("M2B здание 2")
+    current=commit(current,"area-edit","Сохранить место");assert project(current)["areas"][aid]["name"]=="M2B здание 2"
+    act("editArea",aid).click();current=commit(current,"area-delete",remove("removeArea","Удалить"));assert aid not in project(current)["areas"]
+    # Cable CRUD, existing native calculation form (the executor is unchanged).
+    nav("inventory");frame.locator('[data-act="stockMode"][data-key="wires"]').click()
+    act("addCable").click()
+    dialog.locator('[name="name"]').fill("M2B cable")
+    after=commit(current,"cable-add","Сохранить кабель");cid=new_key(current,after,"cables");current=after
+    act("editCable",cid).click();dialog.locator('[name="length"]').fill("12")
+    current=commit(current,"cable-edit","Сохранить кабель");assert project(current)["cables"][cid]["length"]==12
+    act("designCircuit",cid).click();dialog.locator('[name="method"]').select_option("B2")
+    dialog.locator('[name="factor"]').fill("0.8")
+    current=commit(current,"circuit","Сохранить условия");assert project(current)["cables"][cid]["design"]["factor"]==0.8
+    # Native link and wire forms, assignment to the new cable.
+    nav("network");act("addLink").click()
+    dialog.locator('[name="from"]').select_option("q4:out")
+    dialog.locator('[name="to"]').select_option("q3:in")
+    dialog.locator('[name="label"]').fill("M2B link")
+    after=commit(current,"link-add","Создать связь");lid=new_key(current,after,"links");current=after
+    def edit_link():frame.locator('button[data-link="'+lid+'"]').click()
+    edit_link();dialog.locator('[name="label"]').fill("M2B link 2")
+    current=commit(current,"link-edit","Применить");assert project(current)["links"][lid]["label"]=="M2B link 2"
+    edit_link();act("addWireTo",lid,dialog).click()
+    dialog.locator('[name="wireName"]').fill("M2B cable wire")
+    dialog.locator('[name="cable"]').select_option(cid)
+    after=commit(current,"wire-add","Сохранить провод")
+    wid=next(iter(project(after)["links"][lid]["wires"]));assert project(after)["links"][lid]["wires"][wid]["cable"]==cid;current=after
+    edit_link();act("editWire",wid,dialog).click()
+    dialog.locator('[name="wireName"]').fill("M2B cable wire 2")
+    current=commit(current,"wire-edit","Сохранить провод");assert project(current)["links"][lid]["wires"][wid]["name"]=="M2B cable wire 2"
+    edit_link();act("editWire",wid,dialog).click()
+    current=commit(current,"wire-delete",remove("removeWire","Удалить"));assert not project(current)["links"][lid]["wires"]
+    edit_link();current=commit(current,"link-delete",remove("deleteLink","Удалить"));assert lid not in project(current)["links"]
+    nav("inventory");frame.locator('[data-act="stockMode"][data-key="wires"]').click()
+    act("editCable",cid).click();current=commit(current,"cable-delete",remove("removeCable","Удалить"));assert cid not in project(current)["cables"]
+    print("M2-B area, cable, circuit, link, wire native async forms PASS",flush=True)
+    # Plan diagram route style: keyboard selection of the real SVG route,
+    # native color input, retry after cancellation, and reset.
+    nav("overview")
+    edge=frame.locator(".mapsvg [data-bundle]").first
+    bundle=edge.get_attribute("data-bundle")
+    edge.press("Enter")
+    color=frame.locator("#groupcolor")
+    expect(color).to_be_visible()
+    ink="#123456" if color.input_value()!="#123456" else "#654321"
+    color.fill(ink)
+    expect(page.locator("#tx-preview")).to_be_visible()
+    page.locator("#tx-cancel").click()
+    expect(frame.locator("#toast")).to_contain_text("Отменено")
+    assert snap("map-color-cancel")==current
+    frame.locator("#groupcolor").fill(ink)
+    current=commit(current,"map-color",cancel=False)
+    assert project(current)["diagramRoutes"]["panels"][bundle]["color"]==ink
+    act("diagramAutoColor").click()
+    current=commit(current,"map-auto-color",cancel=False)
+    assert "color" not in project(current).get("diagramRoutes",{}).get("panels",{}).get(bundle,{})
+    # Move a rendered card with actual pointer events; no direct model mutation.
+    card=frame.locator('.mapsvg [data-mapid="main"] rect')
+    card.scroll_into_view_if_needed();box=card.bounding_box()
+    x,y=box["x"]+box["width"]/2,box["y"]+box["height"]/2
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x,y+24,steps=10);page.mouse.up()
+    current=commit(current,"plan-card",cancel=False)
+    assert "xy" in project(current)["boards"]["main"]
+    print("M2-B diagram route color/reset and real plan card move PASS",flush=True)
+    # One physical project edit, then host cancellation, compensation and redo.
+    frame.locator('[data-board="main"]').click()
+    act("editBoard").click();dialog.locator('[name="name"]').fill("M2B щит")
+    renamed=commit(current,"board-edit","Применить");assert project(renamed)["boards"]["main"]["name"]=="M2B щит"
+    def move(direction,before,target,name,confirm=True):
+        page.locator("#history-"+direction).click();expect(page.locator("#tx-preview")).to_be_visible(timeout=30000)
+        assert head()==before["store"]["head"]
+        page.locator("#tx-confirm" if confirm else "#tx-cancel").click()
+        if not confirm:
+            expect(page.locator("#status")).to_contain_text("Отменено")
+            assert snap(name)==before
+            return before
+        expect(page.locator("#launch-entry")).to_be_visible(timeout=20000)
+        after=snap(name);retain(before,after);assert after["root"]==target["root"],name
+        return after
+    move("undo",renamed,current,"undo-cancel",False)
+    expect(frame.locator(".projectcard")).to_be_visible()
+    undone=move("undo",renamed,current,"undone")
+    # Cold reopen builds the cursor solely from authenticated native history.
+    page.goto((Path(tmp)/"undone.html").as_uri());launch()
+    expect(frame.locator('[data-board="main"]')).to_contain_text(project(current)["boards"]["main"]["name"])
+    redone=move("redo",undone,renamed,"redone");launch()
+    expect(frame.locator('[data-board="main"]')).to_contain_text("M2B щит")
+    # Physical node and board deletion via original GUI, preserving the other project.
+    frame.locator('[data-board="main"]').click()
+    act("editBoard").click();current=commit(redone,"board-delete",remove("deleteBoard","Удалить щит"))
+    assert "main" not in project(current)["boards"] and project(current)["nodes"]["q1"]["place"] is None
+    nav("inventory");frame.locator('[data-act="stockMode"][data-key="devices"]').click()
+    frame.locator('button[data-node="q1"]').click()
+    current=commit(current,"node-delete",remove("deleteNode","Удалить"))
+    assert "q1" not in project(current)["nodes"]
+    assert not errors,errors
+    print("M2-B board edit/delete, node delete and host compensation/reopen PASS",flush=True)
+    ctx.close();browser.close()

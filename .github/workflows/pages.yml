@@ -26,6 +26,14 @@ jobs:
           ref: 75d647bba6082d2934ebc78a48f679ac8204f3c1
           path: platform
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: github.event_name == 'pull_request'
+        with:
+          repository: netkeep80/html_dbms
+          # Research-only candidate in HTML_DBMS draft PR #82; accepted pin above is unchanged.
+          ref: fd405a0d11ae3ca81eb5c44c6dc6fba341aaacc8
+          path: platform-history
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -131,6 +139,15 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-wire-obstacle-browser.py "$RUNNER_TEMP/studio5.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/studio5-cable-route-browser.py "$RUNNER_TEMP/studio5.html"
 
+      - name: M2-B candidate native host and remaining original GUI operations
+        if: github.event_name == 'pull_request'
+        run: |
+          set -eu
+          test "$(git -C platform-history rev-parse HEAD)" = fd405a0d11ae3ca81eb5c44c6dc6fba341aaacc8
+          node platform-history/tests/history-move.test.cjs
+          node designer/m1-host.cjs dist/index.html platform-history "$RUNNER_TEMP/m2-b-host.html" "$(python3 designer/build.py --version)" history-candidate
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/m2-b-host.html"
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-b-host-browser.py "$RUNNER_TEMP/m2-b-host.html"
       - name: R2 candidate and comparison evidence
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -139,6 +156,7 @@ jobs:
           path: |
             dist/index.html
             ${{ runner.temp }}/m1-host.html
+            ${{ runner.temp }}/m2-b-host.html
             ${{ runner.temp }}/r2-evidence
             ${{ runner.temp }}/p004-evidence
             ${{ runner.temp }}/aes5-evidence

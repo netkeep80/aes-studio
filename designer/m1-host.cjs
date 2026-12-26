@@ -256,7 +256,12 @@ assert(!entry.includes('AES/research-s5-c1b'));
 const p=makeDemo(),q=makeDemo();q.title='Независимый проект';q.cables.c16.length=17;checkModel(p);checkModel(q);
 const root={entry:{type:'application/javascript',export:'main',source:entry},settings:{units:'mm'},library:{sample:{name:'Synthetic'}},projects:Object.fromEntries([['P/2~x',p],['__proto__',q]])};
 const base=fs.readFileSync(path.join(platform,'dist/html_dbms.html'));
-assert.equal(createHash('sha256').update(base).digest('hex'),'d55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
+// The accepted M1/M2-A host pin remains the default. M2-B is an explicit research-only witness.
+const historyCandidate=process.argv[6]==='history-candidate';
+assert(process.argv[6]===undefined||historyCandidate,'Unexpected host assembly mode');
+assert.equal(createHash('sha256').update(base).digest('hex'),historyCandidate?
+ '7f4a63d5eb9379ba05d0c0f5cc0f9e46229a01f767a3079ff5b99cc480213d90':
+ 'd55a5982a6d722b9654bf91f1499daa299f588bf96cbc840c46b3e9862948e75');
 (async()=>{
  // Syntax check without invoking DOM or executing a second model.
  const parsed=await import('data:text/javascript;base64,'+Buffer.from(entry).toString('base64'));assert.equal(typeof parsed.main,'function');
