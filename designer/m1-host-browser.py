@@ -1,4 +1,5 @@
 """M1-B: native offline /5 host, original GUI, actual confirmed rename and history."""
+import json
 import os
 import re
 import shutil
@@ -76,11 +77,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as downloaded:page.locator("#save").click()
     downloaded.value.save_as(saved)
     raw=re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>',saved.read_text(encoding="utf-8")).group(1)
-    result=page.evaluate("""async ({raw,initial,current})=>{
+    result=json.loads(page.evaluate("""async ({raw,initial,current})=>{
       const db=HTML_DBMS,s=db.parseStore(raw),hist=db.adoptStore(db.snapshot(s));
       const a=await db.openDatabase(s,current),b=await db.openDatabase(hist,initial);
-      return {statuses:[a.status,b.status],count:db.storeInfo(s).count,before:db.readState(hist,initial),after:db.readState(s,current)}
-    }""",{"raw":raw,"initial":initial,"current":current})
+      return JSON.stringify({statuses:[a.status,b.status],count:db.storeInfo(s).count,before:db.readState(hist,initial),after:db.readState(s,current)})
+    }""",{"raw":raw,"initial":initial,"current":current}))
+    assert set(result["before"]["projects"])==set(result["after"]["projects"])=={"P/2~x","__proto__"}
     assert result["statuses"]==["complete","complete"] and result["count"]==2
     before=result["before"];assert before["entry"]["type"]=="application/javascript"
     assert before["projects"]["P/2~x"]["format"]=="AES/5"
@@ -119,7 +121,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     with page.expect_download() as downloaded:page.locator("#save").click()
     downloaded.value.save_as(revoked)
     raw_after=re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>',revoked.read_text(encoding="utf-8")).group(1)
-    import json
     assert json.loads(raw_after)==json.loads(raw),"revoked transaction changed physical store"
     print("M1-B historical IDH and pending transaction session revocation: exact store unchanged PASS")
     assert not errors,errors

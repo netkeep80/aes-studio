@@ -24,10 +24,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
         with page.expect_download() as downloaded:page.locator("#save").click()
         downloaded.value.save_as(out)
         raw=re.search(r'<script id="db-store" type="application/json">([\s\S]*?)</script>',out.read_text(encoding="utf-8")).group(1)
-        return page.evaluate("""async ({raw,head})=>{const db=HTML_DBMS,s=db.parseStore(raw);
+        # Playwright's object serializer can omit special dictionary keys.
+        # Return JSON text and parse in Python; assert exact KVM keys.
+        return json.loads(page.evaluate("""async ({raw,head})=>{const db=HTML_DBMS,s=db.parseStore(raw);
           if((await db.openDatabase(s,head)).status!=='complete')throw Error('proof');
-          return {root:db.readState(s,head),count:db.storeInfo(s).count,store:db.snapshot(s)}}""",{"raw":raw,"head":head()})
+          return JSON.stringify({root:db.readState(s,head),count:db.storeInfo(s).count,store:db.snapshot(s)})}""",{"raw":raw,"head":head()}))
     initial=head();before=snapshot("before.html")
+    assert set(before["root"]["projects"])=={"P/2~x","__proto__"}
     button("Добавить щит").click()
     dialog.locator('input[name="name"]').fill("M2 щит")
     dialog.get_by_role("button",name="Добавить щит",exact=True).click()
