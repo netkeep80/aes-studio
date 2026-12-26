@@ -183,7 +183,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     expect(frame.get_by_role("heading",name="Нет проектов",exact=True)).to_be_visible(timeout=20000)
     assert snapshot("empty-reopened.html")==current
     frame.locator(".brand").click()
-    expect(dialog.get_by_text("Нет проектов.",exact=True)).to_be_visible()
+    expect(dialog.locator(".dialogbody .empty")).to_contain_text("Нет проектов.")
+    expect(dialog.locator('select[name="project"]')).to_have_count(0)
+    expect(dialog.get_by_role("button",name="Новый проект",exact=True)).to_be_visible()
     dialog.get_by_role("button",name="Новый проект",exact=True).click()
     dialog.locator('input[name="title"]').fill("Первый после пустого")
     recreated=commit(current,"recreated","Создать")
