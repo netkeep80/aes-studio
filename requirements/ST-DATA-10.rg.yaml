@@ -26,3 +26,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/composition-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-A-SEMANTICS.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3a-semantics-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-A-R2-SEMANTICS.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3a-r2-witness.cjs"
