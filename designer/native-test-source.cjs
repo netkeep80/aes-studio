@@ -11,7 +11,7 @@ async function loadNative(filename,platform){
   const root=db.readState(store,head),source=root.entry.source;
   assert.equal(root.entry.type,'application/javascript');assert.equal(root.entry.export,'main');
   const version=/^export async function main\(api,mount\)\{\nconst studioVersion="(2\.2\.\d+)";/.exec(source)[1];
-  assert.equal(source,entrySource(version),'exact original source entry');
+  assert.equal(source,entrySource(version,platform),'exact original source entry');
   assert(!/\b(?:localStorage|AESDB|demoWorkspace|demoEdition|downloadJSON|downloadHTML)\b/.test(source),'no former persistence path');
   const pin=require('./platform-pin.json');
   assert.equal(digest(html.replace(storePattern,()=>storePattern.exec(fs.readFileSync(path.resolve(platform,'dist/html_dbms.html'),'utf8'))[0])),pin.shellSha256,'unchanged trusted host');

@@ -87,12 +87,44 @@ async function readProjects(head){
   assert(await api.getHead()===head&&(projectKey===null?Object.keys(all).length===0&&model===null:own(all,projectKey)&&sameJSON(all[projectKey],model)),'Устаревший проект');
   return all;
 }
+async function projectAddition(head,key,project){
+  checkModel(project);assert(str(key),'Укажите непустой ключ проекта до 160 символов.');
+  const all=await readProjects(head);assert(!own(all,key),'Ключ проекта занят: '+JSON.stringify(key)+'. Выберите свободный ключ.');
+  return {ops:[{op:'test',path:'/projects',value:all},{op:'add',path:address('projects',key),value:project}],selectedKey:key,expected:project};
+}
 async function addProject(key,project){
-  checkModel(project);
-  return commitProjects(async head=>{
-    const all=await readProjects(head);assert(str(key)&&!own(all,key),'Ключ проекта занят');
-    return {ops:[{op:'test',path:'/projects',value:all},{op:'add',path:address('projects',key),value:project}],selectedKey:key,expected:project};
-  });
+  return commitProjects(head=>projectAddition(head,key,project));
+}
+function importProjectForm(){
+  requireRouteResolved();
+  modal('Импорт проекта',field('JSON-файл AES/5','<input name="file" type="file" accept=".json,application/json" required>',true)+
+    field('Новый ключ (необязательно)',textInput('key','',160,false),true)+
+    '<p>Если ключ занят или не подходит для нового проекта, укажите другой свободный ключ. Существующие проекты не заменяются. Внутренние данные импортируемого проекта сохраняются.</p>',
+    commitButtons('Импортировать'),async()=>{
+      const file=$('#form').elements.file.files[0],requested=val('key');
+      assert(file,'Выберите JSON-файл.');
+      await commitProjects(async head=>{
+        requireRouteResolved();
+        assert(file.size<=portableBytes,'Размер файла проекта превышает 8 МиБ.');
+        const {key,value}=decodeProject(await file.arrayBuffer());
+        // Blank means the exact source key; no trimming, normalization or
+        // automatic renaming. Preserve the file and typed key on any refusal.
+        return projectAddition(head,requested===''?key:requested,value);
+      });
+      closeDialog();message('Проект импортирован.');
+    });
+}
+async function exportProject(){
+  assert(!projectBusy&&model!==null,'Проект не выбран.');
+  const head=projectHead,key=projectKey;projectLock(true);
+  try{
+    assert(await api.getHead()===head,'Устаревший HEAD');
+    const actual=checkModel(await api.read(address('projects',key)));
+    assert(await api.getHead()===head&&sameJSON(actual,model),'Устаревший проект');
+    const result=await api.exportJson(encodeProject(key,actual),'aes-project.json');
+    assert(result.initiated===true,'Экспорт не начат.');
+    closeDialog();message('Скачивание JSON начато.');
+  }finally{projectLock(false);}
 }
 function copyProjectForm(){
   modal('Копировать проект',field('Название',textInput('title',model.title+' — копия')),commitButtons('Копировать'),async()=>{
@@ -158,7 +190,7 @@ function boardPage(){
 }
 function render(){
   $('[data-act="tools"]').disabled=model===null;
-  if(model===null){$("#side").innerHTML='<div class="sideheading">Проекты</div>';$("#main").innerHTML=heading("HTML_DBMS","Нет проектов","Создайте первый проект.",act("newProject","Новый проект","plus","primary"));$("#savestate").textContent=persistState;return;}
+  if(model===null){$("#side").innerHTML='<div class="sideheading">Проекты</div>';$("#main").innerHTML=heading("HTML_DBMS","Нет проектов","Создайте первый проект.",act("newProject","Новый проект","plus","primary")+act("importProject","Импортировать JSON","upload"));$("#savestate").textContent=persistState;return;}
   const previous=$('.netcanvas,.boarddrawing,.mapscroll');
   const position=previous?[previous.scrollLeft,previous.scrollTop]:[0,0];
   $('#side').innerHTML=side();$('#main').innerHTML=page==='board'?boardPage():page==='network'?networkPage():page==='overview'?overviewPage():page==='calc'?calculationPage():inventoryPage();
@@ -321,7 +353,7 @@ function eraseBoard(){
   }));
 }
 function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. Весь контейнер сохраняется вместе с историей.</p>");}
-function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+(model===null?"":act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));}
+function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+act("importProject","Импортировать JSON","upload")+(model===null?"":act("exportProject","Экспортировать JSON","download")+act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));}
 function showNode(target){
   const n=node(target);if(!n)return;freeEdge='';routeEdit=null;selectedWire='';selected=target;focusLink='';
   if(page==='inventory'){nodeForm(true);return;}
@@ -343,11 +375,11 @@ const actions={
   addTerminal:()=>$('.terminallist').insertAdjacentHTML('beforeend',terminalRow()),
   removeTerminal:el=>el.closest('.terminalrow').remove(),
   studio:studioPicker,files:fileMenu,save:saveMenu,projectTitle:()=>projectName(),
-  newProject:()=>projectName(true),copyProject:copyProjectForm,removeProject:removeProjectForm,
-  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/5. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Сеть связей условная, не является физическим фасадом. Проводка щита показывает только назначенные физические концы с известной геометрией. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>Правки подтверждаются штатной транзакцией HTML_DBMS/5. Отмена и повтор доступны в панели HTML_DBMS. Сохраните весь контейнер штатной кнопкой HTML_DBMS.</p><p>Нативное многопроектное хранение AES/5. Переносимый импорт и экспорт проектов исследуются отдельно. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
+  newProject:()=>projectName(true),copyProject:copyProjectForm,removeProject:removeProjectForm,importProject:importProjectForm,exportProject,
+  about:()=>modal('О модели','<p><b>Контрольный редактор AES Studio.</b> В этой сборке редактирование щитов, размещения оборудования и связей использует формат AES/5. В режиме перестановки нажмите свободное место для добавления аппарата. Переносите аппараты мышью или укажите щит, рейку и место в свойствах.</p><p>Сеть связей условная, не является физическим фасадом. Проводка щита показывает только назначенные физические концы с известной геометрией. План группирует кабели по назначению. Расчёты в этом редакторе предварительные; демонстрационные данные не являются монтажной документацией.</p><p>Правки подтверждаются штатной транзакцией HTML_DBMS/5. Отмена и повтор доступны в панели HTML_DBMS. Сохраните весь контейнер штатной кнопкой HTML_DBMS.</p><p>Нативное многопроектное хранение AES/5. Импорт и экспорт отдельного проекта используют JSON-файл AES/5; экспорт выдаёт текущую сохранённую ревизию, без черновиков и общей истории. Сведения о ходе работ: <a href="https://github.com/netkeep80/aes-studio/issues/2" target="_blank" rel="noopener noreferrer">Issue #2</a>.</p>')
 };
 document.addEventListener('click',async e=>{
-  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el||projectBusy)return; if(model===null&&!['menu','files','save','studio','newProject','close','about'].includes(el.dataset.act))return;
+  const el=e.target.closest('[data-act],[data-board],[data-slot],[data-node],[data-link]');if(!el||projectBusy)return; if(model===null&&!['menu','files','save','studio','newProject','importProject','close','about'].includes(el.dataset.act))return;
   try{
     if(el.dataset.act){await actions[el.dataset.act]?.(el);return;}
     if(el.dataset.board){routeEdit=null;boardId=el.dataset.board;selected='';nav('board');return;}
@@ -390,7 +422,7 @@ async function loadProject(key){
 async function studioPicker(){
   assert(!projectBusy,"Транзакция уже выполняется");
   projectLock(true);try{const projects=await readProjects(projectHead);
-    if(!Object.keys(projects).length){modal("AES Studio "+studioVersion,empty("Нет проектов.",act("newProject","Новый проект","plus","primary")));return;}
+    if(!Object.keys(projects).length){modal("AES Studio "+studioVersion,empty("Нет проектов.",act("newProject","Новый проект","plus","primary")+act("importProject","Импортировать JSON","upload")));return;}
     modal("AES Studio "+studioVersion,field("Проект",select("project",Object.keys(projects).sort(keyCompare).map(k=>opt(k,projects[k].title+" — "+k,projectKey)).join(""))),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});
   }finally{projectLock(false);}
 }

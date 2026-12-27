@@ -30,3 +30,19 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/portable-project-witness.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/portable-project.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m3b-portable.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m3b-portable-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-B-PORTABLE.md"

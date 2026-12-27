@@ -54,6 +54,9 @@ jobs:
           node designer/r5-integration.cjs dist/index.html platform
           node designer/m1-native.cjs "$RUNNER_TEMP/studio-demo.html" platform
           node designer/m2-history.cjs platform "$RUNNER_TEMP/studio-demo.html"
+          node designer/m3b-portable.cjs "$RUNNER_TEMP/studio-demo.html" platform
+          node research/multiproject/m3a-semantics-witness.cjs platform
+          node research/multiproject/m3a-r2-witness.cjs platform
           node platform/tests/history-move.test.cjs
           git worktree add --detach "$RUNNER_TEMP/r5-control" a828da088deec8c3074d34fae908349adc2504f5
           python3 "$RUNNER_TEMP/r5-control/designer/build.py" "$RUNNER_TEMP/r5-control/dist/index.html"
@@ -112,6 +115,7 @@ jobs:
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m1-host-browser.py "$RUNNER_TEMP/r5-control/dist/index.html" "$RUNNER_TEMP/studio-demo.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m2-host-browser.py "$RUNNER_TEMP/studio-demo.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m2c-empty-browser.py dist/index.html
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m3b-portable-browser.py dist/index.html "$RUNNER_TEMP/studio-demo.html"
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m2c-native-smoke.py "$RUNNER_TEMP/studio-demo.html"
           git worktree add --detach "$RUNNER_TEMP/r2-reference" f6762495a5dd59c7f71a7929f186bd2d201324cc
           python3 "$RUNNER_TEMP/r2-reference/designer/build.py" "$RUNNER_TEMP/r2-reference.html"
