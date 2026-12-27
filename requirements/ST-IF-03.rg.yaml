@@ -46,3 +46,15 @@ relations:
     target:
       kind: artifact
       path: "designer/m3b-portable-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-C-CLOSURE.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m3c-closure.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m3c-closure-browser.py"

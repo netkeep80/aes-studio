@@ -7,10 +7,15 @@ function portableKey(key){
   // ID. Preserve it, including slashes, tilde and own special names.
   return key;
 }
-function encodeProject(key,value){
-  portableKey(key);checkModel(value);
+function portablePayload(key,value){
+  portableKey(key);
   const text=JSON.stringify({projects:{[key]:value}});
-  assert(text.length<=portableBytes&&new TextEncoder().encode(text).length<=portableBytes,'Размер файла проекта превышает 8 МиБ.');
+  return {text,bytes:new TextEncoder().encode(text).length};
+}
+function encodeProject(key,value){
+  checkModel(value);
+  const {text,bytes}=portablePayload(key,value);
+  assert(bytes<=portableBytes,'Размер файла проекта превышает 8 МиБ ('+bytes+' Б). Данные не изменены.');
   return text;
 }
 function decodeProject(bytes){

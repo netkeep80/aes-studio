@@ -97,7 +97,7 @@ async function addProject(key,project){
 }
 function importProjectForm(){
   requireRouteResolved();
-  modal('Импорт проекта',field('JSON-файл AES/5','<input name="file" type="file" accept=".json,application/json" required>',true)+
+  modal('Импорт проекта',field('JSON-файл AES/5 (до 8 МиБ)','<input name="file" type="file" accept=".json,application/json" required>',true)+
     field('Новый ключ (необязательно)',textInput('key','',160,false),true)+
     '<p>Если ключ занят или не подходит для нового проекта, укажите другой свободный ключ. Существующие проекты не заменяются. Внутренние данные импортируемого проекта сохраняются.</p>',
     commitButtons('Импортировать'),async()=>{
@@ -348,12 +348,15 @@ function eraseNode(){
 function eraseBoard(){
   const bid=boardId,b=board(),count=occupants(bid).length;
   confirmAction('Удалить '+b.tag+'?','Устройства ('+count+') перейдут в раздел «Вне щитов». Все связи оборудования сохранятся.','Удалить щит',()=>change(m=>{
-    for(const {wire} of physicalRows(m))if(wire.routes)delete wire.routes[bid];
     removeEntity(m,'boards',bid);for(const n of Object.values(m.nodes))if(n.place?.board===bid){n.place=null;n.area=b.area||n.area||'';}
   }));
 }
 function saveMenu(){modal("Сохранить контейнер","<p>Используйте штатную кнопку сохранения HTML_DBMS. Весь контейнер сохраняется вместе с историей.</p>");}
-function fileMenu(){modal("Проект",act("newProject","Новый проект","plus")+act("importProject","Импортировать JSON","upload")+(model===null?"":act("exportProject","Экспортировать JSON","download")+act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));}
+function fileMenu(){
+  const info=model===null?null:portablePayload(projectKey,model);
+  const limit='<p>Перенос JSON: до 8 МиБ ('+portableBytes+' Б). '+(info===null?'':('Размер проекта: '+info.bytes+' Б.'+(info.bytes>portableBytes?' Экспорт недоступен; данные в HTML_DBMS сохранены.':'')))+'</p>';
+  modal("Проект",limit+act("newProject","Новый проект","plus")+act("importProject","Импортировать JSON","upload")+(info===null?"":act("exportProject","Экспортировать JSON","download","",info.bytes>portableBytes?"disabled":"")+act("projectTitle","Переименовать","edit")+act("copyProject","Копировать проект","file")+act("removeProject","Удалить проект","x")+act("studio","Выбрать проект","house")));
+}
 function showNode(target){
   const n=node(target);if(!n)return;freeEdge='';routeEdit=null;selectedWire='';selected=target;focusLink='';
   if(page==='inventory'){nodeForm(true);return;}
@@ -423,7 +426,11 @@ async function studioPicker(){
   assert(!projectBusy,"Транзакция уже выполняется");
   projectLock(true);try{const projects=await readProjects(projectHead);
     if(!Object.keys(projects).length){modal("AES Studio "+studioVersion,empty("Нет проектов.",act("newProject","Новый проект","plus","primary")+act("importProject","Импортировать JSON","upload")));return;}
-    modal("AES Studio "+studioVersion,field("Проект",select("project",Object.keys(projects).sort(keyCompare).map(k=>opt(k,projects[k].title+" — "+k,projectKey)).join(""))),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});
+    modal("AES Studio "+studioVersion,field("Проект",select("project","")),commitButtons("Открыть проект"),async()=>{const key=val("project");await loadProject(key);closeDialog();});
+    // Native JSON keys may contain CR, LF or NUL. The HTML tokenizer would
+    // normalize attribute text. Set exact values through DOM properties.
+    const picker=$('#form').elements.namedItem('project');
+    for(const k of Object.keys(projects).sort(keyCompare))picker.add(new Option(projects[k].title+' — '+JSON.stringify(k),k,k===projectKey,k===projectKey));
   }finally{projectLock(false);}
 }
 async function start(){

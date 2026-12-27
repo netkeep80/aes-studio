@@ -195,6 +195,37 @@ jobs:
           name: aes-studio-m2b-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/m2-b-host.html
           if-no-files-found: error
+  m3c-native:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: netkeep80/html_dbms
+          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
+          path: platform
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Exact M3-B control and native M3-C boundary witnesses
+        run: |
+          set -eu
+          git worktree add --detach "$RUNNER_TEMP/m3b-control" 9517a1feeebddc9f10eb37b867fbb4f8241e6a7d
+          node "$RUNNER_TEMP/m3b-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m3b-control.html" 2.2.70 empty
+          echo "17a7c8551177413033b2a27877b3547e0e1d925b8590b6baa60bfd40a0100cfb  $RUNNER_TEMP/m3b-control.html" | sha256sum -c -
+          python3 designer/build.py "$RUNNER_TEMP/m3c-empty.html"
+          python3 designer/build.py "$RUNNER_TEMP/m3c-demo.html" --demo
+          node designer/m3c-closure.cjs "$RUNNER_TEMP/m3c-demo.html" platform "$RUNNER_TEMP/m3c-fixtures"
+          python3 -m venv "$RUNNER_TEMP/aes-tests"
+          "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+      - name: Actual Chromium M3 red and green, A-B-C and exact native history
+        run: |
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m3c-closure-browser.py "$RUNNER_TEMP/m3b-control.html" "$RUNNER_TEMP/m3c-empty.html" "$RUNNER_TEMP/m3c-demo.html" "$RUNNER_TEMP/m3c-fixtures"
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publication_approved == 'true'
     needs: build

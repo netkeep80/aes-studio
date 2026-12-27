@@ -89,6 +89,9 @@ function checkCollection(map,limit,ids){
 }
 const pointerToken=s=>s.replace(/~/g,'~0').replace(/\//g,'~1');
 function address(...parts){return '/'+parts.map(pointerToken).join('/');}
+// References are diagnosed in their own project scope; no new persisted IDs.
+function referenceTarget(prefix,key){return typeof key==='string'?prefix+'/'+pointerToken(key):prefix+' (ключ '+JSON.stringify(key)+')';}
+function assertReference(ok,message,source,target){if(!ok)throw Error(message+' Ссылка '+JSON.stringify(source)+' → '+JSON.stringify(target)+'.');}
 function addressParts(key){
   assert(typeof key==='string'&&key.startsWith('/')&&!/~(?![01])/.test(key),'Некорректный составной адрес.');
   return key.slice(1).split('/').map(s=>s.replace(/~1/g,'/').replace(/~0/g,'~'));
@@ -133,22 +136,22 @@ function portEntries(n) {
 function terminalEntries(n){
   return Object.entries(n.terminals).sort(([a],[b])=>keyCompare(a,b));
 }
-function checkTerminals(n){
+function checkTerminals(n,nid=null){
   assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');
   const used=new Set();
   for(const [key,t] of terminalEntries(n)){
     assert(str(key,80)&&!/[\u0000-\u001f\u007f]/.test(key)&&dict(t)&&!own(t,'id')&&Object.keys(t).length===2&&dict(t.ports)&&own(t,'entry'),'Проверьте описание физической клеммы.');
-    for(const [p,v] of Object.entries(t.ports))assert(own(nodePorts(n),p)&&v===true,'Не найден порт физической клеммы.');
+    for(const [p,v] of Object.entries(t.ports))assertReference(own(nodePorts(n),p)&&v===true,'Не найден порт физической клеммы.',address(...(nid===null?[]:['nodes',nid]),'terminals',key,'ports',p),address(...(nid===null?[]:['nodes',nid]),'ports',p));
     if(t.entry===null)continue;
     const e=t.entry;
     assert(dict(e)&&Object.keys(e).length===2&&Number.isFinite(e.x)&&e.x>=0&&e.x<=1&&['top','bottom'].includes(e.side),'Проверьте точку ввода клеммы.');
     const pos=e.side+':'+e.x;assert(!used.has(pos),'Точки ввода клемм совпадают.');used.add(pos);
   }
 }
-function terminalFor(n,port,key){
+function terminalFor(n,port,key,source=null,nid=null){
   if(key===null)return null;
   const t=byId(n.terminals,key);
-  assert(t&&own(t.ports,port),'Не найдена совместимая физическая клемма.');
+  assertReference(t&&own(t.ports,port),'Не найдена совместимая физическая клемма.',source??'/terminals',referenceTarget(nid===null?'/terminals':address('nodes',nid,'terminals'),key));
   return t;
 }
 function validatePorts(n) {
@@ -173,24 +176,28 @@ function checkModel(m) {
     shape(b,['rank','name','tag','location','rows','slots'],['area','xy']);
     assert(str(b.name)&&str(b.tag,32)&&optionalText(b.location)&&integer(b.rows,1,12)&&integer(b.slots,1,48),'Проверьте название и размеры щита.');
   }
-  for(const n of Object.values(m.nodes)){
+  for(const [nid,n] of Object.entries(m.nodes)){
     shape(n,['rank','kind','tag','name','rating','note','width','place','terminals'],['location','area','power','xy','freeXY',...(n.kind==='custom'?['ports']:[])]);
     assert(typeof n.kind==='string'&&own(kinds,n.kind)&&str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(n.width,0,48),'Проверьте свойства устройства.');
     if(n.kind==='custom')validatePorts(n);
-    checkTerminals(n);
+    checkTerminals(n,nid);
     if(n.location!==undefined)assert(optionalText(n.location),'Проверьте место установки.');
     if(n.place!==null){
       shape(n.place,['board','row','slot']);
       const p=n.place,b=byId(m.boards,p?.board);
-      assert(b&&integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
+      assertReference(b,'Не найден щит устройства.',address('nodes',nid,'place','board'),referenceTarget('/boards',p.board));
+      assert(integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
       for(let s=p.slot;s<p.slot+n.width;s++){const k=JSON.stringify([p.board,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
     }
   }
-  for(const l of Object.values(m.links)){
+  for(const [lid,l] of Object.entries(m.links)){
     shape(l,['rank','from','to','label','wires']);shape(l.from,['node','port']);shape(l.to,['node','port']);
     const f=byId(m.nodes,l.from?.node),t=byId(m.nodes,l.to?.node);
-    assert(f&&t&&f!==t,'Линия должна соединять два разных устройства.');
-    assert(typeof l.from.port==='string'&&typeof l.to.port==='string'&&own(nodePorts(f),l.from.port)&&own(nodePorts(t),l.to.port),'Не найден порт устройства.');
+    for(const [end,n] of [['from',f],['to',t]]){
+      const e=l[end];assertReference(n,'Линия должна соединять два разных устройства.',address('links',lid,end,'node'),referenceTarget('/nodes',e.node));
+      assertReference(typeof e.port==='string'&&own(nodePorts(n),e.port),'Не найден порт устройства.',address('links',lid,end,'port'),referenceTarget(address('nodes',e.node,'ports'),e.port));
+    }
+    assert(f!==t,'Линия должна соединять два разных устройства.');
     const a=nodePorts(f)[l.from.port],b=nodePorts(t)[l.to.port];
     assert(a.dir!=='in'&&b.dir!=='out'&&a.medium===b.medium&&optionalText(l.label),'Порты линии несовместимы.');
     const key=JSON.stringify([l.from.node,l.from.port,l.to.node,l.to.port]);assert(!edges.has(key),'Такая связь уже есть.');edges.add(key);

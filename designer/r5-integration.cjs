@@ -41,7 +41,9 @@ async function reopen(snap){
   const m=makeDemo();assert.equal(m.format,'AES/5');noIds(m);
   const expected=structuredClone(m),first=await save(m);
   const a=await reopen(first);assert.deepEqual(a,expected);
-  for(const key of ['2','1','__proto__','constructor'])setEntity(a,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:1});
+  for(const key of ['2','1','__proto__','constructor'])setEntity(a,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:48});
+  // The own-key witness must represent an incident, drawable route.
+  a.nodes[a.links.line1.to.node].place={board:'__proto__',row:1,slot:1};
   const wire=structuredClone(a.links.line1.wires.w1);wire.name='R5 witness';
   Object.defineProperty(wire.routes,'__proto__',{value:[{x:1,y:2},{x:1,y:3}],enumerable:true,writable:true,configurable:true});
   put(a.links.line1.wires,'toString',wire);

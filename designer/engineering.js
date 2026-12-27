@@ -32,13 +32,14 @@ function validWireColor(role,color){
   return own(coreColors,color)&&color!=='pe';
 }
 function checkPhysical(m){
-  for(const a of Object.values(m.areas)){
+  for(const [aid,a] of Object.entries(m.areas)){
     shape(a,['rank','name','type'],['parent','xy','area']);
     assert(!own(a,'parent')||typeof a.parent==='string','Некорректный родитель.');
-    assert(str(a.name)&&((a.type==='building'&&!a.parent)||(a.type==='room'&&byId(m.areas,a.parent)?.type==='building')),'Проверьте здание и помещение.');
+    if(a.type==='room')assertReference(byId(m.areas,a.parent)?.type==='building','Проверьте здание и помещение.',address('areas',aid,'parent'),referenceTarget('/areas',a.parent));
+    assert(str(a.name)&&((a.type==='building'&&!a.parent)||a.type==='room'),'Проверьте здание и помещение.');
   }
-  for(const item of [...Object.values(m.areas),...Object.values(m.boards),...Object.values(m.nodes)]){
-    assert(!own(item,'area')||typeof item.area==='string'&&(!item.area||!!byId(m.areas,item.area)),'Область размещения отсутствует.');
+  for(const collection of ['areas','boards','nodes'])for(const [key,item] of Object.entries(m[collection])){
+    assertReference(!own(item,'area')||typeof item.area==='string'&&(!item.area||!!byId(m.areas,item.area)),'Область размещения отсутствует.',address(collection,key,'area'),referenceTarget('/areas',item.area));
     assert(item.xy==null||pointOK(item.xy),'Некорректные координаты на плане.');
   }
   for(const n of Object.values(m.nodes))assert(n.freeXY==null||pointOK(n.freeXY),'Проверьте положение устройства в свободной сети.');
@@ -49,7 +50,8 @@ function checkPhysical(m){
       assert(['free','panels','buildings'].includes(view)&&dict(routes),'Некорректная трасса схемы.');
       for(const [key,r] of Object.entries(routes)){
         shape(r,[],['color','points']);
-        assert(++count<=100000&&str(key,400)&&validDiagramKey(m,view,key),'Некорректная трасса схемы.');
+        assert(++count<=100000&&str(key,400),'Некорректная трасса схемы.');
+        assertReference(validDiagramKey(m,view,key),'Некорректная трасса схемы.',address('diagramRoutes',view,key),key);
         assert(r.color==null||typeof r.color==='string'&&/^#[a-f0-9]{6}$/i.test(r.color),'Некорректный цвет трассы.');
         if(r.points!=null)assert(Array.isArray(r.points)&&r.points.length>=2&&r.points.length<=256&&r.points.every((p,i)=>
           pointShape(p)&&finiteRange(p.x,0,51000)&&finiteRange(p.y,0,51000)&&(!i||p.x===r.points[i-1].x||p.y===r.points[i-1].y)),'Трасса должна содержать горизонтальные и вертикальные участки.');
@@ -60,29 +62,37 @@ function checkPhysical(m){
     const p=n.power;shape(p,['role','mode','watts','volts','pf']);assert(['source','load'].includes(p.role)&&typeof p.mode==='string'&&own(serviceModes,p.mode)&&positive(p.watts)&&positive(p.volts)&&finiteRange(p.pf,0.01,1),'Проверьте электрические данные устройства.');
   }
   const usage=new Set();
-  function stock(s){
+  function stock(s,at){
     assert(['Cu','Al'].includes(s.material)&& (s.length===null||positive(s.length)) && (s.section===null||positive(s.section))&&optionalText(s.mark,120),'Проверьте марку, материал, длину и сечение.');
     if(s.design!=null){
-      const d=s.design;shape(d,['members','factor','drop','method']);assert(dict(d.members)&&Object.entries(d.members).every(([i,v])=>v===true&&!!byId(m.nodes,i))&&finiteRange(d.factor,.01,1)&&finiteRange(d.drop,.01,20)&&['B1','B2',''].includes(d.method),'Проверьте условия расчёта.');
+      const d=s.design;shape(d,['members','factor','drop','method']);assert(dict(d.members)&&finiteRange(d.factor,.01,1)&&finiteRange(d.drop,.01,20)&&['B1','B2',''].includes(d.method),'Проверьте условия расчёта.');
+      for(const [i,v] of Object.entries(d.members))assertReference(v===true&&!!byId(m.nodes,i),'Проверьте условия расчёта.',at+address('design','members',i),address('nodes',i));
     }
   }
-  for(const c of Object.values(m.cables)){shape(c,['rank','name','cores','material','length','section','mark'],['design']);stock(c);assert(str(c.name,100)&&integer(c.cores,1,128),'Проверьте кабель.');}
-  for(const l of Object.values(m.links)){
-    for(const w of Object.values(l.wires)){
+  for(const [cid,c] of Object.entries(m.cables)){shape(c,['rank','name','cores','material','length','section','mark'],['design']);stock(c,address('cables',cid));assert(str(c.name,100)&&integer(c.cores,1,128),'Проверьте кабель.');}
+  for(const [lid,l] of Object.entries(m.links)){
+    for(const [wid,w] of Object.entries(l.wires)){
+      const at=address('links',lid,'wires',wid);
       assert(typeof w.cable==='string'&&(w.core===null||Number.isInteger(w.core)),'Некорректный адрес жилы.');
       const stockKeys=['material','length','section','mark'];
       const hasStock=!w.cable||stockKeys.some(k=>own(w,k))||own(w,'design');
       shape(w,['rank','name','color','role','a','b','cable','core',...(hasStock?stockKeys:[])],['routes',...(hasStock?['design']:[])]);
-      if(hasStock)stock(w);
+      if(hasStock)stock(w,at);
       assert(str(w.name,100)&&typeof w.color==='string'&&own(coreColors,w.color)&&typeof w.role==='string'&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
       assert(validWireColor(w.role,w.color),'Проверьте цвет PE и N.');
       const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f)[l.from.port].medium;
-      terminalFor(f,l.from.port,w.a);terminalFor(t,l.to.port,w.b);
+      const ta=terminalFor(f,l.from.port,w.a,at+'/a',l.from.node),tb=terminalFor(t,l.to.port,w.b,at+'/b',l.to.node);
       assert(rolesFor(md,f.kind==='neutralBus'||t.kind==='neutralBus').includes(w.role),'Функция жилы не соответствует портам.');
-      if(w.cable){const c=byId(m.cables,w.cable);assert(c&&integer(w.core,1,c.cores),'Номер жилы вне кабеля.');const key=w.cable+':'+w.core;assert(!usage.has(key),'Эта жила кабеля уже занята.');usage.add(key);}
+      if(w.cable){const c=byId(m.cables,w.cable);assertReference(c,'Не найден кабель провода.',at+'/cable',referenceTarget('/cables',w.cable));assert(integer(w.core,1,c.cores),'Номер жилы вне кабеля.');const key=w.cable+':'+w.core;assert(!usage.has(key),'Эта жила кабеля уже занята.');usage.add(key);}
       else assert(w.core===null,'У отдельного провода нет номера жилы кабеля.');
       assert(w.routes==null || dict(w.routes),'Некорректная запись трасс.');
-      for(const [owner,points] of Object.entries(w.routes||{}))assert(own(m.boards,owner)&&Array.isArray(points)&&points.length<=64&&points.every(pointOK),'Некорректная ручная трасса.');
+      for(const [owner,points] of Object.entries(w.routes||{})){
+        const source=at+address('routes',owner),target=address('boards',owner);
+        assertReference(own(m.boards,owner),'Некорректная ручная трасса. Щит не найден.',source,target);
+        assert(Array.isArray(points)&&points.length<=64&&points.every(pointOK),'Некорректная ручная трасса.');
+        assertReference((f.place?.board===owner||t.place?.board===owner)&&ta?.entry&&tb?.entry,
+          'Некорректная ручная трасса: нужен щит физического конца и геометрия обеих клемм. Сначала сбросьте трассу.',source,target);
+      }
     }
   }
 }
