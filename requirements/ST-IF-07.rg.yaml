@@ -62,3 +62,11 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/M3-C-R3.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-FINAL-AUDIT-R3.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3-final-r3-transfer-witness.cjs"
