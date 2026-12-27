@@ -54,3 +54,11 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/m3-final-picker.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-FINAL-AUDIT-R2.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3-final-r2-witness.cjs"
