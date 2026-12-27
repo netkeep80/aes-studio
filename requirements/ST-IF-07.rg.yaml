@@ -54,3 +54,11 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/m3-final-picker.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m3c-form-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-C-R3.md"

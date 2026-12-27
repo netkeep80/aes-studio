@@ -221,8 +221,14 @@ jobs:
           python3 designer/build.py "$RUNNER_TEMP/m3c-empty.html"
           python3 designer/build.py "$RUNNER_TEMP/m3c-demo.html" --demo
           node designer/m3c-closure.cjs "$RUNNER_TEMP/m3c-demo.html" platform "$RUNNER_TEMP/m3c-fixtures"
+          git worktree add --detach "$RUNNER_TEMP/m3c-r2-control" 43641d666fa4a52a00bddc99dc99aeb20920ed94
+          node "$RUNNER_TEMP/m3c-r2-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m3c-r2-control.html" 2.2.70 demo
+          echo "a0c0b6c90c53beeb48969ad9182ccbf08518a9908aac80e78520e117dcbafe33  $RUNNER_TEMP/m3c-r2-control.html" | sha256sum -c -
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
+      - name: Actual Chromium F05 RED on R2 and GREEN on R3
+        run: |
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m3c-form-browser.py "$RUNNER_TEMP/m3c-r2-control.html" "$RUNNER_TEMP/m3c-demo.html" "$RUNNER_TEMP/m3c-fixtures/C.html"
       - name: Actual Chromium M3 red and green, A-B-C and exact native history
         run: |
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m3c-closure-browser.py "$RUNNER_TEMP/m3b-control.html" "$RUNNER_TEMP/m3c-empty.html" "$RUNNER_TEMP/m3c-demo.html" "$RUNNER_TEMP/m3c-fixtures"

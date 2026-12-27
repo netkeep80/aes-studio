@@ -231,11 +231,26 @@ function networkPage(){
   '<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('net')+'Условная схема связей</h2><div class="actions">'+act('fit','Вписать','','fit')+act('zoomOut','−','','iconbtn','aria-label="Уменьшить"')+'<span class="micro">'+Math.round(zoom*100)+'%</span>'+act('zoomIn','+','','iconbtn','aria-label="Увеличить"')+'</div></div>'+drawing+(free?'<div class="wirehint">Перемещайте устройства и участки проводов. Для нового провода соедините функциональные порты; физические клеммы задаются отдельно.</div>':'<div class="legend netlegend"><span class="tone-blue">AC</span><span class="tone-orange">DC</span><span class="tone-violet">Управление</span>'+act('trace',trace?'Снять подсветку':'Пути от устройства','net','',node()?'':'disabled')+'</div>')+'</section>'+details+'</div>'+
   '<section class="panel tablepanel"><div class="panelhead"><h2>'+(free?'Провода и связи':'Соединения')+' <span class="count">'+(free?scene.edges.length:ls.length)+'</span></h2></div>'+(ls.length?'<div class="scroll"><table class="data"><thead><tr><th>'+(free?'Провод':'Тип')+'</th><th>Откуда</th><th>Куда</th><th>'+(free?'Цвет жилы':'Кабель / метка')+'</th></tr></thead><tbody>'+(free?wireRows:rows)+'</tbody></table></div>':empty('Связей в этой области пока нет.'))+'</section>';
 }
-let dialogLifetime=new AbortController();
+let dialogLifetime=new AbortController(),formInitial;
+// A transient snapshot of the actual controls, taken after initialization.
+// Compare display values, not normalized strings reconstructed from the model.
+const controlValue=el=>el.type==='checkbox'?el.checked:el.value;
+function captureForm(){formInitial=new Map([...$('#form').querySelectorAll('input,select,textarea')].map(el=>[el,controlValue(el)]));}
+function formChanged(...controls){return controls.some(c=>{const el=typeof c==='string'?$('#form').elements.namedItem(c):c;return !formInitial.has(el)||formInitial.get(el)!==controlValue(el);});}
+// Start from the admitted native record: untouched fields (including absence)
+// are never materialized by the representation of the form.
+function readFields(base,fields){
+  const result={...base};
+  for(const [key,[controls,read]] of Object.entries(fields))if(base==null||formChanged(...controls))result[key]=read();
+  return result;
+}
+const textField=k=>[[k],()=>val(k).trim()];
+const valueField=k=>[[k],()=>val(k)];
+const intField=k=>[[k],()=>+val(k)];
 function modal(title,body,footer='',submit=null){
   dialogLifetime.abort();dialogLifetime=new AbortController();
   const d=$('#dialog');onSubmit=submit;$('#form').innerHTML='<div class="dialoghead"><h2>'+esc(title)+'</h2>'+iconbtn('close','Закрыть','x')+'</div><div class="dialogbody">'+body+'</div><div class="formerror" role="alert"></div>'+(footer?'<div class="dialogfoot">'+footer+'</div>':'');
-  if(!d.open)d.showModal();
+  if(!d.open)d.showModal();captureForm();
 }
 const closeDialog=()=>$('#dialog').close();
 const commitButtons=(text='Применить',remove='')=>(remove?act(remove,'Удалить','','danger'):'')+act('close','Отмена')+'<button type="submit" class="primary">'+esc(text)+'</button>';
@@ -250,7 +265,7 @@ function confirmAction(title,explain,accept,callback){
 function boardForm(edit=false){
   const bid=edit?boardId:id(),b=edit?board():{tag:'ЩР-'+String(count(model.boards)+1).padStart(2,'0'),name:'Новый щит',location:'',rows:2,slots:12};
   modal(edit?'Свойства щита':'Добавить щит','<div class="fields">'+field('Название',textInput('name',b.name),true)+field('Обозначение',textInput('tag',b.tag,32))+field('Расположение',textInput('location',b.location,500,false))+areaField(b.area)+field('DIN-реек',numberInput('rows',b.rows,1,12))+field('Мест на рейке',numberInput('slots',b.slots,1,48))+'</div>',commitButtons(edit?'Применить':'Добавить щит',edit?'deleteBoard':''),async()=>{
-    const updated={...b,area:val('area'),name:val('name').trim(),tag:val('tag').trim(),location:val('location').trim(),rows:+val('rows'),slots:+val('slots')};
+    const updated=readFields(edit?b:null,{area:valueField('area'),name:textField('name'),tag:textField('tag'),location:textField('location'),rows:intField('rows'),slots:intField('slots')});
     await change(m=>setEntity(m,'boards',bid,updated));
     boardId=bid;nav('board');closeDialog();
   });
@@ -274,27 +289,30 @@ function nodeForm(edit=false,at=null){
     '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
     '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(n).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
     field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),async()=>{
-      const boardVal=val('board'), rec={kind:val('kind'),tag:val('tag').trim(),name:val('name').trim(),rating:val('rating').trim(),note:val('note').trim(),width:+val('width'),place:boardVal?{board:boardVal,row:+val('row'),slot:+val('slot')}:null};
-      // An edit of another field must not materialize absent optional data.
-      const location=val('location').trim(),area=val('area'),power=readPower();
-      if(!n||own(n,'location')||location)rec.location=location;
-      if(!n||own(n,'area')||area)rec.area=area;
-      if(!n||own(n,'power')||power)rec.power=power;
-      if(n?.xy)rec.xy=n.xy;if(n?.freeXY)rec.freeXY=n.freeXY;
+      const rec=readFields(n,{
+        kind:valueField('kind'),tag:textField('tag'),name:textField('name'),rating:textField('rating'),note:textField('note'),width:intField('width'),
+        place:[['board','row','slot'],()=>val('board')?{board:val('board'),row:+val('row'),slot:+val('slot')}:null],
+        location:textField('location'),area:valueField('area'),
+        power:[['powerRole','powerMode','volts','watts','pf'],()=>readPower(n?.power)]
+      });
       if(rec.kind==='custom'){
         rec.ports=Object.create(null);
         for(const row of document.querySelectorAll('.portrow')){
           const [key,label,md,dir]=row.querySelectorAll('input,select'),k=key.value.trim();
           assert(!own(rec.ports,k),'ID порта должен быть уникальным.');
-          rec.ports[k]={label:label.value.trim(),medium:md.value,dir:dir.value};
+          const original=n?.kind==='custom'?byId(n.ports,formInitial.get(key)):null;
+          rec.ports[k]=readFields(original,{label:[[label],()=>label.value.trim()],medium:[[md],()=>md.value],dir:[[dir],()=>dir.value]});
         }
-      }
+      }else delete rec.ports;
       rec.terminals=Object.create(null);
       for(const row of document.querySelectorAll('.terminalrow')){
         const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value;
         assert(!own(rec.terminals,k),'Ключ клеммы должен быть уникальным.');
-        assert(!side.value||x.value!=='','Укажите координату ввода.');
-        rec.terminals[k]={ports:Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true])),entry:side.value?{x:+x.value,side:side.value}:null};
+        const original=n?byId(n.terminals,formInitial.get(key)):null;
+        rec.terminals[k]=readFields(original,{
+          ports:[[ports],()=>Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true]))],
+          entry:[[side,x],()=>{assert(!side.value||x.value!=='','Укажите координату ввода.');return side.value?{x:+x.value,side:side.value}:null;}]
+        });
       }
       await change(m=>setEntity(m,'nodes',nid,rec));
       selected=nid;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
@@ -309,7 +327,7 @@ function nodeForm(edit=false,at=null){
     if(auto){const place=vacancy(model,f.board.value,+f.width.value,edit?nid:undefined);f.row.value=place?.row||1;f.slot.value=place?.slot||1;}
   }
   f.kind.onchange=()=>{const k=kinds[f.kind.value];if(!edit){f.tag.value=nextTag(f.kind.value);f.name.value=k[0];}f.width.value=k[2];if(!k[2])f.board.value='';placement(!at);};
-  f.board.onchange=()=>placement(true);placement(false);
+  f.board.onchange=()=>placement(true);placement(false);captureForm();
 }
 function linkForm(existingKey=null){
   if(count(model.nodes)<2){message('Для связи нужны два устройства.');return;}
@@ -320,7 +338,7 @@ function linkForm(existingKey=null){
   modal(orig?'Свойства связи':'Соединить устройства',field('Откуда',select('from',origins.map(e=>opt(rep(e),e.title,rep(prefer))).join('')))+field('Куда',select('to',''))+field('Кабель / метка',textInput('label',orig?.label||'',500,false))+(orig?wiresList(existingKey,orig):''),commitButtons(orig?'Применить':'Создать связь',orig?'deleteLink':''),async()=>{
     const parse=s=>{const [node,port]=s.split(':');return {node,port};};
     assert(val('to'),'Нет совместимого входа. Добавьте подходящее устройство.');
-    const l={from:parse(val('from')),to:parse(val('to')),label:val('label').trim()};
+    const l=readFields(orig,{from:[['from'],()=>parse(val('from'))],to:[['to'],()=>parse(val('to'))],label:textField('label')});
     await change(m=>{if(orig){
       const same=rep(orig.from)===rep(l.from)&&rep(orig.to)===rep(l.to);
       if(!same && count(orig.wires))throw Error('Сначала перенесите или удалите физические провода этой связи.');
@@ -330,11 +348,11 @@ function linkForm(existingKey=null){
   const f=$('#form').elements;
   function destinations(){const src=origins.find(e=>rep(e)===f.from.value),dest=candidates('in',src.medium,src.node);const target=orig?.to||dest.find(e=>e.node===selected)||dest[0];
     f.to.innerHTML=dest.length?dest.map(e=>opt(rep(e),e.title,rep(target))).join(''):'<option value="">Нет совместимого входа</option>';}
-  f.from.onchange=destinations;destinations();
+  f.from.onchange=destinations;destinations();captureForm();
 }
 function projectName(create=false){
   modal(create?"Новый проект":"Название проекта",field("Название",textInput("title",create?"Новая электросистема":model.title)),commitButtons(create?"Создать":"Применить"),async()=>{
-    const title=val("title").trim();assert(str(title),"Введите название проекта.");
+    const title=create||formChanged("title")?val("title").trim():model.title;assert(str(title),"Введите название проекта.");
     if(create)await addProject(id(),newProject(title));else await change(m=>{m.title=title;});closeDialog();
   });
 }
