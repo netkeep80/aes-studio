@@ -46,8 +46,8 @@ const [file,platform,out]=process.argv.slice(2);
  }
  const bigRoot={...root,projects:{big}};
  async function container(name,r){
-   const store=db.newStore(),head=db.commit(store,(await db.genesis(store,r,{timestamp:'2026-01-01T00:00:00.000Z'})).stage);
-   const cold=db.adoptStore(db.snapshot(store));assert.equal((await db.openDatabase(cold,head)).status,'complete');assert.deepEqual(db.readState(cold,head),r);
+   const store=db.newStore(),head=db.commit(store,(await db.genesis(store,r,{publish:true,timestamp:'2026-01-01T00:00:00.000Z'})).stage);
+   const cold=db.adoptStore(db.snapshot(store));assert.equal(db.storeInfo(cold).head,head);assert.equal((await db.openDatabase(cold,head)).status,'complete');assert.deepEqual(db.readState(cold,head),r);
    if(out){fs.mkdirSync(out,{recursive:true});const shell=fs.readFileSync(file,'utf8'),data=JSON.stringify(db.snapshot(store)).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
      fs.writeFileSync(path.join(out,name+'.html'),shell.replace(storePattern,()=>'<script id="db-store" type="application/json">'+data+'</script>'));
    }

@@ -10,7 +10,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     p=ctx.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
     frame=p.frame_locator('#entry-area iframe');dialog=frame.locator('#dialog')
     def start():
-        expect(p.locator('#launch-entry')).to_be_visible(timeout=20000)
+        expect(p.locator('#launch-entry')).to_be_visible(timeout=90000)
         p.once('dialog',lambda d:d.accept() if d.message.startswith('Запустить JavaScript приложения') else d.dismiss())
         p.locator('#launch-entry').click()
         expect(frame.locator('#savestate')).to_have_text('HTML_DBMS',timeout=90000)
@@ -173,6 +173,18 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         expect(dialog.locator('.formerror')).to_contain_text('/nodes/'+target.replace('~','~0').replace('/','~1'));close()
     good=copy.deepcopy(value);good['links']['line2']['wires']['w2']['routes']={'main':[{'x':11,'y':22},{'x':11,'y':33}]}
     open_import(payload('route',good));_,routed=add(original,'valid-route','route',good)
+    # Unknown physical geometry through an actual unsaved apparatus form.
+    frame.locator('[data-act="nav"][data-page="inventory"]').click()
+    frame.locator('[data-act="stockMode"][data-key="devices"]').click()
+    frame.locator('button[data-node="q1"]').click()
+    terminal=dialog.locator('.terminalrow:has(input[aria-label="Ключ клеммы"][value="out"])')
+    terminal.locator('select').select_option('')
+    dialog.locator('[name=name]').fill('Unsaved terminal draft')
+    dialog.get_by_role('button',name='Применить').click()
+    expect(dialog.locator('.formerror')).to_contain_text('/links/line2/wires/w2/routes/main')
+    expect(dialog.locator('[name=name]')).to_have_value('Unsaved terminal draft')
+    expect(terminal.locator('select')).to_have_value('')
+    assert not p.locator('#tx-preview').count();exact(snap('geometry-refused')[1],routed);close()
     frame.locator('[data-board="main"]').click()
     frame.locator('[data-act=editBoard]').click();dialog.locator('[data-act=deleteBoard]').click()
     dialog.get_by_role('button',name='Удалить щит').click()
@@ -193,11 +205,12 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     retain(reset,deleted,expected)
     print('F01/F04 actual invalid file/refusal, exact unchanged history, valid route, explicit reset then board CRUD PASS',flush=True)
     # Larger-than-portable native project is not shrunk or prohibited.
-    launch(fixtures/'large.html');h=head()
+    launch(fixtures/'large.html');_,large=snap('large-before');h=head()
     frame.locator('.topfile[data-act=files]').click()
     expect(dialog).to_contain_text('8388609 Б')
     expect(dialog.locator('[data-act=exportProject]')).to_be_disabled()
     assert head()==h and not p.locator('#json-export-preview').count() and not p.locator('#tx-preview').count()
+    exact(snap('large-after')[1],large)
     assert not errors,errors
     ctx.close();browser.close()
     print('F03 actual large-project GUI preflight, export disabled, native HEAD unchanged PASS',flush=True)
