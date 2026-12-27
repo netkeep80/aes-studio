@@ -42,3 +42,15 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-transfer-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-FINAL-AUDIT-R1.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3-final-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3-final-picker.py"
