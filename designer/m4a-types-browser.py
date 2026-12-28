@@ -56,7 +56,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
         with p.expect_download() as e:p.locator('#json-export-confirm').click()
         path=Path(tmp)/(label+'.json');e.value.save_as(path);expect(dialog).not_to_be_visible();value=json.loads(path.read_bytes());exact(value,{'projects':{k:before['root']['projects'][k]}},label);exact(snap(label+'-unchanged')[1],before,label);return value['projects'][k]
 
-    def open_types():act('typeList').click()
+    def open_types():act('tools').click();act('typeList').click()
     def new_type(k,name,width):
         open_types();act('typeNew',scope=dialog).click()
         field('typeKey').fill(k);field('name').fill(name);field('width').fill(str(width))
@@ -89,7 +89,7 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     leaf={'name':'Клемма','width':1,'ports':{'p':{'label':'Port','medium':'AC','dir':'both'}},'terminals':{'a/b':{'ports':{'p':True},'entry':{'side':'top','x':0}},'a~b':{'ports':{'p':True},'entry':{'side':'bottom','x':1}}},'fixed':{'F':{'a':'/terminals/a~1b','b':'/terminals/a~0b'}}}
     # RED: original M3 product refuses the complete new declaration in a
     # portable project and has no type constructor.
-    launch(control);_,old=snap('red');assert not act('typeList').count()
+    launch(control);_,old=snap('red');act('tools').click();assert not act('typeList').count();act('tools').click()
     project=copy.deepcopy(old['root']['projects'][key]);project['moduleTypes']={'Leaf/~':leaf}
     menu('importProject');field('file').set_input_files({'name':'project.json','mimeType':'application/json','buffer':json.dumps({'projects':{'new':project}}).encode()})
     submit('Импортировать');expect(dialog.locator('.formerror')).to_contain_text('Некорректные поля');assert not p.locator('#tx-preview').count();exact(snap('red-refusal')[1],old,'RED')
@@ -125,6 +125,17 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as tmp:
     open_types();act('typeEdit','constructor',dialog).click();field('name').fill('Новая сборка')
     changed=copy.deepcopy(pack);changed['name']='Новая сборка'
     _,final=save_type(imported,'constructor',changed,'local-isolation')
+    # Delete the imported copy only, dependency-first, and omit the empty
+    # optional collection. Both native commits leave the original intact.
+    select_project('new/~')
+    for k in ['constructor','Leaf/~']:
+        expected=copy.deepcopy(final['root']);m=expected['projects']['new/~']
+        del m['moduleTypes'][k]
+        if not m['moduleTypes']:del m['moduleTypes']
+        open_types();act('typeDelete',k,dialog).click();submit('Удалить')
+        expect(p.locator('#tx-preview')).to_be_visible();p.locator('#tx-confirm').click();expect(dialog).not_to_be_visible()
+        _,after=snap('deleted-'+str(len(m.get('moduleTypes',{}))));retain(final,after,expected,'delete '+k);final=after
+    print('dependency-first deletion and empty optional map omission PASS',flush=True)
     assert not errors,errors
     browser.close()
     print('M4-A actual Chromium: RED/GREEN, exact isolated native forms, dependency refusal, no-op, history, portable roundtrip PASS',flush=True)

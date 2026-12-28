@@ -147,7 +147,6 @@ function side(){
   let boards=entries(model,'boards').map(([bid,b])=>'<button class="boardnav '+(page==='board'&&bid===boardId?'on':'')+'" data-board="'+esc(bid)+'">'+icon('box')+'<span>'+esc(b.name)+'<small>'+esc(b.tag)+'</small></span></button>').join('');
   return '<div class="sideheading">Проект</div>'+act('projectTitle',model.title,'house','projectcard')+
    '<div class="sideheading">Рабочая область</div>'+[['overview','План объектов','house'],['board','Конструктор щита','rail'],['network','Сеть связей','net'],['calc','Расчёты','bolt'],['inventory','Ведомость','list']].map(([key,title,k])=>act('nav',title,k,'navbtn '+(page===key?'on':''),extraAttr('page',key))).join('')+
-   act('typeList','Типы проекта','chip','navbtn')+
    '<div class="sideblock"><div class="sideheading">Щиты проекта '+act('addBoard','','plus','sideadd','aria-label="Добавить щит" title="Добавить щит"')+'</div>'+boards+'</div><div class="sidefoot">'+act('about','О модели','info')+'</div>';
 }
 function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить в панели HTML_DBMS','undo','disabled')+iconbtn('redo','Повторить в панели HTML_DBMS','redo','disabled')+'</div></div>';}
@@ -317,7 +316,7 @@ function typeRow(group,key='',value=null){
     fields+='<select aria-label="Локальный тип" required>'+opt('','Выберите тип',value?.type??'')+Object.keys(types).sort(keyCompare).map(k=>opt(k,k,value?.type)).join('')+'</select>';
   }else if(group==='bindings')fields+=input('Дочерняя клемма',value??'',350);
   else fields+=input('Конец a',value?.a??'',350)+input('Конец b',value?.b??'',350);
-  return '<div class="typerow">'+fields+iconbtn('typeRemoveRow','Убрать строку','x')+'</div>';
+  return '<div class="typerow fields">'+fields+iconbtn('typeRemoveRow','Убрать строку','x')+'</div>';
 }
 function typeForm(key=null){
   requireRouteResolved();

@@ -44,7 +44,7 @@ document.addEventListener('keydown',e=>{
   if(card&&[' ','Enter'].includes(e.key)){e.preventDefault();overviewSelection=card.dataset.mapid;chosenBundle='';render();}
 });
 Object.assign(actions,{
-  tools:el=>dropdown(el,[['addBoard','Добавить щит','box'],['addNode','Добавить устройство','chip'],['addArea','Здание / помещение','house'],['addCable','Добавить кабель','link'],['openCalc','Электрические расчёты','bolt']]),
+  tools:el=>dropdown(el,[['addBoard','Добавить щит','box'],['addNode','Добавить устройство','chip'],['typeList','Типы проекта','chip'],['addArea','Здание / помещение','house'],['addCable','Добавить кабель','link'],['openCalc','Электрические расчёты','bolt']]),
   addArea:()=>areaForm(),editArea:el=>areaForm(el.dataset.id),
   removeArea:()=>{const aid=$('#form').dataset.area,a=byId(model.areas,aid);if([...Object.values(model.areas),...Object.values(model.nodes),...Object.values(model.boards)].some(x=>x.area===aid||x.parent===aid))throw Error('Сначала перенесите объекты и помещения из этого места.');confirmAction('Удалить место?',a.name,'Удалить',()=>change(m=>removeEntity(m,'areas',aid)));},
   addCable:()=>cableForm(),editCable:el=>cableForm(el.dataset.id),

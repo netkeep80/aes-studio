@@ -1,4 +1,4 @@
-# M4-A R1 — native local type declarations (candidate)
+# M4-A R2 — native local type declarations (candidate)
 29 December 2026. Author accepted M3-C R3 and M3 FINAL AUDIT R3 in
 investigated scope. M3 is complete in that scope; no PR merge or publication.
 This is the first implementation slice of M4, not full M4 completion or
@@ -33,7 +33,7 @@ calibrate and enforce a separate virtual resource policy (M4-B).
 Native JSON/resource check and record/container restrictions remain.
 
 ## Original GUI
-A local type list is available in the existing project sidebar.
+A local type list is available in the existing Tools dropdown.
 Create/edit/delete through ordinary modal and existing change/commitProjects
 boundary. Same port and terminal control readers as the original node
 form; unchanged properties remain exact, including imported text.
@@ -42,7 +42,7 @@ relative terminal addresses (no raw JSON). Dependency break and cycle
 are refused before native transaction; an occupied type key is never
 implicitly overwritten. Last deletion removes the optional map. Host
 confirmation, cancellation, Undo/Redo, equality/no-op, portable file and
-project isolation reuse the existing M2/M3 mechanisms. No change to
+project isolation reuse the existing M2/M3 mechanisms. Existing CSS and sidebar are byte-identical to the accepted original; the R1 CSS/sidebar delta was detected by the immutable M1-B Chromium comparison and removed rather than weakening that test. No change to
 library, settings, host, RPC, history, calculations, wiring or renderers.
 
 ## Tests and scope of evidence
