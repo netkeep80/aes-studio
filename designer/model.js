@@ -136,12 +136,12 @@ function portEntries(n) {
 function terminalEntries(n){
   return Object.entries(n.terminals).sort(([a],[b])=>keyCompare(a,b));
 }
-function checkTerminals(n,nid=null){
+function checkTerminals(n,nid=null,ps=nodePorts(n),scope=nid===null?[]:['nodes',nid]){
   assert(dict(n.terminals)&&Object.keys(n.terminals).length<=256,'Допустимо до 256 физических клемм.');
   const used=new Set();
   for(const [key,t] of terminalEntries(n)){
     assert(str(key,80)&&!/[\u0000-\u001f\u007f]/.test(key)&&dict(t)&&!own(t,'id')&&Object.keys(t).length===2&&dict(t.ports)&&own(t,'entry'),'Проверьте описание физической клеммы.');
-    for(const [p,v] of Object.entries(t.ports))assertReference(own(nodePorts(n),p)&&v===true,'Не найден порт физической клеммы.',address(...(nid===null?[]:['nodes',nid]),'terminals',key,'ports',p),address(...(nid===null?[]:['nodes',nid]),'ports',p));
+    for(const [p,v] of Object.entries(t.ports))assertReference(own(ps,p)&&v===true,'Не найден порт физической клеммы.',address(...scope,'terminals',key,'ports',p),address(...scope,'ports',p));
     if(t.entry===null)continue;
     const e=t.entry;
     assert(dict(e)&&Object.keys(e).length===2&&Number.isFinite(e.x)&&e.x>=0&&e.x<=1&&['top','bottom'].includes(e.side),'Проверьте точку ввода клеммы.');
@@ -163,9 +163,72 @@ function validatePorts(n) {
       ['AC','DC','CTRL','PE'].includes(p.medium) && ['in','out','both'].includes(p.dir),'Проверьте имя, тип и направление порта.');
   }
 }
+// M4-A: finite local type declarations, not expanded instances. No physical
+// edges are inferred from composition or electrical port incidence.
+const localKey=k=>str(k,80)&&!/[\u0000-\u001f\u007f]/.test(k);
+function localMap(map){
+  assert(dict(map)&&count(map)>0,'Ожидается непустой словарь локальных определений.');
+  for(const k of Object.keys(map))assert(localKey(k),'Некорректный локальный ключ: '+JSON.stringify(k));
+}
+function checkModuleTypes(types){
+  localMap(types);
+  const pending=new Map(),parents=new Map();
+  for(const [key,t] of Object.entries(types)){
+    shape(t,['name','width','ports','terminals'],['parts','fixed','bindings','wires']);
+    assert(str(t.name)&&integer(t.width,0,48)&&dict(t.ports),'Некорректные свойства типа '+JSON.stringify(key));
+    validatePorts(t);checkTerminals(t,null,t.ports,['moduleTypes',key]);
+    for(const group of ['parts','fixed','bindings','wires'])if(own(t,group))localMap(t[group]);
+    const parts=t.parts??{};
+    pending.set(key,count(parts));
+    for(const [part,p] of Object.entries(parts)){
+      shape(p,['type']);
+      assertReference(byId(types,p.type),'Не найден локальный тип.',address('moduleTypes',key,'parts',part,'type'),referenceTarget('/moduleTypes',p.type));
+      if(!parents.has(p.type))parents.set(p.type,[]);
+      parents.get(p.type).push(key);
+    }
+  }
+  // Dependency-first topological check, including unused definitions and
+  // repeated dependencies. Bounded by explicit declarations, not expansion.
+  const ready=[...pending].filter(([,n])=>n===0).map(([k])=>k);
+  let visited=0;
+  while(ready.length){
+    const k=ready.pop();visited++;
+    for(const parent of parents.get(k)??[]){
+      const n=pending.get(parent)-1;pending.set(parent,n);
+      if(n===0)ready.push(parent);
+    }
+  }
+  assert(visited===pending.size,'Цикл композиции локальных типов.');
+  for(const [key,t] of Object.entries(types)){
+    const parts=t.parts??{};
+    function endpoint(ref,source,ownAllowed,childAllowed){
+      let p;try{p=addressParts(ref);}catch{assertReference(false,'Некорректный адрес клеммы.',source,ref);}
+      const target=p.length===2&&p[0]==='terminals'&&ownAllowed?t:
+        p.length===4&&p[0]==='parts'&&p[2]==='terminals'&&childAllowed?byId(types,byId(parts,p[1])?.type):null;
+      assertReference(target&&byId(target.terminals,p.at(-1)),'Не найдена клемма в допустимой области.',source,ref);
+    }
+    for(const group of ['fixed','wires'])for(const [k,r] of Object.entries(t[group]??{})){
+      shape(r,['a','b']);
+      const scope=['moduleTypes',key,group,k];
+      endpoint(r.a,address(...scope,'a'),true,group==='wires');
+      endpoint(r.b,address(...scope,'b'),true,group==='wires');
+      assert(r.a!==r.b,'Концы отношения должны различаться: '+address(...scope));
+    }
+    for(const [k,targets] of Object.entries(t.bindings??{})){
+      const source=address('moduleTypes',key,'bindings',k);
+      assertReference(byId(t.terminals,k),'Не найдена собственная клемма.',source,address('moduleTypes',key,'terminals',k));
+      assert(dict(targets)&&count(targets)>0,'Пустой набор граничной связи: '+source);
+      for(const [ref,v] of Object.entries(targets)){
+        assert(v===true,'Некорректный набор граничной связи: '+source);
+        endpoint(ref,source,false,true);
+      }
+    }
+  }
+}
 function checkModel(m) {
   assert(m?.format==='AES/5','Эта версия студии открывает проекты AES/5.');
-  shape(m,['format','title',...projectCollections],['diagramRoutes']);
+  shape(m,['format','title',...projectCollections],['diagramRoutes','moduleTypes']);
+  if(own(m,'moduleTypes'))checkModuleTypes(m.moduleTypes);
   assert(str(m.title),'Повреждена структура проекта.');
   const ids=new Set(),cells=new Set(),edges=new Set();
   const limits=[120,3000,10000,1000,10000];

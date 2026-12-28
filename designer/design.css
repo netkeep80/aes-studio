@@ -67,3 +67,6 @@ a.launch:hover{background:#f7f5ed;border-color:#a36b2a}
 .routecaption text,.routecaption path{pointer-events:none}
 
 .terminalrow{display:grid;grid-template-columns:1fr 1.5fr 1fr .8fr 28px;gap:3px;margin:5px 0}.terminalrow input,.terminalrow select{min-width:0;font-size:12px;padding-inline:3px}.terminalrow .iconbtn{width:28px}
+/* Local type rows reuse original modal fields, with flexible endpoint inputs. */
+.typerow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.typerow input,.typerow select{flex:1;min-width:100px}

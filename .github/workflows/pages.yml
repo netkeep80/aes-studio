@@ -55,6 +55,7 @@ jobs:
           node designer/m1-native.cjs "$RUNNER_TEMP/studio-demo.html" platform
           node designer/m2-history.cjs platform "$RUNNER_TEMP/studio-demo.html"
           node designer/m3b-portable.cjs "$RUNNER_TEMP/studio-demo.html" platform
+          node designer/m4a-types.cjs "$RUNNER_TEMP/studio-demo.html" platform
           node research/multiproject/m3a-semantics-witness.cjs platform
           node research/multiproject/m3a-r2-witness.cjs platform
           node platform/tests/history-move.test.cjs
@@ -232,6 +233,12 @@ jobs:
       - name: Actual Chromium M3 red and green, A-B-C and exact native history
         run: |
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m3c-closure-browser.py "$RUNNER_TEMP/m3b-control.html" "$RUNNER_TEMP/m3c-empty.html" "$RUNNER_TEMP/m3c-demo.html" "$RUNNER_TEMP/m3c-fixtures"
+      - name: Native M4-A type constructor RED and GREEN
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/m4a-control" 386de89f2029297655bef33221e255a15157999e
+          node "$RUNNER_TEMP/m4a-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m4a-control.html" 2.2.70 demo
+          echo "a6f3448595454d2ad68d5179bedafd61c626fe8f6a3d947fd57f5c475c7d0f48  $RUNNER_TEMP/m4a-control.html" | sha256sum -c -
+          "$RUNNER_TEMP/aes-tests/bin/python" designer/m4a-types-browser.py "$RUNNER_TEMP/m4a-control.html" "$RUNNER_TEMP/m3c-demo.html"
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.publication_approved == 'true'
     needs: build

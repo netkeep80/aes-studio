@@ -147,6 +147,7 @@ function side(){
   let boards=entries(model,'boards').map(([bid,b])=>'<button class="boardnav '+(page==='board'&&bid===boardId?'on':'')+'" data-board="'+esc(bid)+'">'+icon('box')+'<span>'+esc(b.name)+'<small>'+esc(b.tag)+'</small></span></button>').join('');
   return '<div class="sideheading">Проект</div>'+act('projectTitle',model.title,'house','projectcard')+
    '<div class="sideheading">Рабочая область</div>'+[['overview','План объектов','house'],['board','Конструктор щита','rail'],['network','Сеть связей','net'],['calc','Расчёты','bolt'],['inventory','Ведомость','list']].map(([key,title,k])=>act('nav',title,k,'navbtn '+(page===key?'on':''),extraAttr('page',key))).join('')+
+   act('typeList','Типы проекта','chip','navbtn')+
    '<div class="sideblock"><div class="sideheading">Щиты проекта '+act('addBoard','','plus','sideadd','aria-label="Добавить щит" title="Добавить щит"')+'</div>'+boards+'</div><div class="sidefoot">'+act('about','О модели','info')+'</div>';
 }
 function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить в панели HTML_DBMS','undo','disabled')+iconbtn('redo','Повторить в панели HTML_DBMS','redo','disabled')+'</div></div>';}
@@ -277,6 +278,94 @@ function portRow(key='',p={label:'',medium:'AC',dir:'in'}) {
 function terminalRow(key='',t={ports:{},entry:null}){
   return '<div class="terminalrow"><input aria-label="Ключ клеммы" required maxlength="80" value="'+esc(key)+'"><input aria-label="Ключи портов (через пробел)" value="'+esc(Object.keys(t.ports).sort().join(' '))+'"><select aria-label="Сторона ввода">'+[['','Не задана'],['top','Сверху'],['bottom','Снизу']].map(([k,v])=>opt(k,v,t.entry?.side||'')).join('')+'</select><input aria-label="Координата ввода" type="number" min="0" max="1" step="any" value="'+(t.entry?.x??'')+'">'+iconbtn('removeTerminal','Убрать клемму','x')+'</div>';
 }
+// The same control readers serve original devices and local type declarations.
+function readPortRows(original){
+  const result=Object.create(null);
+  for(const row of $('#form').querySelectorAll('.portrow')){
+    const [key,label,md,dir]=row.querySelectorAll('input,select'),k=key.value.trim();
+    assert(!own(result,k),'ID порта должен быть уникальным.');
+    result[k]=readFields(original?byId(original,formInitial.get(key)):null,{label:[[label],()=>label.value.trim()],medium:[[md],()=>md.value],dir:[[dir],()=>dir.value]});
+  }
+  return result;
+}
+function readTerminalRows(original){
+  const result=Object.create(null);
+  for(const row of $('#form').querySelectorAll('.terminalrow')){
+    const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value;
+    assert(!own(result,k),'Ключ клеммы должен быть уникальным.');
+    result[k]=readFields(original?byId(original,formInitial.get(key)):null,{
+      ports:[[ports],()=>Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true]))],
+      entry:[[side,x],()=>{assert(!side.value||x.value!=='','Укажите координату ввода.');return side.value?{x:+x.value,side:side.value}:null;}]
+    });
+  }
+  return result;
+}
+function typeList(){
+  requireRouteResolved();
+  const types=model.moduleTypes??{};
+  modal('Локальные типы проекта','<p>Область правки: '+esc(model.title)+'. Определения принадлежат только этому проекту; размещение экземпляров пока недоступно.</p>'+
+    (count(types)?'<div class="scroll"><table class="data"><thead><tr><th>Ключ</th><th>Название</th><th>Части</th><th></th></tr></thead><tbody>'+
+    Object.keys(types).sort(keyCompare).map(k=>'<tr><td>'+esc(k)+'</td><td>'+esc(types[k].name)+'</td><td>'+count(types[k].parts??{})+'</td><td>'+act('typeEdit','Править','edit','',extraAttr('id',k))+act('typeDelete','Удалить','','danger',extraAttr('id',k))+'</td></tr>').join('')+'</tbody></table></div>':empty('Нет локальных типов.')),
+    act('close','Закрыть')+act('typeNew','Создать тип','plus','primary'));
+}
+const typeGroups={parts:'Непосредственные части',fixed:'Фиксированные отношения',bindings:'Граничные связи',wires:'Внутренние провода'};
+function typeRow(group,key='',value=null){
+  const input=(label,v,max=80)=>'<input aria-label="'+label+'" placeholder="'+label+'" required maxlength="'+max+'" value="'+esc(v)+'">';
+  let fields=input(group==='bindings'?'Своя клемма':'Локальный ключ',key);
+  if(group==='parts'){
+    const types=model.moduleTypes??{};
+    fields+='<select aria-label="Локальный тип" required>'+opt('','Выберите тип',value?.type??'')+Object.keys(types).sort(keyCompare).map(k=>opt(k,k,value?.type)).join('')+'</select>';
+  }else if(group==='bindings')fields+=input('Дочерняя клемма',value??'',350);
+  else fields+=input('Конец a',value?.a??'',350)+input('Конец b',value?.b??'',350);
+  return '<div class="typerow">'+fields+iconbtn('typeRemoveRow','Убрать строку','x')+'</div>';
+}
+function typeForm(key=null){
+  requireRouteResolved();
+  const types=model.moduleTypes??{},t=key===null?null:byId(types,key);
+  assert(key===null||t,'Не найден локальный тип.');
+  const groups=Object.entries(typeGroups).map(([group,label])=>{
+    const rows=Object.entries(t?.[group]??{}).flatMap(([k,v])=>group==='bindings'?Object.keys(v).sort(keyCompare).map(ref=>typeRow(group,k,ref)):[typeRow(group,k,v)]);
+    return '<fieldset class="wide"><legend>'+label+'</legend><div data-typegroup="'+group+'">'+rows.join('')+'</div>'+act('typeAddRow','Добавить','plus','',extraAttr('group',group))+'</fieldset>';
+  }).join('');
+  modal(key===null?'Новый локальный тип':'Локальный тип '+key,
+    '<p>Область правки: локальное определение проекта '+esc(model.title)+'. Отношения задаются явно; совпадение порта не создаёт проводимости.</p><div class="fields">'+
+    (key===null?field('Ключ типа',textInput('typeKey','',80),true):'')+
+    field('Название',textInput('name',t?.name??''),true)+field('Ширина, модулей',numberInput('width',t?.width??1,0,48))+
+    '<fieldset class="wide"><legend>Порты</legend><div class="portlist">'+Object.entries(t?.ports??{}).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
+    '<fieldset class="wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1).</p><div class="terminallist">'+Object.entries(t?.terminals??{}).map(([k,v])=>terminalRow(k,v)).join('')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
+    '<p class="wide">Адрес своей клеммы: /terminals/a. Адрес клеммы части K: /parts/K/terminals/a. Внутри ключа / кодируется ~1, а ~ — ~0.</p>'+groups+'</div>',
+    commitButtons('Сохранить тип'),async()=>{
+      const k=key??val('typeKey');
+      assert(key!==null||!own(types,k),'Ключ типа занят.');
+      const rec=readFields(t,{name:textField('name'),width:intField('width')});
+      rec.ports=readPortRows(t?.ports);rec.terminals=readTerminalRows(t?.terminals);
+      for(const group of Object.keys(typeGroups)){
+        const map=Object.create(null);
+        for(const row of $('#form [data-typegroup="'+group+'"]').querySelectorAll('.typerow')){
+          const [k,a,b]=[...row.querySelectorAll('input,select')].map(e=>e.value);
+          if(group==='bindings'){
+            if(!own(map,k))map[k]=Object.create(null);
+            assert(!own(map[k],a),'Повторная граничная связь.');map[k][a]=true;
+          }else{
+            assert(!own(map,k),'Локальный ключ должен быть уникальным.');
+            map[k]=group==='parts'?{type:a}:{a,b};
+          }
+        }
+        if(count(map))rec[group]=map;else delete rec[group];
+      }
+      await change(m=>{
+        if(!own(m,'moduleTypes'))m.moduleTypes=Object.create(null);
+        Object.defineProperty(m.moduleTypes,k,{value:rec,enumerable:true,writable:true,configurable:true});
+      });
+      closeDialog();
+    });
+}
+function deleteType(key){
+  confirmAction('Удалить локальный тип?',key,'Удалить',()=>change(m=>{
+    delete m.moduleTypes[key];
+    if(!count(m.moduleTypes))delete m.moduleTypes;
+  }));
+}
 function nodeForm(edit=false,at=null){
   const nid=edit?selected:id(),n=edit?node():null, initialKind=n?.kind||(page==='board'?'breaker':'load');
   const initialBoard=n?(n.place?.board||''):(page==='board'?boardId:'');
@@ -295,25 +384,9 @@ function nodeForm(edit=false,at=null){
         location:textField('location'),area:valueField('area'),
         power:[['powerRole','powerMode','volts','watts','pf'],()=>readPower(n?.power)]
       });
-      if(rec.kind==='custom'){
-        rec.ports=Object.create(null);
-        for(const row of document.querySelectorAll('.portrow')){
-          const [key,label,md,dir]=row.querySelectorAll('input,select'),k=key.value.trim();
-          assert(!own(rec.ports,k),'ID порта должен быть уникальным.');
-          const original=n?.kind==='custom'?byId(n.ports,formInitial.get(key)):null;
-          rec.ports[k]=readFields(original,{label:[[label],()=>label.value.trim()],medium:[[md],()=>md.value],dir:[[dir],()=>dir.value]});
-        }
-      }else delete rec.ports;
-      rec.terminals=Object.create(null);
-      for(const row of document.querySelectorAll('.terminalrow')){
-        const [key,ports,side,x]=row.querySelectorAll('input,select'),k=key.value;
-        assert(!own(rec.terminals,k),'Ключ клеммы должен быть уникальным.');
-        const original=n?byId(n.terminals,formInitial.get(key)):null;
-        rec.terminals[k]=readFields(original,{
-          ports:[[ports],()=>Object.fromEntries(ports.value.trim().split(/\s+/).filter(Boolean).map(p=>[p,true]))],
-          entry:[[side,x],()=>{assert(!side.value||x.value!=='','Укажите координату ввода.');return side.value?{x:+x.value,side:side.value}:null;}]
-        });
-      }
+      if(rec.kind==='custom')rec.ports=readPortRows(n?.kind==='custom'?n.ports:null);
+      else delete rec.ports;
+      rec.terminals=readTerminalRows(n?.terminals);
       await change(m=>setEntity(m,'nodes',nid,rec));
       selected=nid;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
     });
@@ -391,6 +464,9 @@ const actions={
   fit:()=>{const canvas=$('.netcanvas'),drawing=canvas?.querySelector('svg');if(drawing){zoom=Math.min(1.6,Math.max(.05,(canvas.clientWidth-2)/drawing.viewBox.baseVal.width));render();$('.netcanvas').scrollTo(0,0);}},
   zoomIn:()=>{zoom=Math.min(1.6,Math.round((zoom+.15)*100)/100);render();},zoomOut:()=>{zoom=Math.max(.05,Math.round((zoom-.15)*100)/100);render();},
   trace:()=>{trace=!trace;render();if(trace)message('Подсвечены достижимые узлы по направлениям связей. Положение контактов не учитывается.');},
+  typeList,typeNew:()=>typeForm(),typeEdit:el=>typeForm(el.dataset.id),typeDelete:el=>deleteType(el.dataset.id),
+  typeAddRow:el=>$('#form [data-typegroup="'+el.dataset.group+'"]').insertAdjacentHTML('beforeend',typeRow(el.dataset.group)),
+  typeRemoveRow:el=>el.closest('.typerow').remove(),
   addPort:()=>$('.portlist').insertAdjacentHTML('beforeend',portRow()),
   removePort:el=>el.closest('.portrow').remove(),
   addTerminal:()=>$('.terminallist').insertAdjacentHTML('beforeend',terminalRow()),
