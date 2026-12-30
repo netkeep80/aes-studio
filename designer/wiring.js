@@ -7,7 +7,7 @@ function clipped(s,n){return s.length>n?s.slice(0,n-1)+'…':s;}
 function svgPoint(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 function linePath(points){return points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');}
 function nodeBox(nid,n,x,y,w,h){
-  const ps=portEntries(n),pins=new Map();
+  const ps=portEntries(n,model),pins=new Map();
   for(const side of [-1,1]){
     const row=ps.filter(([,p])=>(p.dir==='in'?-1:1)===side);
     row.forEach(([k,p],i)=>pins.set(k,{x:x+w*(i+1)/(row.length+1),y:side<0?y:y+h,side,node:nid,port:k,p}));
@@ -15,19 +15,19 @@ function nodeBox(nid,n,x,y,w,h){
   return {id:nid,n,x,y,w,h,pins};
 }
 function terminalPoint(box,key){
-  const t=byId(box.n.terminals,key);if(!t?.entry)return null;
+  const t=byId(nodeSpec(box.n,model).terminals,key);if(!t?.entry)return null;
   const side=t.entry.side==='top'?-1:1;
   return {x:box.x+box.w*t.entry.x,y:box.y+(side===1?box.h:0),side,node:box.id};
 }
 function wireReady(l,w){
-  return !!(w&&terminalFor(node(l.from.node),l.from.port,w.a)?.entry&&terminalFor(node(l.to.node),l.to.port,w.b)?.entry);
+  return !!(w&&terminalFor(nodeSpec(node(l.from.node),model),l.from.port,w.a)?.entry&&terminalFor(nodeSpec(node(l.to.node),model),l.to.port,w.b)?.entry);
 }
 function terminalAddress(nid,key){return address('nodes',nid,'terminals',key);}
 function drawBox(box,isBoard){
-  const {id:nid,n,x,y,w,h}=box,k=kinds[n.kind],limit=Math.max(3,Math.floor((w-9)/6));
+  const {id:nid,n,x,y,w,h}=box,k=kinds[n.kind??"custom"],limit=Math.max(3,Math.floor((w-9)/6));
   let out='<g class="wirednode" data-node="'+esc(nid)+'" tabindex="0" role="button" aria-label="'+esc(n.tag+' · '+n.name)+'"><title>'+esc(n.tag+' · '+n.name)+'</title>';
   if(isBoard){
-    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===nid?' selected':'')+'" data-kind="'+esc(n.kind)+'">'+deviceFace(n,true)+'</div></foreignObject>';
+    out+='<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" class="device drawnDevice tone-'+k[3]+(selected===nid?' selected':'')+'" data-kind="'+esc(n.kind??"module")+'">'+deviceFace(n,true)+'</div></foreignObject>';
   }else{
     out+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="'+(selected===nid?'#fff4df':'#fcfdf9')+'" stroke="'+(selected===nid?'#b36b18':'#91a39a')+'"/>'+
       '<path d="M'+(x+3)+' '+(y+9)+'h'+(w-6)+'" stroke="var(--'+k[3]+')" stroke-width="3"/>'+svgText(x+5,y+25,clipped(n.tag,limit),'drawtag')+svgText(x+5,y+40,clipped(n.name,limit),'drawlabel');
@@ -38,7 +38,7 @@ function drawBox(box,isBoard){
 function drawPins(box,isBoard=false){
   const {id:nid,n,pins}=box;let out='';
   if(isBoard){
-    for(const [key,t] of terminalEntries(n)){
+    for(const [key,t] of terminalEntries(nodeSpec(n,model))){
       const pin=terminalPoint(box,key);if(!pin)continue;
       const title=n.tag+' · клемма '+key,cy=pin.y-pin.side*7;
       out+='<g data-pin="'+esc(terminalAddress(nid,key))+'" class="wirepin physicalpin" tabindex="0" role="button" aria-label="'+esc(title)+'"><title>'+esc(title)+'</title>'+
@@ -64,7 +64,7 @@ function drawGeometry(ns,ls,b){
   const boxes=new Map(),rows=[],pad=55,pitch=49,first=61,rowGap=150,edgeItems=[];
     let width,height;
   if(b){
-    for(const [nid,n] of ns)boxes.set(nid,nodeBox(nid,n,pad+(n.place.slot-1)*pitch+2,first+(n.place.row-1)*rowGap,n.width*pitch-4,65));
+    for(const [nid,n] of ns)boxes.set(nid,nodeBox(nid,n,pad+(n.place.slot-1)*pitch+2,first+(n.place.row-1)*rowGap,nodeSpec(n,model).width*pitch-4,65));
     width=pad*2+b.slots*pitch;height=first+b.rows*rowGap+30;
   }else{
     const groups=new Map();for(const [nid,n] of ns){const g=placeGroup(model,nid);if(!groups.has(g.id))groups.set(g.id,{g,ns:[]});groups.get(g.id).ns.push([nid,n]);}
@@ -72,7 +72,7 @@ function drawGeometry(ns,ls,b){
     for(const {g,ns:items} of groups.values()){
       const x=30+i++*215;
       rows.push(svgText(x,19,clipped(g.title,28),'grouplabel'));let y=55;
-      for(const [nid,n] of items){const w=Math.max(150,Math.min(189,Math.max(1,Object.keys(nodePorts(n)).length)*10));boxes.set(nid,nodeBox(nid,n,x,y,w,50));y+=104;}
+      for(const [nid,n] of items){const w=Math.max(150,Math.min(189,Math.max(1,Object.keys(nodePorts(n,model)).length)*10));boxes.set(nid,nodeBox(nid,n,x,y,w,50));y+=104;}
       maxY=Math.max(maxY,y);
     }
     width=i*215+30;height=maxY;
@@ -190,10 +190,10 @@ function completePins(first,last){
   if(first===last)return;
   const a=parsePin(first),b=parsePin(last);
   if(a.node===b.node){message('Нужны клеммы двух разных устройств.');return;}
-  const choices=e=>own(e,'terminal')?Object.keys(node(e.node).terminals[e.terminal].ports).sort():[e.port];
+  const choices=e=>own(e,'terminal')?Object.keys(nodeSpec(node(e.node),model).terminals[e.terminal].ports).sort():[e.port];
   const pairs=[];
   for(const [x,y] of [[a,b],[b,a]])for(const p of choices(x))for(const q of choices(y)){
-    const f=nodePorts(node(x.node))[p],t=nodePorts(node(y.node))[q];
+    const f=nodePorts(node(x.node),model)[p],t=nodePorts(node(y.node),model)[q];
     if(f.dir!=='in'&&t.dir!=='out'&&f.medium===t.medium)pairs.push({from:{node:x.node,port:p},to:{node:y.node,port:q},a:x.terminal??null,b:y.terminal??null});
   }
   if(!pairs.length){message('Нужны совместимые порты двух разных устройств.');return;}

@@ -80,8 +80,8 @@ function checkPhysical(m){
       if(hasStock)stock(w,at);
       assert(str(w.name,100)&&typeof w.color==='string'&&own(coreColors,w.color)&&typeof w.role==='string'&&own(signalRoles,w.role)&&own(w,'a')&&own(w,'b')&&(w.a===null||str(w.a,80))&&(w.b===null||str(w.b,80)),'Проверьте обозначения провода.');
       assert(validWireColor(w.role,w.color),'Проверьте цвет PE и N.');
-      const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f)[l.from.port].medium;
-      const ta=terminalFor(f,l.from.port,w.a,at+'/a',l.from.node),tb=terminalFor(t,l.to.port,w.b,at+'/b',l.to.node);
+      const f=byId(m.nodes,l.from.node),t=byId(m.nodes,l.to.node),md=nodePorts(f,m)[l.from.port].medium;
+      const ta=terminalFor(nodeSpec(f,m),l.from.port,w.a,at+'/a',l.from.node),tb=terminalFor(nodeSpec(t,m),l.to.port,w.b,at+'/b',l.to.node);
       assert(rolesFor(md,f.kind==='neutralBus'||t.kind==='neutralBus').includes(w.role),'Функция жилы не соответствует портам.');
       if(w.cable){const c=byId(m.cables,w.cable);assertReference(c,'Не найден кабель провода.',at+'/cable',referenceTarget('/cables',w.cable));assert(integer(w.core,1,c.cores),'Номер жилы вне кабеля.');const key=w.cable+':'+w.core;assert(!usage.has(key),'Эта жила кабеля уже занята.');usage.add(key);}
       else assert(w.core===null,'У отдельного провода нет номера жилы кабеля.');

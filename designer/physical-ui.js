@@ -65,12 +65,12 @@ function cableForm(cid=null){
 function wireForm(lid,wid=null,seed=null){
   const link=lid==null?null:byId(model.links,lid),wire=wid==null?null:byId(link.wires,wid);
   const source=seed?.from||link.from,target=seed?.to||link.to;
-  const md=nodePorts(node(source.node))[source.port].medium;
+  const md=nodePorts(node(source.node),model)[source.port].medium;
   const w=wire||newWire(md,physicalRows(model).length+1);
   const roles=rolesFor(md,[node(source.node).kind,node(target.node).kind].includes('neutralBus'));
   if(!wire&&!roles.includes(w.role)){w.role=roles[0];w.color=defaultColor[w.role];}
-  const endpoint=e=>esc(node(e.node).tag+' · '+nodePorts(node(e.node))[e.port].label);
-  const terminalOptions=(end,value)=>opt('','Не назначена',value??'')+terminalEntries(node(end.node)).filter(([,t])=>own(t.ports,end.port)).map(([key,t])=>opt(key,key+(t.entry?'':' · геометрия неизвестна'),value??'')).join('');
+  const endpoint=e=>esc(node(e.node).tag+' · '+nodePorts(node(e.node),model)[e.port].label);
+  const terminalOptions=(end,value)=>opt('','Не назначена',value??'')+terminalEntries(nodeSpec(node(end.node),model)).filter(([,t])=>own(t.ports,end.port)).map(([key,t])=>opt(key,key+(t.entry?'':' · геометрия неизвестна'),value??'')).join('');
   modal(wire?'Свойства провода':'Проложить провод','<p>'+endpoint(source)+' → '+endpoint(target)+'</p><div class="fields">'+
    field('Обозначение провода',textInput('wireName',w.name,100))+field('Назначение жилы',select('role',roles.map(k=>opt(k,signalRoles[k],w.role)).join('')))+
    field('Цвет провода',select('color',Object.entries(coreColors).map(([k,[t]])=>opt(k,t,w.color)).join('')))+

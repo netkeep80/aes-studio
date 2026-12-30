@@ -61,7 +61,7 @@ function planScene(data,preview){
 function freeScene(nodes,links,preview){
   const cols=Math.max(2,Math.min(6,Math.ceil(Math.sqrt(count(model.nodes)))));
   const all=entries(model,'nodes').map(([nid,n],i)=>{
-    const w=Math.max(148,Math.min(220,Object.keys(nodePorts(n)).length*16));
+    const w=Math.max(148,Math.min(220,Object.keys(nodePorts(n,model)).length*16));
     return {id:nid,n,w,h:54,x:n.freeXY?.x??44+i%cols*218,y:n.freeXY?.y??52+Math.floor(i/cols)*122,saved:!!n.freeXY};
   });
   if(preview)Object.assign(all.find(b=>b.id===preview.id),preview,{saved:true});

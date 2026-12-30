@@ -20,8 +20,8 @@ function board(id=boardId){return byId(model.boards,id);}
 function node(id=selected){return byId(model.nodes,id);}
 function occupants(bid){return entries(model,'nodes').filter(([,n])=>n.place?.board===bid).sort(([,a],[,z])=>a.place.row-z.place.row || a.place.slot-z.place.slot);}
 function incident(nid){return entries(model,'links').filter(([,l])=>l.from.node===nid || l.to.node===nid);}
-function portName(end){return nodePorts(node(end.node))[end.port].label;}
-function medium(l){return nodePorts(node(l.from.node))[l.from.port].medium;}
+function portName(end){return nodePorts(node(end.node),model)[end.port].label;}
+function medium(l){return nodePorts(node(l.from.node),model)[l.from.port].medium;}
 function message(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',4600);}
 function normalizeUI(){
   if(!board())boardId=entries(model,'boards')[0]?.[0]||'';
@@ -152,21 +152,21 @@ function side(){
 function crumb(t){return '<div class="crumb">'+icon('house')+'<button class="workspacecrumb" data-act="studio">'+workspaceName()+'</button>'+icon('arrow')+esc(t)+'<div class="right">'+iconbtn('undo','Отменить в панели HTML_DBMS','undo','disabled')+iconbtn('redo','Повторить в панели HTML_DBMS','redo','disabled')+'</div></div>';}
 function heading(k,title,meta,actions){return '<div class="heading"><div><div class="kicker">'+esc(k)+'</div><h1>'+esc(title)+'</h1><div class="meta">'+meta+'</div></div><div class="actions">'+actions+'</div></div>';}
 function deviceFace(n,svgTerminals=false){
-  const row=side=>'<div class="termrow">'+(svgTerminals?'':terminalEntries(n).filter(([,t])=>t.entry?.side===side).map(([key,t])=>'<i class="terminal" style="left:'+(100*t.entry.x)+'%" title="'+esc(key)+'"></i>').join(''))+'</div>';
-  return row('top')+'<span class="face"><b>'+esc(n.tag)+'</b><small>'+esc(n.rating||kinds[n.kind][1])+'</small></span><i class="toggle"></i>'+row('bottom');
+  const row=side=>'<div class="termrow">'+(svgTerminals?'':terminalEntries(nodeSpec(n,model)).filter(([,t])=>t.entry?.side===side).map(([key,t])=>'<i class="terminal" style="left:'+(100*t.entry.x)+'%" title="'+esc(key)+'"></i>').join(''))+'</div>';
+  return row('top')+'<span class="face"><b>'+esc(n.tag)+'</b><small>'+esc(n.rating||kinds[n.kind??"custom"][1])+'</small></span><i class="toggle"></i>'+row('bottom');
 }
 function cabinet(b,ns){
   let rows='';
   for(let r=1;r<=b.rows;r++){
-    const devices=ns.filter(([,n])=>n.place.row===r),used=devices.reduce((s,[,n])=>s+n.width,0);
+    const devices=ns.filter(([,n])=>n.place.row===r),used=devices.reduce((s,[,n])=>s+nodeSpec(n,model).width,0);
     let nums='',cells='';
     for(let s=1;s<=b.slots;s++){
       nums+='<span>'+String(s).padStart(2,'0')+'</span>';
-      if(!devices.some(([,n])=>s>=n.place.slot&&s<n.place.slot+n.width)) cells+='<button class="emptycell" data-slot="'+s+'" data-row="'+r+'" style="grid-column:'+s+'" title="Добавить в позицию '+s+'" aria-label="Рейка '+r+', добавить в позицию '+s+'"></button>';
+      if(!devices.some(([,n])=>s>=n.place.slot&&s<n.place.slot+nodeSpec(n,model).width)) cells+='<button class="emptycell" data-slot="'+s+'" data-row="'+r+'" style="grid-column:'+s+'" title="Добавить в позицию '+s+'" aria-label="Рейка '+r+', добавить в позицию '+s+'"></button>';
     }
     for(const [nid,n] of devices){
-      const k=kinds[n.kind];
-      cells+='<button class="device tone-'+k[3]+(selected===nid?' selected':'')+'" data-node="'+esc(nid)+'" data-kind="'+n.kind+'" style="grid-column:'+n.place.slot+' / span '+n.width+'" title="'+esc(n.tag+' · '+n.name)+'" aria-label="'+esc(n.tag+' · '+n.name)+'" aria-pressed="'+(nid===selected)+'">'+deviceFace(n)+'</button>';
+      const k=kinds[n.kind??"custom"];
+      cells+='<button class="device tone-'+k[3]+(selected===nid?' selected':'')+'" data-node="'+esc(nid)+'" data-kind="'+(n.kind??"module")+'" style="grid-column:'+n.place.slot+' / span '+nodeSpec(n,model).width+'" title="'+esc(n.tag+' · '+n.name)+'" aria-label="'+esc(n.tag+' · '+n.name)+'" aria-pressed="'+(nid===selected)+'">'+deviceFace(n)+'</button>';
     }
     rows+='<div class="railblock"><div class="railcap"><b>DIN '+String(r).padStart(2,'0')+'</b><span>'+used+' / '+b.slots+' M</span></div><div class="railscroll"><div class="slotnums">'+nums+'</div><div class="rail"><div class="dinbar"></div>'+cells+'</div></div></div>';
   }
@@ -177,14 +177,14 @@ function inspector(nid){
   const n=node(nid);
   const top='<div class="panelhead"><h2>'+icon('sliders')+'Инспектор</h2></div>';
   if(!n)return '<aside class="panel inspector">'+top+empty('Выберите устройство.')+'</aside>';
-  const k=kinds[n.kind],p=n.place,links=incident(nid);
-  const props=[...(n.power?[['Расчётный ток',numberText(loadCurrent(n.power))+' А']]:[]),['Маркировка',n.rating||'—'],['Размещение',p?board(p.board).tag:(n.location||'Вне щита')],...(p?[['Рейка / место',p.row+' / '+p.slot],['Ширина',n.width+' М']]:[]),['Связей',links.length]];
-  return '<aside class="panel inspector">'+top+'<div class="identity"><span class="idicon">'+icon('chip')+'</span><div><b>'+esc(n.tag)+'</b><small>'+esc(k[0])+'</small></div></div>'+(n.name!==k[0]?'<p class="insname">'+esc(n.name)+'</p>':'')+'<dl class="props">'+props.map(([a,b])=>'<dt>'+a+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl><div class="insbuttons">'+act('editNode','Свойства','edit')+act('addLink','Соединить','link')+'</div><div class="related"><div class="eyebrow">Смежные устройства</div>'+links.slice(0,3).map(([,l])=>{const otherKey=l.from.node===nid?l.to.node:l.from.node,other=node(otherKey);return act('inspectRelated',other.tag+' · '+other.name,'link','linkchip',extraAttr('target',otherKey));}).join('')+(links.length>3?act('showNet','Все связи ('+links.length+')','net','linkchip'):'')+(!links.length?'<p>Связей пока нет.</p>':'')+'</div></aside>';
+  const k=kinds[n.kind??"custom"],p=n.place,links=incident(nid);
+  const props=[...(n.power?[['Расчётный ток',numberText(loadCurrent(n.power))+' А']]:[]),['Маркировка',n.rating||'—'],['Размещение',p?board(p.board).tag:(n.location||'Вне щита')],...(p?[['Рейка / место',p.row+' / '+p.slot],['Ширина',nodeSpec(n,model).width+' М']]:[]),['Связей',links.length]];
+  return '<aside class="panel inspector">'+top+'<div class="identity"><span class="idicon">'+icon('chip')+'</span><div><b>'+esc(n.tag)+'</b><small>'+esc(n.type??k[0])+'</small></div></div>'+(n.name!==(n.type??k[0])?'<p class="insname">'+esc(n.name)+'</p>':'')+'<dl class="props">'+props.map(([a,b])=>'<dt>'+a+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl><div class="insbuttons">'+act('editNode','Свойства','edit')+act('addLink','Соединить','link')+'</div><div class="related"><div class="eyebrow">Смежные устройства</div>'+links.slice(0,3).map(([,l])=>{const otherKey=l.from.node===nid?l.to.node:l.from.node,other=node(otherKey);return act('inspectRelated',other.tag+' · '+other.name,'link','linkchip',extraAttr('target',otherKey));}).join('')+(links.length>3?act('showNet','Все связи ('+links.length+')','net','linkchip'):'')+(!links.length?'<p>Связей пока нет.</p>':'')+'</div></aside>';
 }
-function table(ns,all=false){return '<div class="scroll"><table class="data"><thead><tr><th>Код</th><th>Устройство</th><th>Тип</th><th>'+(all?'Размещение':'DIN / место')+'</th><th>Ширина</th></tr></thead><tbody>'+ns.map(([nid,n])=>{const k=kinds[n.kind],p=n.place;return '<tr data-node="'+esc(nid)+'" class="'+(nid===selected?'selected':'')+'"><td><button class="tablebtn tag swatch tone-'+k[3]+'" data-node="'+esc(nid)+'">'+esc(n.tag)+'</button></td><td>'+esc(n.name)+'</td><td>'+esc(k[0])+'</td><td class="unit">'+(p?(all?esc(board(p.board).tag)+' · ':'')+p.row+' / '+p.slot:esc(n.location||'Вне щита'))+'</td><td class="unit">'+(n.width?n.width+' М':'—')+'</td></tr>';}).join('')+'</tbody></table></div>';}
+function table(ns,all=false){return '<div class="scroll"><table class="data"><thead><tr><th>Код</th><th>Устройство</th><th>Тип</th><th>'+(all?'Размещение':'DIN / место')+'</th><th>Ширина</th></tr></thead><tbody>'+ns.map(([nid,n])=>{const k=kinds[n.kind??"custom"],p=n.place;return '<tr data-node="'+esc(nid)+'" class="'+(nid===selected?'selected':'')+'"><td><button class="tablebtn tag swatch tone-'+k[3]+'" data-node="'+esc(nid)+'">'+esc(n.tag)+'</button></td><td>'+esc(n.name)+'</td><td>'+esc(n.type??k[0])+'</td><td class="unit">'+(p?(all?esc(board(p.board).tag)+' · ':'')+p.row+' / '+p.slot:esc(n.location||'Вне щита'))+'</td><td class="unit">'+(nodeSpec(n,model).width?nodeSpec(n,model).width+' М':'—')+'</td></tr>';}).join('')+'</tbody></table></div>';}
 function boardPage(){
   const b=board();if(!b)return crumb('Конструктор щита')+heading('Компоновка','Щиты проекта','Добавьте первый щит и задайте размеры реек.',act('addBoard','Добавить щит','plus','primary'));
-  const ns=occupants(boardId),total=b.rows*b.slots,used=ns.reduce((v,[,n])=>v+n.width,0);
+  const ns=occupants(boardId),total=b.rows*b.slots,used=ns.reduce((v,[,n])=>v+nodeSpec(n,model).width,0);
   return crumb('Конструктор щита')+heading(b.tag,b.name,icon('pin')+esc(b.location||'Место не указано')+' <b>·</b> '+b.rows+' × '+b.slots+' мод. <b>·</b> Свободно '+(total-used)+' М',act('editBoard','Щит','settings')+act('addNode','Устройство','plus','primary'))+
     tabs([['wiring','Проводка'],['placement','Перестановка аппаратов']],boardMode,'boardMode')+'<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('rail')+(boardMode==='wiring'?'Проводка щита':'Компоновка щита')+'</h2><div class="capacity"><i style="--fill:'+used/total*100+'%"></i>'+used+' / '+total+' М</div></div>'+(boardMode==='wiring'?wireDrawing(ns,entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===boardId||node(l.to.node).place?.board===boardId),boardId)+routeControls()+panelWireList(boardId):cabinet(b,ns)+legend())+'</section>'+(boardMode==='wiring'&&selectedWire?wireInspector(rawWire(selectedWire)):inspector(selected))+'</div><section class="panel tablepanel"><div class="panelhead"><h2>Устройства щита <span class="count">'+ns.length+'</span></h2></div>'+(ns.length?table(ns):empty('Добавьте устройство в свободную позицию.'))+'</section>';
 }
@@ -299,12 +299,96 @@ function readTerminalRows(original){
   }
   return result;
 }
+// One occurrence is edited at a time. Navigation reads only the immediately
+// declared children. An open value form never changes the shared definition.
+function occurrenceMenu(ref){
+  const t=resolveOccurrence(model,ref),parts=Object.keys(t.parts??{}).sort(keyCompare);
+  const fields=Object.entries(t.parameters??{}).map(([k,d])=>{
+    const v=occurrenceValue(model,ref,k),explicit=own(byId(model.overrides??{},ref)??{},k);
+    return act('overrideValue',k+' · '+(v===null?'неизвестно':v+' '+d.unit)+(explicit?' · задано здесь':''),'edit','',extraAttr('id',k)+ ' '+extraAttr('ref',ref));
+  });
+  const path=addressParts(ref);
+  modal('Состав и параметры','<p>'+esc(ref)+' · '+esc(t.name)+'</p>'+
+    (fields.join('')||'<p>Параметры не объявлены.</p>')+
+    parts.map(k=>act('occurrence',k+' · '+t.parts[k].type,'arrow','',extraAttr('id',ref+address('parts',k)))).join(''),
+    (path.length>2?act('occurrence','К родителю','','',extraAttr('id',address(...path.slice(0,-2)))):'')+act('close','Закрыть'));
+}
+function scalarInput(text){
+  const value=parsePortableJSON(text);
+  assert(value===null||scalarNumber(value),'Требуется число или null.');
+  return value;
+}
+function overrideForm(ref,k){
+  const d=resolveOccurrence(model,ref+address('parameters',k),'parameters');
+  const current=byId(model.overrides??{},ref)??{};
+  modal('Значение экземпляра','<p>'+esc(ref)+' · '+esc(k)+' ('+esc(d.unit)+'), '+d.min+' … '+d.max+'</p>'+
+    field('Значение'+(d.nullable?' или null':'')+' · пусто для наследования',textInput('override',own(current,k)?String(current[k]):'',80,false))+
+    '<p>Сейчас действует '+esc(String(occurrenceValue(model,ref,k)))+'</p>',commitButtons('Применить'),async()=>{
+      const raw=val('override');
+      await change(m=>{
+        if(raw!==''){
+          m.overrides??={};
+          m.overrides[ref]={...byId(m.overrides,ref),[k]:scalarInput(raw)};
+        }else if(own(current,k)){
+          delete m.overrides[ref][k];
+          if(!count(m.overrides[ref]))delete m.overrides[ref];
+          if(!count(m.overrides))delete m.overrides;
+        }
+      });
+      closeDialog();
+    });
+}
+function typeImpact(key){
+  if(key===null)return '';
+  const affected=[];
+  function visit(type,ref){
+    if(type===key)affected.push(ref);
+    else for(const [k,p] of Object.entries(model.moduleTypes[type].parts??{}))visit(p.type,ref+address('parts',k));
+  }
+  for(const [nid,n] of Object.entries(model.nodes))if(own(n,'type'))visit(n.type,address('nodes',nid));
+  return '<details class="wide"><summary>Затронутые вхождения · '+affected.length+'</summary>'+
+    affected.sort(keyCompare).map(ref=>'<p>'+esc(ref)+'</p>').join('')+'</details>';
+}
+function scalarRow(group,k='',v=null){
+  const cell=(label,x,max=80)=>field(label,'<input required maxlength="'+max+'" value="'+esc(x)+'">');
+  const body=group==='assignments'?
+    cell('Часть',k)+cell('Параметр части',v?.name)+cell('Число, null или /parameters/ключ',dict(v?.value)?v.value.from:v?String(v.value):'',180):
+    cell('Ключ',k)+cell('Величина',v?.quantity)+cell('Единица',v?.unit,40)+cell('Минимум',v?.min)+cell('Максимум',v?.max)+
+    cell('По умолчанию',v?String(v.default):'')+field('Разрешить null','<input type="checkbox" '+(v?.nullable?'checked':'')+'>')+cell('Источник',v?.source,160);
+  return '<div class="scalarrow fields">'+body+iconbtn('removeScalar','Убрать строку','x')+'</div>';
+}
+function scalarFields(t){
+  const section=(group,label,rows)=>'<fieldset class="wide"><legend>'+label+'</legend><div data-scalars="'+group+'">'+rows.join('')+'</div>'+
+    act('addScalar','Добавить','plus','',extraAttr('group',group))+'</fieldset>';
+  return section('parameters','Скалярные параметры',Object.entries(t?.parameters??{}).map(([k,v])=>scalarRow('parameters',k,v)))+
+    section('assignments','Назначения частям',Object.entries(t?.parts??{}).flatMap(([k,p])=>
+      Object.entries(p.parameters??{}).map(([name,value])=>scalarRow('assignments',k,{name,value}))));
+}
+function readScalars(t,rec){
+  const params=Object.create(null);
+  for(const row of $('#form [data-scalars=parameters]').children){
+    const [key,q,u,lo,hi,def,nullable,source]=row.querySelectorAll('input'),k=key.value;
+    assert(!own(params,k),'Ключ параметра уже используется.');
+    const old=byId(t?.parameters??{},formInitial.get(key));
+    params[k]=readFields(old,{quantity:[[q],()=>q.value],unit:[[u],()=>u.value],source:[[source],()=>source.value],
+      min:[[lo],()=>scalarInput(lo.value)],max:[[hi],()=>scalarInput(hi.value)],default:[[def],()=>scalarInput(def.value)],nullable:[[nullable],()=>nullable.checked]});
+  }
+  if(count(params))rec.parameters=params;else delete rec.parameters;
+  for(const row of $('#form [data-scalars=assignments]').children){
+    const [part,k,raw]=[...row.querySelectorAll('input')].map(e=>e.value);
+    const p=byId(rec.parts??{},part);assert(p,'Не найдена часть '+part);
+    p.parameters??=Object.create(null);
+    assert(!own(p.parameters,k),'Повторное назначение параметра.');
+    p.parameters[k]=raw.startsWith('/')?{from:raw}:scalarInput(raw);
+  }
+}
 function typeList(){
   requireRouteResolved();
   const types=model.moduleTypes??{};
-  modal('Локальные типы проекта','<p>Область правки: '+esc(model.title)+'. Определения принадлежат только этому проекту; размещение экземпляров пока недоступно.</p>'+
+  modal('Локальные типы проекта','<p>Область правки: '+esc(model.title)+'. Изменения типа действуют на все его вхождения в этом проекте.</p>'+
+    entries(model,'nodes').filter(([,n])=>own(n,'type')).map(([nid,n])=>act('occurrence',n.tag+' · '+n.type+' · состав и параметры','sliders','',extraAttr('id',address('nodes',nid)))).join('')+
     (count(types)?'<div class="scroll"><table class="data"><thead><tr><th>Ключ</th><th>Название</th><th>Части</th><th></th></tr></thead><tbody>'+
-    Object.keys(types).sort(keyCompare).map(k=>'<tr><td>'+esc(k)+'</td><td>'+esc(types[k].name)+'</td><td>'+count(types[k].parts??{})+'</td><td>'+act('typeEdit','Править','edit','',extraAttr('id',k))+act('typeDelete','Удалить','','danger',extraAttr('id',k))+'</td></tr>').join('')+'</tbody></table></div>':empty('Нет локальных типов.')),
+    Object.keys(types).sort(keyCompare).map(k=>'<tr><td>'+esc(k)+'</td><td>'+esc(types[k].name)+'</td><td>'+count(types[k].parts??{})+'</td><td>'+act('instantiate','Добавить в проект','plus','',extraAttr('id',k))+act('typeEdit','Править','edit','',extraAttr('id',k))+act('typeDelete','Удалить','','danger',extraAttr('id',k))+'</td></tr>').join('')+'</tbody></table></div>':empty('Нет локальных типов.')),
     act('close','Закрыть')+act('typeNew','Создать тип','plus','primary'));
 }
 const typeGroups={parts:'Непосредственные части',fixed:'Фиксированные отношения',bindings:'Граничные связи',wires:'Внутренние провода'};
@@ -328,11 +412,11 @@ function typeForm(key=null){
   }).join('');
   modal(key===null?'Новый локальный тип':'Локальный тип '+key,
     '<p>Область правки: локальное определение проекта '+esc(model.title)+'. Отношения задаются явно; совпадение порта не создаёт проводимости.</p><div class="fields">'+
-    (key===null?field('Ключ типа',textInput('typeKey','',80),true):'')+
+    typeImpact(key)+(key===null?field('Ключ типа',textInput('typeKey','',80),true):'')+
     field('Название',textInput('name',t?.name??''),true)+field('Ширина, модулей',numberInput('width',t?.width??1,0,48))+
     '<fieldset class="wide"><legend>Порты</legend><div class="portlist">'+Object.entries(t?.ports??{}).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
     '<fieldset class="wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1).</p><div class="terminallist">'+Object.entries(t?.terminals??{}).map(([k,v])=>terminalRow(k,v)).join('')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
-    '<p class="wide">Адрес своей клеммы: /terminals/a. Адрес клеммы части K: /parts/K/terminals/a. Внутри ключа / кодируется ~1, а ~ — ~0.</p>'+groups+'</div>',
+    '<p class="wide">Адрес своей клеммы: /terminals/a. Адрес клеммы части K: /parts/K/terminals/a. Внутри ключа / кодируется ~1, а ~ — ~0.</p>'+groups+scalarFields(t)+'</div>',
     commitButtons('Сохранить тип'),async()=>{
       const k=key??val('typeKey');
       assert(key!==null||!own(types,k),'Ключ типа занят.');
@@ -352,6 +436,7 @@ function typeForm(key=null){
         }
         if(count(map))rec[group]=map;else delete rec[group];
       }
+      readScalars(t,rec);
       await change(m=>{
         if(!own(m,'moduleTypes'))m.moduleTypes=Object.create(null);
         Object.defineProperty(m.moduleTypes,k,{value:rec,enumerable:true,writable:true,configurable:true});
@@ -365,45 +450,54 @@ function deleteType(key){
     if(!count(m.moduleTypes))delete m.moduleTypes;
   }));
 }
-function nodeForm(edit=false,at=null){
+function nodeForm(edit=false,at=null,type=null){
   const nid=edit?selected:id(),n=edit?node():null, initialKind=n?.kind||(page==='board'?'breaker':'load');
-  const initialBoard=n?(n.place?.board||''):(page==='board'?boardId:'');
-  let p=at||n?.place||(initialBoard?vacancy(model,initialBoard,kinds[initialKind][2]):null);
+  type=n?.type??type;
+  const spec=type===null?null:byId(model.moduleTypes,type);
+  const initialBoard=spec?.width===0?'':n?(n.place?.board||''):(page==='board'?boardId:'');
+  let p=at||n?.place||(initialBoard?vacancy(model,initialBoard,spec?.width??kinds[initialKind][2]):null);
   modal(edit?'Свойства устройства':'Добавить устройство','<div class="fields">'+
-    field('Тип',select('kind',Object.entries(kinds).map(([code,k])=>opt(code,k[0],initialKind)).join('')),true)+field('Обозначение',textInput('tag',n?.tag||nextTag(initialKind),32))+field('Маркировка',textInput('rating',n?.rating||'',80,false))+
-    field('Название',textInput('name',n?.name||kinds[initialKind][0]),true)+field('Размещение',select('board',opt('','Вне щита',initialBoard)+entries(model,'boards').map(([bid,b])=>opt(bid,b.tag+' · '+b.name,initialBoard)).join('')),true)+
-    field('Ширина, модулей',numberInput('width',n?.width??kinds[initialKind][2],0,48))+field('DIN-рейка',numberInput('row',p?.row||1,1,12))+field('Первое место',numberInput('slot',p?.slot||1,1,48))+
+    (spec?'<p class="wide">Экземпляр типа '+esc(type)+' · '+esc(spec.name)+'</p>'+(!edit?field('Ключ экземпляра',textInput('instanceKey',nid,80),true):''):
+    field('Тип',select('kind',Object.entries(kinds).map(([code,k])=>opt(code,k[0],initialKind)).join('')),true))+field('Обозначение',textInput('tag',n?.tag||nextTag(spec?'custom':initialKind),32))+field('Маркировка',textInput('rating',n?.rating||'',80,false))+
+    field('Название',textInput('name',n?.name||(spec?'':kinds[initialKind][0])),true)+field('Размещение',select('board',opt('','Вне щита',initialBoard)+entries(model,'boards').map(([bid,b])=>opt(bid,b.tag+' · '+b.name,initialBoard)).join('')),true)+
+    field('Ширина, модулей',numberInput('width',spec?.width??n?.width??kinds[initialKind][2],0,48))+field('DIN-рейка',numberInput('row',p?.row||1,1,12))+field('Первое место',numberInput('slot',p?.slot||1,1,48))+
     field('Место в доме',textInput('location',n?.location||'',500,false),true)+areaField(n?.area)+powerFields(n)+
-    '<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
-    '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(n).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>'+
+    (spec?'':'<fieldset class="customports wide"><legend>Порты устройства</legend><div class="portlist">'+(n?.kind==='custom'?portEntries(n,model):Object.entries(kinds.custom[4])).map(([k,p])=>portRow(k,p)).join('')+'</div>'+act('addPort','Порт','plus')+'</fieldset>'+
+    '<fieldset class="customports wide"><legend>Физические клеммы</legend><p>Ключ, порты через пробел, сторона и доля ширины фасада (0–1). Неизвестный ввод оставьте незаданным.</p><div class="terminallist">'+(n?terminalEntries(nodeSpec(n,model)).map(([k,t])=>terminalRow(k,t)).join(''):'')+'</div>'+act('addTerminal','Клемма','plus')+'</fieldset>')+
     field('Примечание', '<textarea name="note" maxlength="500" rows="2">'+esc(n?.note||'')+'</textarea>',true)+'</div>',commitButtons(edit?'Применить':'Добавить',edit?'deleteNode':''),async()=>{
       const rec=readFields(n,{
-        kind:valueField('kind'),tag:textField('tag'),name:textField('name'),rating:textField('rating'),note:textField('note'),width:intField('width'),
+        ...(spec?{}:{kind:valueField('kind'),width:intField('width')}),tag:textField('tag'),name:textField('name'),rating:textField('rating'),note:textField('note'),
         place:[['board','row','slot'],()=>val('board')?{board:val('board'),row:+val('row'),slot:+val('slot')}:null],
         location:textField('location'),area:valueField('area'),
         power:[['powerRole','powerMode','volts','watts','pf'],()=>readPower(n?.power)]
       });
-      if(rec.kind==='custom')rec.ports=readPortRows(n?.kind==='custom'?n.ports:null);
-      else delete rec.ports;
-      rec.terminals=readTerminalRows(n?.terminals);
-      await change(m=>setEntity(m,'nodes',nid,rec));
-      selected=nid;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
+      if(spec)rec.type=type;
+      else{
+        if(rec.kind==='custom')rec.ports=readPortRows(n?.kind==='custom'?n.ports:null);
+        else delete rec.ports;
+        rec.terminals=readTerminalRows(n?.terminals);
+      }
+      const key=spec&&!edit?val('instanceKey'):nid;
+      assert(edit||!own(model.nodes,key),'Ключ экземпляра занят.');
+      await change(m=>setEntity(m,'nodes',key,rec));
+      selected=key;if(page==='board'){if(rec.place)boardId=rec.place.board;else page='inventory';}normalizeUI();render();closeDialog();
     });
   const f=$('#form').elements;
   function placement(auto){
-    const custom=$('.customports');custom.hidden=f.kind.value!=='custom';custom.disabled=custom.hidden;
+    if(spec){f.width.readOnly=true;f.board.disabled=spec.width===0;}
+    else{const custom=$('.customports');custom.hidden=f.kind.value!=='custom';custom.disabled=custom.hidden;}
     const b=board(f.board.value);for(const key of ['row','slot'])f[key].disabled=!b;
     f.width.min=b?1:0;if(!b)return;
     f.row.max=b.rows;f.slot.max=b.slots;
     if(+f.width.value===0)f.width.value=1;
     if(auto){const place=vacancy(model,f.board.value,+f.width.value,edit?nid:undefined);f.row.value=place?.row||1;f.slot.value=place?.slot||1;}
   }
-  f.kind.onchange=()=>{const k=kinds[f.kind.value];if(!edit){f.tag.value=nextTag(f.kind.value);f.name.value=k[0];}f.width.value=k[2];if(!k[2])f.board.value='';placement(!at);};
+  if(!spec)f.kind.onchange=()=>{const k=kinds[f.kind.value];if(!edit){f.tag.value=nextTag(f.kind.value);f.name.value=k[0];}f.width.value=k[2];if(!k[2])f.board.value='';placement(!at);};
   f.board.onchange=()=>placement(true);placement(false);captureForm();
 }
 function linkForm(existingKey=null){
   if(count(model.nodes)<2){message('Для связи нужны два устройства.');return;}
-  const orig=existingKey?byId(model.links,existingKey):null, candidates=(dir,md=null,exclude='')=>entries(model,'nodes').flatMap(([nid,n])=>portEntries(n).filter(([key,p])=>nid!==exclude&&(p.dir===dir||p.dir==='both')&&(!md||p.medium===md)).map(([key,p])=>({node:nid,port:key,medium:p.medium,title:n.tag+' · '+n.name+' / '+p.label+' ('+p.medium+')'})));
+  const orig=existingKey?byId(model.links,existingKey):null, candidates=(dir,md=null,exclude='')=>entries(model,'nodes').flatMap(([nid,n])=>portEntries(n,model).filter(([key,p])=>nid!==exclude&&(p.dir===dir||p.dir==='both')&&(!md||p.medium===md)).map(([key,p])=>({node:nid,port:key,medium:p.medium,title:n.tag+' · '+n.name+' / '+p.label+' ('+p.medium+')'})));
   const rep=e=>e.node+':'+e.port, origins=candidates('out');
   const prefer=orig?.from||origins.find(e=>e.node===selected)||origins.find(e=>candidates('in',e.medium,e.node).some(t=>t.node===selected))||origins[0];
   if(!prefer){message('У устройств пока нет выходных портов.');return;}
@@ -432,6 +526,10 @@ function eraseNode(){
   const nid=selected,n=node(),lines=incident(nid).length;
   confirmAction('Удалить '+n.tag+'?',n.name+'. Будут удалены устройство и его связи ('+lines+').','Удалить',()=>change(m=>{
     for(const s of [...Object.values(m.cables),...physicalRows(m).map(r=>r.wire)])if(s.design&&own(s.design.members,nid))s.design.members={};
+    if(m.overrides){
+      for(const ref of Object.keys(m.overrides))if(addressParts(ref)[1]===nid)delete m.overrides[ref];
+      if(!count(m.overrides))delete m.overrides;
+    }
     removeEntity(m,'nodes',nid);for(const [lid,l] of entries(m,'links'))if(l.from.node===nid||l.to.node===nid)removeEntity(m,'links',lid);
   }));
 }
@@ -463,6 +561,11 @@ const actions={
   fit:()=>{const canvas=$('.netcanvas'),drawing=canvas?.querySelector('svg');if(drawing){zoom=Math.min(1.6,Math.max(.05,(canvas.clientWidth-2)/drawing.viewBox.baseVal.width));render();$('.netcanvas').scrollTo(0,0);}},
   zoomIn:()=>{zoom=Math.min(1.6,Math.round((zoom+.15)*100)/100);render();},zoomOut:()=>{zoom=Math.max(.05,Math.round((zoom-.15)*100)/100);render();},
   trace:()=>{trace=!trace;render();if(trace)message('Подсвечены достижимые узлы по направлениям связей. Положение контактов не учитывается.');},
+  occurrence:el=>occurrenceMenu(el.dataset.id),
+  overrideValue:el=>overrideForm(el.dataset.ref,el.dataset.id),
+  addScalar:el=>$('#form [data-scalars="'+el.dataset.group+'"]').insertAdjacentHTML('beforeend',scalarRow(el.dataset.group)),
+  removeScalar:el=>el.closest('.scalarrow').remove(),
+  instantiate:el=>nodeForm(false,null,el.dataset.id),
   typeList,typeNew:()=>typeForm(),typeEdit:el=>typeForm(el.dataset.id),typeDelete:el=>deleteType(el.dataset.id),
   typeAddRow:el=>$('#form [data-typegroup="'+el.dataset.group+'"]').insertAdjacentHTML('beforeend',typeRow(el.dataset.group)),
   typeRemoveRow:el=>el.closest('.typerow').remove(),

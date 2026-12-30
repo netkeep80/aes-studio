@@ -120,7 +120,7 @@ function fits(model, boardKey, row, slot, width, except='') {
   const board=byId(model.boards,boardKey);
   return integer(row,1,board.rows) && integer(slot,1,board.slots) && integer(width,1,board.slots-slot+1) &&
     !entries(model,'nodes').some(([key,n])=>key!==except && n.place?.board===boardKey && n.place.row===row &&
-      n.place.slot < slot+width && slot < n.place.slot+n.width);
+      n.place.slot < slot+width && slot < n.place.slot+nodeSpec(n,model).width);
 }
 function vacancy(model,boardKey,width,except='') {
   const board=byId(model.boards,boardKey);
@@ -128,10 +128,10 @@ function vacancy(model,boardKey,width,except='') {
     if(fits(model,boardKey,row,slot,width,except)) return {board:boardKey,row,slot};
   return null;
 }
-function nodePorts(n) { return n.kind==='custom' ? n.ports : kinds[n.kind][4]; }
-function portEntries(n) {
-  const result=Object.entries(nodePorts(n));
-  return n.kind==='custom' ? result.sort(([a],[b])=>keyCompare(a,b)) : result;
+function nodePorts(n,m) { return own(n,'type')?nodeSpec(n,m).ports:n.kind==='custom'?n.ports:kinds[n.kind][4]; }
+function portEntries(n,m) {
+  const result=Object.entries(nodePorts(n,m));
+  return own(n,'type')||n.kind==='custom' ? result.sort(([a],[b])=>keyCompare(a,b)) : result;
 }
 function terminalEntries(n){
   return Object.entries(n.terminals).sort(([a],[b])=>keyCompare(a,b));
@@ -170,18 +170,111 @@ function localMap(map){
   assert(dict(map)&&count(map)>0,'Ожидается непустой словарь локальных определений.');
   for(const k of Object.keys(map))assert(localKey(k),'Некорректный локальный ключ: '+JSON.stringify(k));
 }
+// A typed node owns only its instance data. Resolve against the supplied
+// project, including while validating a different project before import.
+function nodeSpec(n,m){
+  return own(n,'type')?byId(m.moduleTypes??{},n.type):n;
+}
+function resolveOccurrence(m,ref,end=null){
+  const path=addressParts(ref),stop=path.length-(end?2:0);
+  const root=byId(m.nodes,path[1]);
+  assert(stop>=2&&stop%2===0&&path[0]==='nodes'&&root&&own(root,'type'),'Некорректный адрес экземпляра '+ref);
+  let t=nodeSpec(root,m);
+  for(let i=2;i<stop;i+=2){
+    const part=byId(t.parts??{},path[i+1]);
+    assert(path[i]==='parts'&&part,'Не найдена часть '+ref);
+    t=nodeSpec(part,m);
+  }
+  if(!end)return t;
+  const target=byId(t[end]??{},path.at(-1));
+  assert(['ports','terminals','wires','parameters'].includes(end)&&path[stop]===end&&target,'Не найден объект '+ref);
+  return target;
+}
+function occurrenceValue(m,ref,name){
+  const decl=byId(resolveOccurrence(m,ref).parameters??{},name);
+  assert(decl,'Не найден параметр '+ref);
+  const values=byId(m.overrides??{},ref);
+  if(values&&own(values,name))return values[name];
+  const path=addressParts(ref);
+  if(path.length===2)return decl.default;
+  const parent=address(...path.slice(0,-2));
+  const assignments=resolveOccurrence(m,parent).parts[path.at(-1)].parameters??{};
+  if(!own(assignments,name))return decl.default;
+  const v=assignments[name];
+  return dict(v)?occurrenceValue(m,parent,addressParts(v.from)[1]):v;
+}
+const scalarNumber=v=>Number.isFinite(v)&&!Object.is(v,-0)&&(!Number.isInteger(v)||Number.isSafeInteger(v));
+function checkScalar(d,v,at){
+  assert(d&&(v===null?d.nullable:scalarNumber(v)&&d.min<=v&&v<=d.max),'Проверьте значение параметра '+at);
+}
+function checkParameters(types,key,t){
+  if(own(t,'parameters'))localMap(t.parameters);
+  for(const [k,d] of Object.entries(t.parameters??{})){
+    const at=address('moduleTypes',key,'parameters',k);
+    shape(d,['quantity','unit','min','max','default','nullable','source']);
+    assert(str(d.quantity,80)&&str(d.unit,40)&&str(d.source,160)&&typeof d.nullable==='boolean'&&
+      scalarNumber(d.min)&&scalarNumber(d.max)&&d.min<=d.max,'Проверьте область параметра '+at);
+    checkScalar(d,d.default,at);
+  }
+  for(const [part,p] of Object.entries(t.parts??{})){
+    if(!own(p,'parameters'))continue;
+    localMap(p.parameters);
+    for(const [k,v] of Object.entries(p.parameters)){
+      const at=address('moduleTypes',key,'parts',part,'parameters',k);
+      const target=byId(types[p.type].parameters??{},k);
+      if(!dict(v)){checkScalar(target,v,at);continue;}
+      shape(v,['from']);
+      const path=addressParts(v.from),source=byId(t.parameters??{},path[1]);
+      assert(path.length===2&&path[0]==='parameters'&&source&&target&&source.quantity===target.quantity&&
+        source.unit===target.unit&&source.min>=target.min&&source.max<=target.max&&(!source.nullable||target.nullable),
+        'Несовместимая привязка параметра '+at);
+    }
+  }
+}
+// Candidate virtual budgets apply only to instantiated definitions. Saturate
+// even unused DAGs so arbitrarily high multiplicities never overflow.
+const instanceLimits={instances:3000,ports:65536,terminals:65536,incidences:65536,relations:65536,parameters:65536,depth:32};
+function addStats(total,child,step){
+  for(const [k,limit] of Object.entries(instanceLimits)){
+    const n=k==='depth'?Math.max(total.depth,child.depth+step):total[k]+child[k];
+    total[k]=Math.min(n,limit+1);
+  }
+}
+function typeStats(t,stats){
+  const sum=map=>Object.values(map).reduce((n,x)=>n+count(x),0);
+  const result={instances:1,depth:0,ports:count(t.ports),terminals:count(t.terminals),
+    incidences:Object.values(t.terminals).reduce((n,x)=>n+count(x.ports),0),
+    relations:count(t.fixed??{})+count(t.wires??{})+sum(t.bindings??{}),parameters:count(t.parameters??{})};
+  for(const p of Object.values(t.parts??{}))addStats(result,stats.get(p.type),1);
+  return result;
+}
+function checkInstances(m,stats){
+  const total=Object.fromEntries(Object.keys(instanceLimits).map(k=>[k,0]));
+  for(const [nid,n] of Object.entries(m.nodes)){
+    if(!own(n,'type'))continue;
+    assertReference(typeof n.type==='string'&&stats?.has(n.type),'Не найден локальный тип.',address('nodes',nid,'type'),referenceTarget('/moduleTypes',n.type));
+    addStats(total,stats.get(n.type),0);
+  }
+  for(const [k,limit] of Object.entries(instanceLimits))assert(total[k]<=limit,'Превышен предел состава '+k+' ('+limit+').');
+  if(!own(m,'overrides'))return;
+  assert(dict(m.overrides)&&count(m.overrides)>0,'Пустой словарь значений экземпляров.');
+  for(const [ref,values] of Object.entries(m.overrides)){
+    const t=resolveOccurrence(m,ref);localMap(values);
+    for(const [k,v] of Object.entries(values))checkScalar(byId(t.parameters??{},k),v,ref+address('parameters',k));
+  }
+}
 function checkModuleTypes(types){
   localMap(types);
   const pending=new Map(),parents=new Map();
   for(const [key,t] of Object.entries(types)){
-    shape(t,['name','width','ports','terminals'],['parts','fixed','bindings','wires']);
+    shape(t,['name','width','ports','terminals'],['parts','fixed','bindings','wires','parameters']);
     assert(str(t.name)&&integer(t.width,0,48)&&dict(t.ports),'Некорректные свойства типа '+JSON.stringify(key));
     validatePorts(t);checkTerminals(t,null,t.ports,['moduleTypes',key]);
     for(const group of ['parts','fixed','bindings','wires'])if(own(t,group))localMap(t[group]);
     const parts=t.parts??{};
     pending.set(key,count(parts));
     for(const [part,p] of Object.entries(parts)){
-      shape(p,['type']);
+      shape(p,['type'],['parameters']);
       assertReference(byId(types,p.type),'Не найден локальный тип.',address('moduleTypes',key,'parts',part,'type'),referenceTarget('/moduleTypes',p.type));
       if(!parents.has(p.type))parents.set(p.type,[]);
       parents.get(p.type).push(key);
@@ -190,17 +283,18 @@ function checkModuleTypes(types){
   // Dependency-first topological check, including unused definitions and
   // repeated dependencies. Bounded by explicit declarations, not expansion.
   const ready=[...pending].filter(([,n])=>n===0).map(([k])=>k);
-  let visited=0;
+  const stats=new Map();
   while(ready.length){
-    const k=ready.pop();visited++;
+    const k=ready.pop();stats.set(k,typeStats(types[k],stats));
     for(const parent of parents.get(k)??[]){
       const n=pending.get(parent)-1;pending.set(parent,n);
       if(n===0)ready.push(parent);
     }
   }
-  assert(visited===pending.size,'Цикл композиции локальных типов.');
+  assert(stats.size===pending.size,'Цикл композиции локальных типов.');
   for(const [key,t] of Object.entries(types)){
     const parts=t.parts??{};
+    checkParameters(types,key,t);
     function endpoint(ref,source,ownAllowed,childAllowed){
       let p;try{p=addressParts(ref);}catch{assertReference(false,'Некорректный адрес клеммы.',source,ref);}
       const target=p.length===2&&p[0]==='terminals'&&ownAllowed?t:
@@ -224,11 +318,12 @@ function checkModuleTypes(types){
       }
     }
   }
+  return stats;
 }
 function checkModel(m) {
   assert(m?.format==='AES/5','Эта версия студии открывает проекты AES/5.');
-  shape(m,['format','title',...projectCollections],['diagramRoutes','moduleTypes']);
-  if(own(m,'moduleTypes'))checkModuleTypes(m.moduleTypes);
+  shape(m,['format','title',...projectCollections],['diagramRoutes','moduleTypes','overrides']);
+  const stats=own(m,'moduleTypes')?checkModuleTypes(m.moduleTypes):null;
   assert(str(m.title),'Повреждена структура проекта.');
   const ids=new Set(),cells=new Set(),edges=new Set();
   const limits=[120,3000,10000,1000,10000];
@@ -239,18 +334,24 @@ function checkModel(m) {
     shape(b,['rank','name','tag','location','rows','slots'],['area','xy']);
     assert(str(b.name)&&str(b.tag,32)&&optionalText(b.location)&&integer(b.rows,1,12)&&integer(b.slots,1,48),'Проверьте название и размеры щита.');
   }
+  checkInstances(m,stats);
   for(const [nid,n] of Object.entries(m.nodes)){
-    shape(n,['rank','kind','tag','name','rating','note','width','place','terminals'],['location','area','power','xy','freeXY',...(n.kind==='custom'?['ports']:[])]);
-    assert(typeof n.kind==='string'&&own(kinds,n.kind)&&str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(n.width,0,48),'Проверьте свойства устройства.');
-    if(n.kind==='custom')validatePorts(n);
-    checkTerminals(n,nid);
+    const typed=own(n,'type'),width=nodeSpec(n,m).width;
+    shape(n,['rank','tag','name','rating','note','place',...(typed?['type']:['kind','width','terminals'])],
+      ['location','area','power','xy','freeXY',...(!typed&&n.kind==='custom'?['ports']:[])]);
+    assert(str(n.tag,32)&&str(n.name)&&optionalText(n.rating,80)&&optionalText(n.note)&&integer(width,0,48),'Проверьте свойства устройства.');
+    if(!typed){
+      assert(typeof n.kind==='string'&&own(kinds,n.kind),'Проверьте тип устройства.');
+      if(n.kind==='custom')validatePorts(n);
+      checkTerminals(n,nid);
+    }
     if(n.location!==undefined)assert(optionalText(n.location),'Проверьте место установки.');
     if(n.place!==null){
       shape(n.place,['board','row','slot']);
       const p=n.place,b=byId(m.boards,p?.board);
       assertReference(b,'Не найден щит устройства.',address('nodes',nid,'place','board'),referenceTarget('/boards',p.board));
-      assert(integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(n.width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
-      for(let s=p.slot;s<p.slot+n.width;s++){const k=JSON.stringify([p.board,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
+      assert(integer(p.row,1,b.rows)&&integer(p.slot,1,b.slots)&&integer(width,1,b.slots-p.slot+1),'Аппарат выходит за границы DIN-рейки.');
+      for(let s=p.slot;s<p.slot+width;s++){const k=JSON.stringify([p.board,p.row,s]);assert(!cells.has(k),'Это место на рейке уже занято.');cells.add(k);}
     }
   }
   for(const [lid,l] of Object.entries(m.links)){
@@ -258,10 +359,10 @@ function checkModel(m) {
     const f=byId(m.nodes,l.from?.node),t=byId(m.nodes,l.to?.node);
     for(const [end,n] of [['from',f],['to',t]]){
       const e=l[end];assertReference(n,'Линия должна соединять два разных устройства.',address('links',lid,end,'node'),referenceTarget('/nodes',e.node));
-      assertReference(typeof e.port==='string'&&own(nodePorts(n),e.port),'Не найден порт устройства.',address('links',lid,end,'port'),referenceTarget(address('nodes',e.node,'ports'),e.port));
+      assertReference(typeof e.port==='string'&&own(nodePorts(n,m),e.port),'Не найден порт устройства.',address('links',lid,end,'port'),referenceTarget(address('nodes',e.node,'ports'),e.port));
     }
     assert(f!==t,'Линия должна соединять два разных устройства.');
-    const a=nodePorts(f)[l.from.port],b=nodePorts(t)[l.to.port];
+    const a=nodePorts(f,m)[l.from.port],b=nodePorts(t,m)[l.to.port];
     assert(a.dir!=='in'&&b.dir!=='out'&&a.medium===b.medium&&optionalText(l.label),'Порты линии несовместимы.');
     const key=JSON.stringify([l.from.node,l.from.port,l.to.node,l.to.port]);assert(!edges.has(key),'Такая связь уже есть.');edges.add(key);
     checkCollection(l.wires,256,ids);
