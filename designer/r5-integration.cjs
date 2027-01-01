@@ -2,12 +2,11 @@
 // Integration witness for the delivered single-file editor, not a second model.
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const html=fs.readFileSync(process.argv[2],'utf8');
-const src=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)[1];
-assert(!/function (referenceShape|historicalWitness|verifyNative)\b/.test(src),'test oracle embedded');
-const boundary=src.indexOf("'use strict';\nconst glyphs=");
-assert(boundary>0,'active editor boundary');
-const {AESDB,makeDemo,checkModel,setEntity,put,physicalRows,calculateCircuit,entries,wireEntries}=new Function(src.slice(0,boundary)+'\nreturn {AESDB,makeDemo,checkModel,setEntity,put,physicalRows,calculateCircuit,entries,wireEntries};')();
+(async()=>{
+const {db:AESDB,model,root,source}=await require('./native-test-source.cjs').loadNative(process.argv[2],process.argv[3]);
+assert(!/function (referenceShape|historicalWitness|verifyNative)\b/.test(source),'test oracle embedded');
+const {makeDemo,checkModel,setEntity,put,physicalRows,calculateCircuit,entries,wireEntries}=new Function(model+'\nreturn {makeDemo,checkModel,setEntity,put,physicalRows,calculateCircuit,entries,wireEntries};')();
+assert.deepEqual(root.projects,{});
 function noIds(m){
   for(const name of ['boards','nodes','links','areas','cables']){
     assert(!Array.isArray(m[name]));
@@ -25,7 +24,7 @@ function noIds(m){
   }
 }
 async function save(m){
-  const store=AESDB.newStore(),tx=await AESDB.genesis(store,{entry:checkModel(m)},{publish:true});
+  const store=AESDB.newStore(),tx=await AESDB.genesis(store,{entry:root.entry,settings:root.settings,library:root.library,projects:{witness:checkModel(m)}},{publish:true});
   AESDB.commit(store,tx.stage);
   const snap=AESDB.snapshot(store);
   assert.equal(snap.format,'HTML_DBMS/5');
@@ -34,16 +33,17 @@ async function save(m){
 }
 async function reopen(snap){
   const store=AESDB.adoptStore(JSON.parse(JSON.stringify(snap)));
-  assert.throws(()=>AESDB.readState(store,snap.head,'/entry'));
+  assert.throws(()=>AESDB.readState(store,snap.head,'/projects/witness'));
   const report=await AESDB.openDatabase(store,snap.head);
   assert.equal(report.status,'complete');
-  return checkModel(AESDB.readState(store,snap.head,'/entry'));
+  return checkModel(AESDB.readState(store,snap.head,'/projects/witness'));
 }
-(async()=>{
   const m=makeDemo();assert.equal(m.format,'AES/5');noIds(m);
   const expected=structuredClone(m),first=await save(m);
   const a=await reopen(first);assert.deepEqual(a,expected);
-  for(const key of ['2','1','__proto__','constructor'])setEntity(a,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:1});
+  for(const key of ['2','1','__proto__','constructor'])setEntity(a,'boards',key,{tag:'T'+key,name:'Щит '+key,location:'',rows:1,slots:48});
+  // The own-key witness must represent an incident, drawable route.
+  a.nodes[a.links.line1.to.node].place={board:'__proto__',row:1,slot:1};
   const wire=structuredClone(a.links.line1.wires.w1);wire.name='R5 witness';
   Object.defineProperty(wire.routes,'__proto__',{value:[{x:1,y:2},{x:1,y:3}],enumerable:true,writable:true,configurable:true});
   put(a.links.line1.wires,'toString',wire);
@@ -70,6 +70,6 @@ async function reopen(snap){
   const corrupt=AESDB.adoptStore(damaged);
   let refused=false;try{const report=await AESDB.openDatabase(corrupt,damaged.head);refused=report.status!=='complete';}catch{refused=true;}
   assert(refused,'corrupted snapshot must not open');
-  assert.throws(()=>AESDB.readState(corrupt,damaged.head,'/entry'));
+  assert.throws(()=>AESDB.readState(corrupt,damaged.head,'/projects/witness'));
   console.log('R5 integration PASS: actual HTML, native AES/5 KVM, direct references, permutation, 28→29 wires, two independent /5 snapshots, original unchanged, proof required, corruption/duplicate/AES2/AES3 refusal');
 })().catch(error=>{console.error(error);process.exit(1);});

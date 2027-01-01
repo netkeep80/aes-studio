@@ -34,3 +34,27 @@ relations:
     target:
       kind: artifact
       path: "designer/studio5-transfer-browser.py"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/portable-project.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m3b-portable.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-B-PORTABLE.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m4a-types.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m4a-types-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M4-A-LOCAL-TYPES.md"

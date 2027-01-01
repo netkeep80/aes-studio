@@ -42,10 +42,10 @@ relations:
     target:
       kind: artifact
       path: "designer/wiring.js"
-  - predicates: [implemented_by]
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/vendor/html_dbms-core.js"
+      path: "designer/platform-pin.json"
   - predicates: [verified_by]
     target:
       kind: artifact

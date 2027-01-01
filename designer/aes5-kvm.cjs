@@ -7,7 +7,9 @@ function load(path){
  return src.slice(0,end);
 }
 const old=new Function(load(process.argv[2])+'\nreturn {makeDemo,checkModel,calculateCircuit};')();
-const api=new Function(load(process.argv[3])+'\nreturn {makeDemo,checkModel,calculateCircuit,entries,wireEntries,put,drop,setEntity,removeEntity,address,addressParts,bundleAddress,edgeAddress,pruneDiagramRoutes};')();
+(async()=>{
+const {model}=await require('./native-test-source.cjs').loadNative(process.argv[3],process.argv[4]);
+const api=new Function(model+'\nreturn {makeDemo,checkModel,calculateCircuit,entries,wireEntries,put,drop,setEntity,removeEntity,address,addressParts,bundleAddress,edgeAddress,pruneDiagramRoutes};')();
 const m=api.makeDemo(),base=old.makeDemo();
 const projection=structuredClone(m);projection.format='AES/4';projection.order={};
 function rankKeys(o){return Object.entries(o).sort((a,b)=>a[1].rank-b[1].rank).map(([k,v])=>{delete v.rank;return k})}
@@ -84,3 +86,5 @@ function visit(value,path=[]){
 visit(typed);
 assert(arrayCases>2800);
 console.log('AES/5 KVM native PASS: exact AES/4 demo correspondence, 33 rank CRUD groups, six threshold permutations, strict address paths, 27 negative cases and '+arrayCases+' array type cases; no runtime converter');
+
+})().catch(error=>{console.error(error);process.exitCode=1;});

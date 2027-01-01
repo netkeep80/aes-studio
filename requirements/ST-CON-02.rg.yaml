@@ -62,3 +62,56 @@ relations:
     target:
       kind: artifact
       path: "docs/requirements/POST-R5-ROADMAP.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-native.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/build-native.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m1-host-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-host-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-history.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2-b-host-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M2-B-CANDIDATE.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/platform-pin.json"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/native-test-source.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2c-empty-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "designer/m2c-native-smoke.py"
+
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M2-C-NATIVE.md"

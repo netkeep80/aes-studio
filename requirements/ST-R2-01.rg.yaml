@@ -22,10 +22,10 @@ relations:
     target:
       kind: artifact
       path: "designer/README.md"
-  - predicates: [implemented_by]
+  - predicates: [documents]
     target:
       kind: artifact
-      path: "designer/vendor/html_dbms-core.js"
+      path: "designer/platform-pin.json"
   - predicates: [implemented_by]
     target:
       kind: artifact

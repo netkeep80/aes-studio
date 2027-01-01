@@ -4,10 +4,10 @@ const original=[...fs.readFileSync(process.argv[2],'utf8').matchAll(/<script[^>]
 const baseBoundary=original.indexOf("'use strict';\nconst glyphs=");assert(baseBoundary>0);
 const old=new Function(original.slice(0,baseBoundary)+'\nreturn {makeDemo,calculateCircuit};')(),before=old.makeDemo();
 // Load a single candidate closure with an explicit fixture state; never shipped.
-const s=[...fs.readFileSync(process.argv[3],'utf8').matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)[1];
-const boundary=s.indexOf("'use strict';\nconst glyphs=");
-const wiring=s.slice(s.indexOf('function svgText('),s.indexOf('function wireDrawing('));
-const c=new Function(s.slice(0,boundary)+'\n'+wiring+'\nlet model;const node=key=>model.nodes[key],esc=s=>String(s);return {makeDemo,checkModel,physicalRows,calculateCircuit,nodeBox,drawGeometry,displayedPoints,linePath,terminalPoint,terminalAddress,terminalFor,drawPins,put,setEntity,removeEntity,drop,entries,wireEntries,setModel:m=>model=m};')();
+(async()=>{
+const {model,wiring:source}=await require('./native-test-source.cjs').loadNative(process.argv[3],process.argv[4]);
+const wiring=source.slice(source.indexOf('function svgText('),source.indexOf('function wireDrawing('));
+const c=new Function(model+'\n'+wiring+'\nlet model;const node=key=>model.nodes[key],esc=s=>String(s);return {makeDemo,checkModel,physicalRows,calculateCircuit,nodeBox,drawGeometry,displayedPoints,linePath,terminalPoint,terminalAddress,terminalFor,drawPins,put,setEntity,removeEntity,drop,entries,wireEntries,setModel:m=>model=m};')();
 const m=c.makeDemo();assert.equal(m.format,'AES/5');c.setModel(m);
 assert.equal(c.physicalRows(m).length,28);
 const expected=structuredClone(before),projected=structuredClone(m);
@@ -85,3 +85,5 @@ custom.links.line1.to.port='p1';custom.nodes.q1.terminals.in.ports={p1:true};c.c
 const reversed=structuredClone(custom);reversed.nodes.q1.ports=Object.fromEntries(Object.entries(reversed.nodes.q1.ports).reverse());c.checkModel(reversed);
 assert.deepEqual([...c.nodeBox('q1',custom.nodes.q1,0,0,120,54).pins],[...c.nodeBox('q1',reversed.nodes.q1,0,0,120,54).pins]);
 console.log('P0-04 B native PASS: nonterminal demo equality, original calculations, physical SVG endpoints, distinct terminal choices, unresolved refusal, special key, permutation, 28 negative cases; actual candidate code');
+
+})().catch(error=>{console.error(error);process.exitCode=1;});

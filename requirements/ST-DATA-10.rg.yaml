@@ -26,3 +26,47 @@ relations:
     target:
       kind: artifact
       path: "research/multiproject/composition-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-A-SEMANTICS.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3a-semantics-witness.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M3-A-R2-SEMANTICS.md"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "research/multiproject/m3a-r2-witness.cjs"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/model.js"
+  - predicates: [implemented_by]
+    target:
+      kind: artifact
+      path: "designer/editor.js"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m4a-types.cjs"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m4a-types-browser.py"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M4-A-LOCAL-TYPES.md"
+  - predicates: [verified_by]
+    target:
+      kind: artifact
+      path: "designer/m4b-instances.cjs"
+  - predicates: [documents]
+    target:
+      kind: artifact
+      path: "docs/requirements/M4-B-INSTANCES.md"

@@ -44,8 +44,7 @@ document.addEventListener('keydown',e=>{
   if(card&&[' ','Enter'].includes(e.key)){e.preventDefault();overviewSelection=card.dataset.mapid;chosenBundle='';render();}
 });
 Object.assign(actions,{
-  files:el=>dropdown(el,[['newProject','Новый проект','plus'],['projectTitle','Переименовать','edit'],['import','Открыть JSON','upload'],['save','Сохранить копию','download'],['studio','Выбрать студию и проект','house'],...(demoWorkspace?[['demo','Восстановить исходное демо','undo']]:[])]),
-  tools:el=>dropdown(el,[['addBoard','Добавить щит','box'],['addNode','Добавить устройство','chip'],['addArea','Здание / помещение','house'],['addCable','Добавить кабель','link'],['openCalc','Электрические расчёты','bolt']]),
+  tools:el=>dropdown(el,[['addBoard','Добавить щит','box'],['addNode','Добавить устройство','chip'],['typeList','Типы проекта','chip'],['addArea','Здание / помещение','house'],['addCable','Добавить кабель','link'],['openCalc','Электрические расчёты','bolt']]),
   addArea:()=>areaForm(),editArea:el=>areaForm(el.dataset.id),
   removeArea:()=>{const aid=$('#form').dataset.area,a=byId(model.areas,aid);if([...Object.values(model.areas),...Object.values(model.nodes),...Object.values(model.boards)].some(x=>x.area===aid||x.parent===aid))throw Error('Сначала перенесите объекты и помещения из этого места.');confirmAction('Удалить место?',a.name,'Удалить',()=>change(m=>removeEntity(m,'areas',aid)));},
   addCable:()=>cableForm(),editCable:el=>cableForm(el.dataset.id),
@@ -61,15 +60,15 @@ Object.assign(actions,{
   openMapBoard:el=>{boardId=el.dataset.id;nav('board');},
   wireOptions:el=>wireMenu(rawWire(el.dataset.id)),
   clearWire:()=>{selectedWire='';routeEdit=null;render();},
-  wireColor:el=>{
+  wireColor:async el=>{
     const ref=rawWire(selectedWire),color=el.dataset.color;
     if(!ref||!validWireColor(ref.wire.role,color)||color===ref.wire.color)return;
-    change(m=>byId(byId(m.links,ref.linkKey).wires,ref.wireKey).color=color);
+    await change(m=>byId(byId(m.links,ref.linkKey).wires,ref.wireKey).color=color);
     if($('#dialog').open)wireMenu(rawWire(selectedWire));
   },
   startRoute:el=>{const r=rawWire(el.dataset.id);routeEdit={id:r.wireKey,points:clone(boardRoute(r.wire,boardId))};closeDialog();render();},
-  resetRoute:el=>{const r=rawWire(el.dataset.id);change(m=>{const w=byId(byId(m.links,r.linkKey).wires,r.wireKey);if(w.routes)delete w.routes[boardId];});closeDialog();},
-  saveRoute:()=>{const draft=routeEdit;routeEdit=null;storeBoardRoute(draft.id,draft.points);},
+  resetRoute:async el=>{const r=rawWire(el.dataset.id);await change(m=>{const w=byId(byId(m.links,r.linkKey).wires,r.wireKey);if(w.routes)delete w.routes[boardId];});closeDialog();},
+  saveRoute:async()=>{const draft=routeEdit;await storeBoardRoute(draft.id,draft.points);routeEdit=null;render();},
   cancelRoute:()=>{routeEdit=null;render();},popBend:()=>{routeEdit.points.pop();render();},
   designCircuit:el=>circuitForm(el.dataset.id),openCalc:()=>nav('calc'),
   nodeProperties:el=>{selected=el.dataset.id;nodeForm(true);},
