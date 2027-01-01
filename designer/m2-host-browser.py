@@ -258,4 +258,82 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     print("M2-A real pointer placement in opaque host PASS",flush=True)
     assert not errors,errors
     print("M2-A native GUI PASS: cancelled board form retained, confirmed board, create/copy/delete project, cancel deletion, exact isolated native history")
+    # Same release in the explicitly granted session, desktop and small viewport.
+    page.goto(source.as_uri())
+    page.set_viewport_size({"width":1920,"height":955})
+    expect(page.locator("#launch-session")).to_contain_text("/projects")
+    page.evaluate("""() => {
+      window.panels=0;
+      new MutationObserver(list=>{for(const r of list)for(const e of r.addedNodes)
+        if(e.id==='tx-preview')window.panels++}).observe(document.body,{subtree:true,childList:true});
+    }""")
+    prompts=[]
+    allow=[False]
+    def decision(d):
+        prompts.append(d.message)
+        if allow[0] and d.message.startswith("Удалить запись "):d.accept()
+        else:d.dismiss()
+    page.on("dialog",decision)
+    page.locator("#launch-session").click()
+    expect(frame.locator(".projectcard")).to_be_visible()
+    original=page.frames[1]
+    def idle():
+        expect(frame.locator("#app")).not_to_have_attribute("inert","")
+        expect(dialog).not_to_be_visible()
+        assert page.frames[1]==original and page.evaluate("panels")==0
+    def appended(previous,want,label):
+        page.wait_for_function("h=>document.getElementById('head').value!==h",arg=previous["store"]["head"])
+        idle()
+        now=snapshot(label+".html")
+        assert now["root"]==want,label
+        assert now["count"]==previous["count"]+1
+        assert all(now["store"]["records"][k]==v for k,v in previous["store"]["records"].items())
+        return now
+    base=snapshot("grant.html")
+    button("Перестановка аппаратов").click()
+    device=frame.locator('.device[data-node="q1"]')
+    target=frame.locator('[data-slot="10"][data-row="1"]')
+    device.scroll_into_view_if_needed();target.scroll_into_view_if_needed()
+    a,b=device.bounding_box(),target.bounding_box()
+    page.mouse.move(a["x"]+a["width"]/2,a["y"]+a["height"]/2);page.mouse.down()
+    page.mouse.move(b["x"]+b["width"]/2,b["y"]+b["height"]/2,steps=12);page.mouse.up()
+    wanted=copy.deepcopy(base["root"])
+    wanted["projects"]["P/2~x"]["nodes"]["q1"]["place"]["slot"]=10
+    current=appended(base,wanted,"granted-move")
+    print("Session QF1 pointer move: zero previews, exact isolated slot PASS",flush=True)
+    frame.locator('[data-act="editBoard"]').click()
+    draft=dialog.locator('[name="name"]');draft.fill("Не терять ввод")
+    page.locator("#history-undo").click()
+    expect(page.locator("#status")).to_contain_text("Сначала завершите")
+    expect(draft).to_have_value("Не терять ввод")
+    assert snapshot("draft-safe.html")==current
+    dialog.locator('[data-act="close"]').first.click()
+    page.locator("#history-undo").click()
+    current=appended(current,base["root"],"granted-undo")
+    page.locator("#history-redo").click()
+    current=appended(current,wanted,"granted-redo")
+    print("Session dirty form preserved, Undo/Redo in same iframe PASS",flush=True)
+    page.set_viewport_size({"width":1280,"height":720})
+    newkey="import/~key"
+    imported=copy.deepcopy(wanted["projects"]["__proto__"])
+    imported["title"]="Независимый импорт"
+    menu("Импортировать JSON")
+    dialog.locator('input[name="file"]').set_input_files({"name":"import.json","mimeType":"application/json","buffer":json.dumps({"projects":{newkey:imported}}).encode()})
+    button("Импортировать").click()
+    with_import=copy.deepcopy(wanted);with_import["projects"][newkey]=imported
+    current=appended(current,with_import,"granted-import")
+    expect(frame.locator(".projectcard")).to_have_text(imported["title"])
+    assert not prompts
+    print("Session JSON import: zero prompts and zero preview mounts PASS",flush=True)
+    menu("Удалить проект")
+    expect(dialog.locator(".formerror")).to_contain_text("Отменено")
+    assert len(prompts)==1 and newkey in prompts[0] and snapshot("kept.html")==current
+    allow[0]=True
+    dialog.locator('[data-act="removeProject"]').click()
+    current=appended(current,wanted,"granted-delete")
+    assert len(prompts)==2 and prompts[1]==prompts[0]
+    page.goto((Path(tmp)/"granted-delete.html").as_uri())
+    expect(page.locator("#launch-session")).to_be_visible()
+    assert not page.locator("iframe").count() and not errors,errors
+    print("Session one short delete confirmation, cancel, append and cold revocation PASS",flush=True)
     browser.close()

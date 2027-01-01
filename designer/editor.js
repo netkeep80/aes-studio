@@ -37,8 +37,24 @@ function sameJSON(a,b){
   const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>own(b,k)&&sameJSON(a[k],b[k]));
 }
 function requireRouteResolved(){assert(!routeEdit,'Сохраните или отмените трассу перед сменой проекта.');}
+// The host alone grants writes. This flag only selects the presentation.
+const sessionEdits=mount.dataset.editCollection==='projects';
+let reportedHead,refreshPending=false;
+function reportView(){
+  if(!sessionEdits)return;
+  const clean=!projectBusy&&!$('#dialog').open&&!routeEdit&&!dragging&&!wiringGesture&&!diagramDrag;
+  const detail=clean&&!refreshPending?projectHead:null;
+  if(detail!==reportedHead){
+    reportedHead=detail;
+    mount.dispatchEvent(new CustomEvent('dbview',{detail}));
+  }
+  if(clean&&refreshPending){
+    refreshPending=false;
+    loadProject(projectKey,true).catch(error=>message('Обновите контейнер. '+error.message));
+  }
+}
 function projectLock(value){
-  projectBusy=value;mount.inert=value;$('#dialog').inert=value;
+  projectBusy=value;mount.inert=value;$('#dialog').inert=value;reportView();
 }
 function showProject(key,value,head){
   const switched=projectKey!==key;
@@ -133,13 +149,15 @@ function copyProjectForm(){
   });
 }
 function removeProjectForm(){
-  confirmAction('Удалить проект?',model.title,'Удалить',async()=>{
+  const remove=async()=>{
     await commitProjects(async head=>{
       const all=await readProjects(head),key=projectKey,other=Object.keys(all).sort(keyCompare).find(k=>k!==key);
       assert(key!==null&&own(all,key),'Проект не выбран');
       return {ops:[{op:'test',path:'/projects',value:all},{op:'remove',path:address('projects',key)}],selectedKey:other??null,expected:other===undefined?{}:all[other]};
     });
-  });
+  };
+  if(sessionEdits)return remove().then(closeDialog);
+  confirmAction('Удалить проект?',model.title,'Удалить',remove);
 }
 
 function nav(next){freeEdge='';routeEdit=null;selectedWire='';clearPin();page=next;focusLink='';trace=false;document.body.classList.remove('menu');normalizeUI();render();}
@@ -189,6 +207,7 @@ function boardPage(){
     tabs([['wiring','Проводка'],['placement','Перестановка аппаратов']],boardMode,'boardMode')+'<div class="workspace"><section class="panel"><div class="panelhead"><h2>'+icon('rail')+(boardMode==='wiring'?'Проводка щита':'Компоновка щита')+'</h2><div class="capacity"><i style="--fill:'+used/total*100+'%"></i>'+used+' / '+total+' М</div></div>'+(boardMode==='wiring'?wireDrawing(ns,entries(model,'links').filter(([,l])=>node(l.from.node).place?.board===boardId||node(l.to.node).place?.board===boardId),boardId)+routeControls()+panelWireList(boardId):cabinet(b,ns)+legend())+'</section>'+(boardMode==='wiring'&&selectedWire?wireInspector(rawWire(selectedWire)):inspector(selected))+'</div><section class="panel tablepanel"><div class="panelhead"><h2>Устройства щита <span class="count">'+ns.length+'</span></h2></div>'+(ns.length?table(ns):empty('Добавьте устройство в свободную позицию.'))+'</section>';
 }
 function render(){
+  reportView();
   $('[data-act="tools"]').disabled=model===null;
   if(model===null){$("#side").innerHTML='<div class="sideheading">Проекты</div>';$("#main").innerHTML=heading("HTML_DBMS","Нет проектов","Создайте первый проект.",act("newProject","Новый проект","plus","primary")+act("importProject","Импортировать JSON","upload"));$("#savestate").textContent=persistState;return;}
   const previous=$('.netcanvas,.boarddrawing,.mapscroll');
@@ -607,11 +626,12 @@ document.addEventListener("pointermove",e=>{const g=dragging;if(!g||g.pointer!==
 document.addEventListener("pointerup",async e=>{const g=dragging;if(!g||g.pointer!==e.pointerId)return;dragging=null;clearPlacement();if(g.el.hasPointerCapture(e.pointerId))g.el.releasePointerCapture(e.pointerId);if(!g.active)return;e.preventDefault();const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-slot]");if(!cell)return;try{await change(m=>{byId(m.nodes,g.nid).place={board:boardId,row:+cell.dataset.row,slot:+cell.dataset.slot};});selected=g.nid;render();}catch(err){message(err.message);}});
 for(const kind of ["pointercancel","lostpointercapture"])document.addEventListener(kind,e=>{if(dragging?.pointer===e.pointerId){dragging=null;clearPlacement();}});
 function workspaceName(){return "HTML_DBMS";}
-async function loadProject(key){
+async function loadProject(key,historyChange=false){
   assert(!projectBusy,"Транзакция уже выполняется");projectLock(true);
   try{const head=await api.getHead(),projects=await api.read("/projects");
     assert(dict(projects),"Некорректный словарь проектов");
     for(const p of Object.values(projects))checkModel(p);
+    if(historyChange&&!own(projects,key))key=null;
     const chosen=key??Object.keys(projects).sort(keyCompare)[0]??null;assert(chosen===null||own(projects,chosen),"Проект отсутствует");
     assert(await api.getHead()===head,"Устаревший HEAD");
     if(chosen!==projectKey)requireRouteResolved();
@@ -634,5 +654,11 @@ async function start(){
   $("#release").textContent=studioVersion;$(".brand").setAttribute("aria-label","Версия студии "+studioVersion+" · выбрать проект");
   $("#dialog").addEventListener("cancel",e=>{if(projectBusy)e.preventDefault();});
   for(const kind of ["click","keydown","change","input","pointerdown","pointerup","pointermove","dragstart","drop"])document.addEventListener(kind,e=>{if(projectBusy){e.preventDefault();e.stopImmediatePropagation();}},true);
+  if(sessionEdits){
+    new MutationObserver(reportView).observe($('#dialog'),{attributes:true,attributeFilter:['open']});
+    for(const kind of ['pointerdown','pointerup','pointercancel','lostpointercapture'])
+      document.addEventListener(kind,reportView);
+    mount.addEventListener('dbchange',()=>{refreshPending=true;reportView();});
+  }
   await loadProject();
 }

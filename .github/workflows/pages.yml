@@ -30,8 +30,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: netkeep80/html_dbms
-          # Exact R5 candidate; publication gated by the author-approved pin.
-          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
+          # Scoped session candidate; publication gated by the author-approved pin.
+          ref: b98bb9212ac3a474c2a0d926c8474bc9b9b441b7
           path: platform
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -174,7 +174,7 @@ jobs:
         with:
           repository: netkeep80/html_dbms
           # Research-only candidate in HTML_DBMS draft PR #82.
-          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
+          ref: b98bb9212ac3a474c2a0d926c8474bc9b9b441b7
           path: platform
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -208,8 +208,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: netkeep80/html_dbms
-          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
+          ref: b98bb9212ac3a474c2a0d926c8474bc9b9b441b7
           path: platform
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: netkeep80/html_dbms
+          ref: ef89dd7ecb64f874cc1679248093d975df7ab3ad
+          path: platform-control
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
@@ -218,13 +224,13 @@ jobs:
         run: |
           set -eu
           git worktree add --detach "$RUNNER_TEMP/m3b-control" 9517a1feeebddc9f10eb37b867fbb4f8241e6a7d
-          node "$RUNNER_TEMP/m3b-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m3b-control.html" 2.2.70 empty
+          node "$RUNNER_TEMP/m3b-control/designer/build-native.cjs" platform-control "$RUNNER_TEMP/m3b-control.html" 2.2.70 empty
           echo "17a7c8551177413033b2a27877b3547e0e1d925b8590b6baa60bfd40a0100cfb  $RUNNER_TEMP/m3b-control.html" | sha256sum -c -
           python3 designer/build.py "$RUNNER_TEMP/m3c-empty.html"
           python3 designer/build.py "$RUNNER_TEMP/m3c-demo.html" --demo
           node designer/m3c-closure.cjs "$RUNNER_TEMP/m3c-demo.html" platform "$RUNNER_TEMP/m3c-fixtures"
           git worktree add --detach "$RUNNER_TEMP/m3c-r2-control" 43641d666fa4a52a00bddc99dc99aeb20920ed94
-          node "$RUNNER_TEMP/m3c-r2-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m3c-r2-control.html" 2.2.70 demo
+          node "$RUNNER_TEMP/m3c-r2-control/designer/build-native.cjs" platform-control "$RUNNER_TEMP/m3c-r2-control.html" 2.2.70 demo
           echo "a0c0b6c90c53beeb48969ad9182ccbf08518a9908aac80e78520e117dcbafe33  $RUNNER_TEMP/m3c-r2-control.html" | sha256sum -c -
           python3 -m venv "$RUNNER_TEMP/aes-tests"
           "$RUNNER_TEMP/aes-tests/bin/pip" install 'playwright==1.56.0'
@@ -237,10 +243,10 @@ jobs:
       - name: Native M4-A/B types and instances RED and GREEN
         run: |
           git worktree add --detach "$RUNNER_TEMP/m4a-control" 386de89f2029297655bef33221e255a15157999e
-          node "$RUNNER_TEMP/m4a-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m4a-control.html" 2.2.70 demo
+          node "$RUNNER_TEMP/m4a-control/designer/build-native.cjs" platform-control "$RUNNER_TEMP/m4a-control.html" 2.2.70 demo
           echo "a6f3448595454d2ad68d5179bedafd61c626fe8f6a3d947fd57f5c475c7d0f48  $RUNNER_TEMP/m4a-control.html" | sha256sum -c -
           git worktree add --detach "$RUNNER_TEMP/m4b-control" b217b7fc96a91dd550226ec60bea6794c5134b0e
-          node "$RUNNER_TEMP/m4b-control/designer/build-native.cjs" platform "$RUNNER_TEMP/m4b-control.html" 2.2.70 demo
+          node "$RUNNER_TEMP/m4b-control/designer/build-native.cjs" platform-control "$RUNNER_TEMP/m4b-control.html" 2.2.70 demo
           echo "aebd46c0e4bc35d9968c06e1cebe1baee73a5f49281e7b94a9814a9fc0b58a18  $RUNNER_TEMP/m4b-control.html" | sha256sum -c -
           "$RUNNER_TEMP/aes-tests/bin/python" designer/m4a-types-browser.py "$RUNNER_TEMP/m4a-control.html" "$RUNNER_TEMP/m3c-demo.html" "$RUNNER_TEMP/m4b-control.html"
   deploy:

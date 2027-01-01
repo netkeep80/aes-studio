@@ -41,7 +41,7 @@ async function build(platform,output,version,demo){
   const db=require(path.resolve(platform,'src/core-node.cjs'));
   const entry=entrySource(version,platform);
   assert.equal(typeof (await import('data:text/javascript;base64,'+Buffer.from(entry).toString('base64'))).main,'function');
-  const root={entry:{type:'application/javascript',export:'main',source:entry},settings:{units:'mm'},library:{},projects:{}};
+  const root={entry:{type:'application/javascript',export:'main',editCollection:'projects',source:entry},settings:{units:'mm'},library:{},projects:{}};
   if(demo){
     const {makeDemo,checkModel}=new Function(read('model.js')+'\n'+read('engineering.js')+'\nreturn {makeDemo,checkModel};')();
     const p=makeDemo(),q=makeDemo();q.title='Независимый проект';q.cables.c16.length=17;checkModel(p);checkModel(q);
